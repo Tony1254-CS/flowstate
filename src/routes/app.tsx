@@ -7,6 +7,7 @@ import { AdaptiveLearningPanel } from "@/components/AdaptiveLearningPanel";
 import { AnalyticsSidebar } from "@/components/AnalyticsSidebar";
 import { BreathingOverlay } from "@/components/BreathingOverlay";
 import { NeuralBackground } from "@/components/NeuralBackground";
+import { SuggestionBanner } from "@/components/SuggestionBanner";
 import { useCognitiveSession } from "@/lib/cognitive-store";
 import { exportCognitiveFingerprint } from "@/lib/export-pdf";
 import { STATE_META, type CognitiveState } from "@/lib/cognitive";
@@ -134,7 +135,18 @@ function AppPage() {
       {/* Main grid */}
       <main className="relative z-10 mx-auto grid max-w-7xl gap-6 px-6 pb-20 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-6">
-          <AdaptiveLearningPanel state={session.state} />
+          <SuggestionBanner
+            state={session.state}
+            onAction={(s) => {
+              if (s === "stressed") setBreathing(true);
+              if (s === "confused") {
+                document.getElementById("learning-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }
+            }}
+          />
+          <div id="learning-panel">
+            <AdaptiveLearningPanel state={session.state} />
+          </div>
 
           {/* manual state simulator (always available) */}
           <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-4">
