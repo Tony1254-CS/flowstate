@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CognitiveState } from "@/lib/cognitive";
 
 type Mode = "beginner" | "student" | "developer" | "five";
@@ -18,18 +18,46 @@ const LESSON = {
 }`,
 };
 
-const EXPLAIN: Record<Mode, string> = {
-  five: "Imagine standing between two mirrors. You see yourself, then a smaller you, then a smaller you again — until you can't see anymore. Recursion is a function looking into a mirror of itself.",
-  beginner: "Recursion is a function that calls itself with a slightly simpler input each time. It keeps doing this until the input is small enough to answer directly — that's called the base case.",
-  student: "Recursion solves a problem by reducing it to a smaller instance of the same problem. The recurrence relation describes the work, and the base case anchors the chain so it terminates.",
-  developer: "Recursion expresses a problem inductively: T(n) = f(T(n-1)). Mind the call stack — convert tail recursion to iteration when depth grows unbounded, and memoize overlapping subproblems for O(n) instead of exponential blowup.",
+const EXPLAIN: Record<Mode, { text: string; analogy: string }> = {
+  five: {
+    text: "Imagine standing between two mirrors. You see yourself, then a smaller you, then a smaller you again — until you can't see anymore. Recursion is a function looking into a mirror of itself.",
+    analogy: "🪞 Mirrors inside mirrors",
+  },
+  beginner: {
+    text: "Recursion is a function that calls itself with a slightly simpler input each time. It keeps doing this until the input is small enough to answer directly — that's called the base case.",
+    analogy: "📦 Opening boxes inside boxes",
+  },
+  student: {
+    text: "Recursion solves a problem by reducing it to a smaller instance of the same problem. The recurrence relation T(n) = T(n-1) + O(1) describes the work, and the base case anchors the chain so it terminates.",
+    analogy: "🪜 Climbing down a ladder, one rung at a time",
+  },
+  developer: {
+    text: "Recursion expresses a problem inductively: T(n) = f(T(n-1)). Mind the call stack — convert tail recursion to iteration when depth grows unbounded, and memoize overlapping subproblems for O(n) instead of exponential blowup.",
+    analogy: "🧠 Stack frames + memoization tradeoffs",
+  },
 };
 
 export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
   const [mode, setMode] = useState<Mode>("student");
+  const [explainOpen, setExplainOpen] = useState(false);
+
   const isFocused = state === "focused";
   const isConfused = state === "confused";
   const isOverloaded = state === "overloaded";
+
+  // Auto-open Explain Mode when confused, auto-close when focused returns
+  useEffect(() => {
+    if (isConfused) setExplainOpen(true);
+    if (isFocused) setExplainOpen(false);
+  }, [isConfused, isFocused]);
+
+  // Smart default: drop a level when confused, rise when focused
+  useEffect(() => {
+    if (isConfused) setMode((m) => (m === "developer" ? "student" : m === "student" ? "beginner" : m === "beginner" ? "five" : "five"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isConfused]);
+
+  const showExplain = explainOpen || isConfused;
 
   return (
     <motion.section
@@ -43,9 +71,21 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
         className="relative z-10 mx-auto"
         animate={{ maxWidth: isFocused ? 820 : isOverloaded ? 620 : 720 }}
       >
-        <div className="flex items-center gap-3">
-          <span className="h-1.5 w-1.5 rounded-full bg-cyan animate-glow-pulse" />
-          <p className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">{LESSON.subtitle}</p>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="h-1.5 w-1.5 rounded-full bg-cyan animate-glow-pulse" />
+            <p className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">{LESSON.subtitle}</p>
+          </div>
+          <button
+            onClick={() => setExplainOpen((o) => !o)}
+            className={`rounded-full border px-3 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
+              showExplain
+                ? "border-cyan/60 bg-cyan/15 text-cyan"
+                : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            ◐ Explain Mode
+          </button>
         </div>
 
         <motion.h2
@@ -56,7 +96,7 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
         </motion.h2>
 
         <AnimatePresence mode="wait">
-          {isConfused ? (
+          {showExplain ? (
             <motion.div
               key="explain"
               initial={{ opacity: 0, y: 10 }}
@@ -66,9 +106,9 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
               className="mt-8"
             >
               <div className="glass rounded-2xl p-5">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium uppercase tracking-[0.22em] text-state-confused" style={{ color: "var(--state-confused)" }}>
-                    ◐ Explain Mode engaged
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-medium uppercase tracking-[0.22em]" style={{ color: "var(--state-confused)" }}>
+                    ◐ Explain Mode {isConfused && "· auto-engaged"}
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {(["five", "beginner", "student", "developer"] as Mode[]).map((m) => (
@@ -86,14 +126,21 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
                     ))}
                   </div>
                 </div>
-                <motion.p
+                <motion.div
                   key={mode}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="mt-4 text-base leading-relaxed text-foreground/90"
+                  className="mt-4 space-y-3"
                 >
-                  {EXPLAIN[mode]}
-                </motion.p>
+                  <p className="text-base leading-relaxed text-foreground/90">{EXPLAIN[mode].text}</p>
+                  <div className="flex items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xs text-muted-foreground">
+                    <span className="text-cyan/80">analogy</span>
+                    <span className="text-foreground/80">{EXPLAIN[mode].analogy}</span>
+                  </div>
+                  <pre className="overflow-x-auto rounded-2xl border border-white/8 bg-black/40 p-5 font-mono text-[13px] leading-relaxed text-cyan/90">
+                    <code>{LESSON.code}</code>
+                  </pre>
+                </motion.div>
               </div>
             </motion.div>
           ) : isOverloaded ? (
@@ -153,7 +200,7 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
 
       {/* ambient gradient corner */}
       <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-cyan/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full bg-state-stressed/10 blur-3xl" style={{ background: "color-mix(in oklab, var(--state-stressed) 30%, transparent)" }} />
+      <div className="pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full blur-3xl" style={{ background: "color-mix(in oklab, var(--state-stressed) 30%, transparent)" }} />
     </motion.section>
   );
 }
