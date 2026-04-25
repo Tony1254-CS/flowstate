@@ -12,11 +12,12 @@ interface Props {
   demoMode: boolean;
   onScores: (scores: Partial<Record<Emotion, number>>) => void;
   onBaseline?: (baseline: Partial<Record<Emotion, number>> | null) => void;
+  onMetrics?: (m: { fps: number; latency: number; faceFound: boolean }) => void;
 }
 
 type Status = "idle" | "loading-models" | "requesting-camera" | "ready" | "denied" | "error";
 
-export function WebcamModule({ enabled, demoMode, onScores, onBaseline }: Props) {
+export function WebcamModule({ enabled, demoMode, onScores, onBaseline, onMetrics }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [pinging, setPinging] = useState(false);
