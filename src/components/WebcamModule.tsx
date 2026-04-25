@@ -112,6 +112,11 @@ export function WebcamModule({ enabled, demoMode, onScores, onBaseline, onMetric
     };
   }, [status]);
 
+  // Bubble metrics up
+  useEffect(() => {
+    onMetrics?.({ fps, latency, faceFound });
+  }, [fps, latency, faceFound, onMetrics]);
+
   // Inference loop or demo loop
   useEffect(() => {
     if (intervalRef.current) window.clearInterval(intervalRef.current);
