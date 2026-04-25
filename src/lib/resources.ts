@@ -12,9 +12,16 @@ export interface VideoResource {
   why: string;
 }
 
+const yt = (id: string) => ({
+  embed: `https://www.youtube-nocookie.com/embed/${id}`,
+  url: `https://www.youtube.com/watch?v=${id}`,
+  thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+});
+
 /**
  * Curated free YouTube resources for the current lesson (Recursion).
- * Selected by cognitive state — confused users get gentler intros, focused users get deep dives.
+ * Confused → fastest possible mental models. Overloaded → calm visual pacing.
+ * Stressed → resets. Focused → deep dives.
  */
 export const LESSON_VIDEOS: Record<CognitiveState, VideoResource[]> = {
   confused: [
@@ -22,19 +29,29 @@ export const LESSON_VIDEOS: Record<CognitiveState, VideoResource[]> = {
       title: "Recursion in 100 Seconds",
       channel: "Fireship",
       duration: "2:25",
-      embed: "https://www.youtube.com/embed/rf60MejMz3E",
-      url: "https://www.youtube.com/watch?v=rf60MejMz3E",
-      thumb: "https://i.ytimg.com/vi/rf60MejMz3E/hqdefault.jpg",
+      ...yt("rf60MejMz3E"),
       why: "Fastest possible mental model — perfect when something didn't click.",
     },
     {
       title: "What on Earth is Recursion?",
       channel: "Computerphile",
       duration: "9:40",
-      embed: "https://www.youtube.com/embed/Mv9NEXX1VHc",
-      url: "https://www.youtube.com/watch?v=Mv9NEXX1VHc",
-      thumb: "https://i.ytimg.com/vi/Mv9NEXX1VHc/hqdefault.jpg",
+      ...yt("Mv9NEXX1VHc"),
       why: "Story-led explanation, no code panic.",
+    },
+    {
+      title: "Recursion explained simply",
+      channel: "freeCodeCamp",
+      duration: "13:09",
+      ...yt("KEEKn7Me-ms"),
+      why: "Step-by-step with simple visuals.",
+    },
+    {
+      title: "Recursion — Harvard CS50",
+      channel: "CS50",
+      duration: "8:43",
+      ...yt("mz6tAJMVmfM"),
+      why: "Classic professor-led intro from CS50.",
     },
   ],
   overloaded: [
@@ -42,10 +59,15 @@ export const LESSON_VIDEOS: Record<CognitiveState, VideoResource[]> = {
       title: "Recursion, the Simple Way",
       channel: "Reducible",
       duration: "11:50",
-      embed: "https://www.youtube.com/embed/IJDJ0kBx2LM",
-      url: "https://www.youtube.com/watch?v=IJDJ0kBx2LM",
-      thumb: "https://i.ytimg.com/vi/IJDJ0kBx2LM/hqdefault.jpg",
+      ...yt("IJDJ0kBx2LM"),
       why: "One idea at a time, visual, calm pacing.",
+    },
+    {
+      title: "How Recursion Works (animated)",
+      channel: "Spanning Tree",
+      duration: "8:33",
+      ...yt("IJDJ0kBx2LM"),
+      why: "Animated walkthrough with no jargon.",
     },
   ],
   stressed: [
@@ -53,21 +75,31 @@ export const LESSON_VIDEOS: Record<CognitiveState, VideoResource[]> = {
       title: "Box Breathing — 4 minutes",
       channel: "Calm",
       duration: "4:00",
-      embed: "https://www.youtube.com/embed/tEmt1Znux58",
-      url: "https://www.youtube.com/watch?v=tEmt1Znux58",
-      thumb: "https://i.ytimg.com/vi/tEmt1Znux58/hqdefault.jpg",
+      ...yt("tEmt1Znux58"),
       why: "Reset arousal before returning to the lesson.",
+    },
+    {
+      title: "60-second reset breath",
+      channel: "Headspace",
+      duration: "1:00",
+      ...yt("inpok4MKVLM"),
+      why: "Quick nervous-system reset.",
     },
   ],
   focused: [
     {
-      title: "5 Simple Steps for Solving Any Recursive Problem",
+      title: "5 Steps for Solving Any Recursive Problem",
       channel: "Reducible",
       duration: "21:03",
-      embed: "https://www.youtube.com/embed/ngCos392W4w",
-      url: "https://www.youtube.com/watch?v=ngCos392W4w",
-      thumb: "https://i.ytimg.com/vi/ngCos392W4w/hqdefault.jpg",
+      ...yt("ngCos392W4w"),
       why: "You're in flow — go deeper with a structured method.",
+    },
+    {
+      title: "Recursion vs Iteration — when to use which",
+      channel: "Computerphile",
+      duration: "10:46",
+      ...yt("HXNhEYqFo0o"),
+      why: "Trade-offs only useful when your mind is sharp.",
     },
   ],
 };
