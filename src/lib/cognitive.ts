@@ -13,22 +13,44 @@ export const STATE_META: Record<CognitiveState, {
   stressed: { label: "Stressed", color: "var(--state-stressed)", description: "Elevated arousal. Recover.", emoji: "◎" },
 };
 
-// Map raw emotion → cognitive state (heuristic, research-inspired)
-export function emotionToState(scores: Record<Emotion, number>): CognitiveState {
-  const stressed = (scores.fearful ?? 0) + (scores.angry ?? 0) * 0.7;
-  const overloaded = (scores.sad ?? 0) * 0.7 + (scores.disgusted ?? 0) * 0.5;
-  const confused = (scores.surprised ?? 0) + (scores.disgusted ?? 0) * 0.4;
-  const focused = (scores.neutral ?? 0) + (scores.happy ?? 0) * 0.6;
+/**
+ * Map raw emotion → cognitive state.
+ *
+ * Tuned to be SENSITIVE to non-neutral signals: face-api's neutral score is almost
+ * always dominant, so we down-weight it and amplify task-relevant deviations.
+ *
+ * sensitivity ∈ [0.5, 2.5] — higher = more reactive to small expressions.
+ * Returns the chosen state and a 0..1 confidence margin.
+ */
+export function emotionToState(
+  scores: Record<Emotion, number>,
+  sensitivity = 1.4,
+): { state: CognitiveState; confidence: number; raw: Record<CognitiveState, number> } {
+  const k = sensitivity;
+  const stressed   = ((scores.fearful ?? 0) * 1.2 + (scores.angry ?? 0) * 0.9) * k;
+  const overloaded = ((scores.sad ?? 0) * 1.0 + (scores.disgusted ?? 0) * 0.7) * k;
+  const confused   = ((scores.surprised ?? 0) * 1.1 + (scores.disgusted ?? 0) * 0.4 + (scores.fearful ?? 0) * 0.3) * k;
+  // Neutral is heavily down-weighted; happy still counts toward focused but mildly.
+  const focused    = (scores.neutral ?? 0) * 0.55 + (scores.happy ?? 0) * 0.35;
 
-  const map: Record<CognitiveState, number> = { focused, confused, overloaded, stressed };
-  return (Object.entries(map).sort((a, b) => b[1] - a[1])[0][0] as CognitiveState);
+  const raw: Record<CognitiveState, number> = { focused, confused, overloaded, stressed };
+  const sorted = Object.entries(raw).sort((a, b) => b[1] - a[1]);
+  const state = sorted[0][0] as CognitiveState;
+  const top = sorted[0][1];
+  const second = sorted[1]?.[1] ?? 0;
+  const confidence = Math.max(0, Math.min(1, (top - second) / Math.max(0.001, top)));
+  return { state, confidence, raw };
 }
 
 export function smoothStates(history: CognitiveState[]): CognitiveState {
   if (history.length === 0) return "focused";
-  const counts: Record<string, number> = {};
-  for (const s of history) counts[s] = (counts[s] ?? 0) + 1;
-  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0] as CognitiveState;
+  // Recent frames weighted more.
+  const weights: Record<string, number> = {};
+  history.forEach((s, i) => {
+    const w = 1 + i * 0.4;
+    weights[s] = (weights[s] ?? 0) + w;
+  });
+  return Object.entries(weights).sort((a, b) => b[1] - a[1])[0][0] as CognitiveState;
 }
 
 export function formatStreak(seconds: number): string {

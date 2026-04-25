@@ -4,7 +4,7 @@ import * as faceapi from "face-api.js";
 import type { Emotion } from "@/lib/cognitive";
 
 const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
-const TICK_MS = 700; // faster cadence → feels alive
+const TICK_MS = 350; // ~3 fps inference — visibly responsive
 const CALIBRATION_MS = 4000;
 
 interface Props {
@@ -12,11 +12,12 @@ interface Props {
   demoMode: boolean;
   onScores: (scores: Partial<Record<Emotion, number>>) => void;
   onBaseline?: (baseline: Partial<Record<Emotion, number>> | null) => void;
+  onMetrics?: (m: { fps: number; latency: number; faceFound: boolean }) => void;
 }
 
 type Status = "idle" | "loading-models" | "requesting-camera" | "ready" | "denied" | "error";
 
-export function WebcamModule({ enabled, demoMode, onScores, onBaseline }: Props) {
+export function WebcamModule({ enabled, demoMode, onScores, onBaseline, onMetrics }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [pinging, setPinging] = useState(false);
@@ -58,7 +59,7 @@ export function WebcamModule({ enabled, demoMode, onScores, onBaseline }: Props)
         if (cancelled) return;
         setStatus("requesting-camera");
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 320, height: 240, facingMode: "user" },
+          video: { width: 480, height: 360, facingMode: "user" },
           audio: false,
         });
         if (cancelled) {
@@ -111,6 +112,11 @@ export function WebcamModule({ enabled, demoMode, onScores, onBaseline }: Props)
     };
   }, [status]);
 
+  // Bubble metrics up
+  useEffect(() => {
+    onMetrics?.({ fps, latency, faceFound });
+  }, [fps, latency, faceFound, onMetrics]);
+
   // Inference loop or demo loop
   useEffect(() => {
     if (intervalRef.current) window.clearInterval(intervalRef.current);
@@ -144,7 +150,7 @@ export function WebcamModule({ enabled, demoMode, onScores, onBaseline }: Props)
       const t0 = performance.now();
       try {
         const result = await faceapi
-          .detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.35 }))
+          .detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.3 }))
           .withFaceExpressions();
         const ms = performance.now() - t0;
         setLatency(Math.round(ms));

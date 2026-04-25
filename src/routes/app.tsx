@@ -1,16 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { WebcamModule } from "@/components/WebcamModule";
 import { FlowStreak } from "@/components/FlowStreak";
-import { AdaptiveLearningPanel } from "@/components/AdaptiveLearningPanel";
+import { AdaptiveLearningPanel, type Mode } from "@/components/AdaptiveLearningPanel";
 import { AnalyticsSidebar } from "@/components/AnalyticsSidebar";
 import { BreathingOverlay } from "@/components/BreathingOverlay";
 import { NeuralBackground } from "@/components/NeuralBackground";
 import { SuggestionBanner } from "@/components/SuggestionBanner";
+import { PerformanceHealthPanel } from "@/components/PerformanceHealthPanel";
+import { VideoModal } from "@/components/VideoModal";
 import { useCognitiveSession } from "@/lib/cognitive-store";
 import { exportCognitiveFingerprint } from "@/lib/export-pdf";
 import { STATE_META, type CognitiveState } from "@/lib/cognitive";
+import type { VideoResource } from "@/lib/resources";
+import { LESSON_VIDEOS } from "@/lib/resources";
+import type { SuggestionAction } from "@/lib/suggestions";
 
 export const Route = createFileRoute("/app")({
   head: () => ({
@@ -25,21 +30,61 @@ export const Route = createFileRoute("/app")({
 });
 
 function AppPage() {
-  const { session, ingestScores, setStateDirect } = useCognitiveSession();
+  const { session, ingestScores, setStateDirect, setSensitivity } = useCognitiveSession();
   const [demoMode, setDemoMode] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [breathing, setBreathing] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
 
-  // auto-trigger breathing overlay when entering "stressed" for the first time in a while
+  // Lifted Explain Mode state
+  const [mode, setMode] = useState<Mode>("student");
+  const [explainOpen, setExplainOpen] = useState(false);
+  const [activeVideo, setActiveVideo] = useState<VideoResource | null>(null);
+  const [feedback, setFeedback] = useState({ up: 0, down: 0 });
+
+  // Live perf metrics (reported up by WebcamModule)
+  const [perf, setPerf] = useState({ fps: 0, latency: 0, faceFound: false });
+
+  // auto-trigger breathing when entering "stressed"
+  const lastStressed = useRef(false);
   useEffect(() => {
-    if (session.state === "stressed") {
-      setBreathing(true);
-    }
+    const isStressed = session.state === "stressed";
+    if (isStressed && !lastStressed.current) setBreathing(true);
+    lastStressed.current = isStressed;
   }, [session.state]);
 
   const meta = STATE_META[session.state];
   const isOverloaded = session.state === "overloaded";
+
+  // Action handler — Suggestion Banner buttons actually do things now
+  const handleAction = (action: SuggestionAction, state: CognitiveState) => {
+    switch (action) {
+      case "open-explain":
+        setExplainOpen(true);
+        // step down a level
+        setMode((m) => (m === "developer" ? "student" : m === "student" ? "beginner" : "five"));
+        document.getElementById("learning-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        break;
+      case "reduce-density":
+        setExplainOpen(false);
+        // simulate overload presentation by forcing state
+        setStateDirect("overloaded");
+        document.getElementById("learning-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        break;
+      case "start-breathing":
+        setBreathing(true);
+        break;
+      case "show-video": {
+        const list = LESSON_VIDEOS[state];
+        if (list && list.length > 0) setActiveVideo(list[0]);
+        break;
+      }
+      case "keep-going":
+      default:
+        document.getElementById("learning-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        break;
+    }
+  };
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
@@ -48,7 +93,6 @@ function AppPage() {
         <NeuralBackground density={isOverloaded ? 30 : 55} intensity={isOverloaded ? 0.4 : 1} />
       </div>
 
-      {/* state ambient wash */}
       <motion.div
         className="pointer-events-none absolute inset-0 -z-10"
         animate={{ opacity: 0.55 }}
@@ -56,7 +100,6 @@ function AppPage() {
         transition={{ duration: 1.2 }}
       />
 
-      {/* Top bar */}
       <header className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
         <div className="flex items-center gap-4">
           <Link to="/" className="flex items-center gap-2.5">
@@ -87,13 +130,8 @@ function AppPage() {
         </div>
       </header>
 
-      {/* Onboarding card */}
       {!onboarded && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="fixed inset-0 z-40 flex items-center justify-center bg-background/60 px-6 backdrop-blur-xl"
-        >
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-40 flex items-center justify-center bg-background/60 px-6 backdrop-blur-xl">
           <motion.div
             initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -104,7 +142,7 @@ function AppPage() {
             <p className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">Begin session</p>
             <h2 className="mt-3 text-3xl font-semibold tracking-tight text-gradient-cyan">Step into FlowState</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              FlowState analyses your facial expressions every 2 seconds — entirely in your browser. Nothing is uploaded. Choose how to begin.
+              FlowState analyses your facial expressions ~3× per second — entirely in your browser. Nothing is uploaded. Calibrate after enabling the camera for best accuracy.
             </p>
             <div className="mt-6 grid gap-2.5">
               <button
@@ -132,23 +170,25 @@ function AppPage() {
         </motion.div>
       )}
 
-      {/* Main grid */}
       <main className="relative z-10 mx-auto grid max-w-7xl gap-6 px-6 pb-20 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-6">
           <SuggestionBanner
             state={session.state}
-            onAction={(s) => {
-              if (s === "stressed") setBreathing(true);
-              if (s === "confused") {
-                document.getElementById("learning-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-              }
-            }}
+            confidence={session.confidence}
+            onAction={handleAction}
+            onFeedback={(helpful) => setFeedback((f) => helpful ? { ...f, up: f.up + 1 } : { ...f, down: f.down + 1 })}
           />
           <div id="learning-panel">
-            <AdaptiveLearningPanel state={session.state} />
+            <AdaptiveLearningPanel
+              state={session.state}
+              mode={mode}
+              setMode={setMode}
+              explainOpen={explainOpen}
+              setExplainOpen={setExplainOpen}
+              onPlayVideo={setActiveVideo}
+            />
           </div>
 
-          {/* manual state simulator (always available) */}
           <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-4">
             <p className="mr-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Force state</p>
             {(Object.keys(STATE_META) as CognitiveState[]).map((s) => (
@@ -167,12 +207,22 @@ function AppPage() {
         </div>
 
         <div className="flex flex-col gap-6">
-          <WebcamModule enabled={cameraOn} demoMode={demoMode} onScores={ingestScores} />
+          <WebcamModule enabled={cameraOn} demoMode={demoMode} onScores={ingestScores} onMetrics={setPerf} />
+          <PerformanceHealthPanel
+            session={session}
+            fps={perf.fps}
+            latency={perf.latency}
+            faceFound={perf.faceFound}
+            sensitivity={session.sensitivity}
+            setSensitivity={setSensitivity}
+            feedback={feedback}
+          />
           <AnalyticsSidebar session={session} onExport={() => exportCognitiveFingerprint(session)} />
         </div>
       </main>
 
       <BreathingOverlay open={breathing} onClose={() => setBreathing(false)} />
+      <VideoModal video={activeVideo} onClose={() => setActiveVideo(null)} />
     </div>
   );
 }

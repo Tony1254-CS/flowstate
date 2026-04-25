@@ -1,8 +1,10 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { Play, ExternalLink } from "lucide-react";
 import type { CognitiveState } from "@/lib/cognitive";
+import { LESSON_VIDEOS, type VideoResource } from "@/lib/resources";
 
-type Mode = "beginner" | "student" | "developer" | "five";
+export type Mode = "beginner" | "student" | "developer" | "five";
 
 const LESSON = {
   title: "Recursion",
@@ -37,27 +39,38 @@ const EXPLAIN: Record<Mode, { text: string; analogy: string }> = {
   },
 };
 
-export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
-  const [mode, setMode] = useState<Mode>("student");
-  const [explainOpen, setExplainOpen] = useState(false);
+interface Props {
+  state: CognitiveState;
+  mode: Mode;
+  setMode: (m: Mode) => void;
+  explainOpen: boolean;
+  setExplainOpen: (o: boolean) => void;
+  onPlayVideo: (v: VideoResource) => void;
+}
 
+export function AdaptiveLearningPanel({ state, mode, setMode, explainOpen, setExplainOpen, onPlayVideo }: Props) {
   const isFocused = state === "focused";
   const isConfused = state === "confused";
   const isOverloaded = state === "overloaded";
 
-  // Auto-open Explain Mode when confused, auto-close when focused returns
+  // Auto-open when confused, auto-close when back in flow
   useEffect(() => {
     if (isConfused) setExplainOpen(true);
     if (isFocused) setExplainOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConfused, isFocused]);
 
-  // Smart default: drop a level when confused, rise when focused
+  // Drop a level on each new confusion event
   useEffect(() => {
-    if (isConfused) setMode((m) => (m === "developer" ? "student" : m === "student" ? "beginner" : m === "beginner" ? "five" : "five"));
+    if (!isConfused) return;
+    setMode(
+      mode === "developer" ? "student" : mode === "student" ? "beginner" : "five",
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConfused]);
 
   const showExplain = explainOpen || isConfused;
+  const videos = LESSON_VIDEOS[state] ?? [];
 
   return (
     <motion.section
@@ -66,32 +79,23 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
       className={`glass-strong relative overflow-hidden rounded-3xl p-8 md:p-12 ${isOverloaded ? "opacity-95" : ""}`}
       style={{ filter: isOverloaded ? "saturate(0.85)" : undefined }}
     >
-      <motion.div
-        layout
-        className="relative z-10 mx-auto"
-        animate={{ maxWidth: isFocused ? 820 : isOverloaded ? 620 : 720 }}
-      >
+      <motion.div layout className="relative z-10 mx-auto" animate={{ maxWidth: isFocused ? 820 : isOverloaded ? 620 : 720 }}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="h-1.5 w-1.5 rounded-full bg-cyan animate-glow-pulse" />
             <p className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">{LESSON.subtitle}</p>
           </div>
           <button
-            onClick={() => setExplainOpen((o) => !o)}
+            onClick={() => setExplainOpen(!explainOpen)}
             className={`rounded-full border px-3 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
-              showExplain
-                ? "border-cyan/60 bg-cyan/15 text-cyan"
-                : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+              showExplain ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
             }`}
           >
             ◐ Explain Mode
           </button>
         </div>
 
-        <motion.h2
-          layout
-          className="mt-4 text-4xl font-semibold tracking-tight text-gradient-cyan md:text-5xl"
-        >
+        <motion.h2 layout className="mt-4 text-4xl font-semibold tracking-tight text-gradient-cyan md:text-5xl">
           {LESSON.title}
         </motion.h2>
 
@@ -106,7 +110,7 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
               className="mt-8"
             >
               <div className="glass rounded-2xl p-5">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs font-medium uppercase tracking-[0.22em]" style={{ color: "var(--state-confused)" }}>
                     ◐ Explain Mode {isConfused && "· auto-engaged"}
                   </p>
@@ -116,9 +120,7 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
                         key={m}
                         onClick={() => setMode(m)}
                         className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
-                          mode === m
-                            ? "border-cyan/60 bg-cyan/15 text-cyan"
-                            : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                          mode === m ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         {m === "five" ? "5-year-old" : m.charAt(0).toUpperCase() + m.slice(1)}
@@ -126,12 +128,7 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
                     ))}
                   </div>
                 </div>
-                <motion.div
-                  key={mode}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="mt-4 space-y-3"
-                >
+                <motion.div key={mode} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 space-y-3">
                   <p className="text-base leading-relaxed text-foreground/90">{EXPLAIN[mode].text}</p>
                   <div className="flex items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xs text-muted-foreground">
                     <span className="text-cyan/80">analogy</span>
@@ -144,12 +141,7 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
               </div>
             </motion.div>
           ) : isOverloaded ? (
-            <motion.div
-              key="chunked"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="mt-8 space-y-3"
-            >
+            <motion.div key="chunked" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-8 space-y-3">
               <p className="text-[10px] uppercase tracking-[0.22em]" style={{ color: "var(--state-overloaded)" }}>
                 ◍ Reduced density · one idea at a time
               </p>
@@ -166,22 +158,58 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
               ))}
             </motion.div>
           ) : (
-            <motion.div
-              key="full"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="mt-8 space-y-5 text-[17px] leading-[1.75] text-foreground/85"
-            >
+            <motion.div key="full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-8 space-y-5 text-[17px] leading-[1.75] text-foreground/85">
               {LESSON.body.map((p, i) => (
                 <p key={i}>{p}</p>
               ))}
-
               <pre className="mt-6 overflow-x-auto rounded-2xl border border-white/8 bg-black/40 p-5 font-mono text-[13px] leading-relaxed text-cyan/90">
                 <code>{LESSON.code}</code>
               </pre>
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Adaptive video resources */}
+        {videos.length > 0 && (
+          <motion.div
+            layout
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.1 }}
+            className="mt-8"
+          >
+            <div className="mb-3 flex items-center gap-2">
+              <span className="h-1 w-1 rounded-full bg-cyan" />
+              <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                Adaptive resources · curated for your current state
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {videos.map((v) => (
+                <motion.button
+                  key={v.url}
+                  whileHover={{ y: -2 }}
+                  onClick={() => onPlayVideo(v)}
+                  className="glass group flex items-stretch gap-3 overflow-hidden rounded-2xl p-2 text-left transition hover:bg-white/[0.04]"
+                >
+                  <div className="relative h-20 w-32 shrink-0 overflow-hidden rounded-xl bg-black/40">
+                    <img src={v.thumb} alt="" className="h-full w-full object-cover opacity-90 transition group-hover:opacity-100" loading="lazy" />
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                      <Play className="h-5 w-5 text-cyan" fill="currentColor" />
+                    </div>
+                    <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[10px] text-foreground/90">{v.duration}</span>
+                  </div>
+                  <div className="min-w-0 flex-1 py-1 pr-1">
+                    <p className="truncate text-sm font-medium text-foreground/95">{v.title}</p>
+                    <p className="text-[11px] text-muted-foreground">{v.channel}</p>
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground/80">{v.why}</p>
+                  </div>
+                  <ExternalLink className="m-2 h-3.5 w-3.5 shrink-0 text-muted-foreground/60 opacity-0 transition group-hover:opacity-100" />
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+        )}
 
         <AnimatePresence>
           {!isFocused && (
@@ -198,7 +226,6 @@ export function AdaptiveLearningPanel({ state }: { state: CognitiveState }) {
         </AnimatePresence>
       </motion.div>
 
-      {/* ambient gradient corner */}
       <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-cyan/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full blur-3xl" style={{ background: "color-mix(in oklab, var(--state-stressed) 30%, transparent)" }} />
     </motion.section>
