@@ -10,6 +10,7 @@ import { NeuralBackground } from "@/components/NeuralBackground";
 import { SuggestionBanner } from "@/components/SuggestionBanner";
 import { PerformanceHealthPanel } from "@/components/PerformanceHealthPanel";
 import { VideoModal } from "@/components/VideoModal";
+import { AIExplainPanel } from "@/components/AIExplainPanel";
 import { useCognitiveSession } from "@/lib/cognitive-store";
 import { exportCognitiveFingerprint } from "@/lib/export-pdf";
 import { STATE_META, type CognitiveState } from "@/lib/cognitive";
@@ -188,6 +189,8 @@ function AppPage() {
               onPlayVideo={setActiveVideo}
             />
           </div>
+
+          <AIExplainPanel state={session.state} mode={mode} />
 
           <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-4">
             <p className="mr-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Force state</p>

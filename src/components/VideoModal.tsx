@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { X } from "lucide-react";
+import { X, ExternalLink } from "lucide-react";
 import type { VideoResource } from "@/lib/resources";
 
 export function VideoModal({ video, onClose }: { video: VideoResource | null; onClose: () => void }) {
@@ -30,18 +30,32 @@ export function VideoModal({ video, onClose }: { video: VideoResource | null; on
             </button>
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
               <iframe
-                src={`${video.embed}?autoplay=1&rel=0`}
+                key={video.embed}
+                src={`${video.embed}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
                 title={video.title}
-                allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+                frameBorder={0}
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
                 className="h-full w-full"
               />
             </div>
-            <div className="px-3 py-3">
-              <p className="text-sm font-medium text-foreground">{video.title}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {video.channel} · {video.duration} · {video.why}
-              </p>
+            <div className="flex items-start justify-between gap-3 px-3 py-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-foreground">{video.title}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {video.channel} · {video.duration} · {video.why}
+                </p>
+              </div>
+              <a
+                href={video.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
+                title="Open on YouTube if it doesn't play here"
+              >
+                YouTube <ExternalLink className="h-3 w-3" />
+              </a>
             </div>
           </motion.div>
         </motion.div>

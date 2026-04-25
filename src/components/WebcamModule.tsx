@@ -4,7 +4,7 @@ import * as faceapi from "face-api.js";
 import type { Emotion } from "@/lib/cognitive";
 
 const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
-const TICK_MS = 350; // ~3 fps inference — visibly responsive
+const TICK_MS = 250; // ~4 fps inference — snappy
 const CALIBRATION_MS = 4000;
 
 interface Props {
@@ -150,7 +150,7 @@ export function WebcamModule({ enabled, demoMode, onScores, onBaseline, onMetric
       const t0 = performance.now();
       try {
         const result = await faceapi
-          .detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.3 }))
+          .detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.25 }))
           .withFaceExpressions();
         const ms = performance.now() - t0;
         setLatency(Math.round(ms));
@@ -172,7 +172,8 @@ export function WebcamModule({ enabled, demoMode, onScores, onBaseline, onMetric
             let sum = 0;
             for (const [k, val] of Object.entries(exp)) {
               const b = (baselineRef.current as Record<string, number>)[k] ?? 0;
-              const v2 = Math.max(0, val - b * 0.85);
+              // Lighter subtraction (0.5x) — only damp the dominant baseline neutral
+              const v2 = Math.max(0, val - b * 0.5);
               adj[k] = v2;
               sum += v2;
             }

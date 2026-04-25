@@ -36,7 +36,7 @@ const initial = (): CognitiveSession => ({
   startedAt: Date.now(),
   state: "focused",
   confidence: 0,
-  sensitivity: 1.4,
+  sensitivity: 1.8,
   streakSeconds: 0,
   totalSeconds: 0,
   timeline: [],
@@ -55,7 +55,7 @@ const initial = (): CognitiveSession => ({
   },
 });
 
-const EMA_ALPHA = 0.45; // higher = more reactive
+const EMA_ALPHA = 0.7; // very reactive — favors latest frame
 
 export function useCognitiveSession() {
   const [session, setSession] = useState<CognitiveSession>(initial);
@@ -95,7 +95,7 @@ export function useCognitiveSession() {
       }
       const filled = ema as Record<Emotion, number>;
       const { state: raw, confidence } = emotionToState(filled, s.sensitivity);
-      const history = [...s.history, raw].slice(-6);
+      const history = [...s.history, raw].slice(-4);
       const smoothed = smoothStates(history);
       const transitioned = smoothed !== s.state;
       const metrics = { ...s.metrics, framesIngested: s.metrics.framesIngested + 1 };
