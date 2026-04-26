@@ -122,6 +122,9 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
   useEffect(() => {
     if (intervalRef.current) window.clearInterval(intervalRef.current);
     if (status !== "ready") return;
+    if (paused) return;
+
+    const tickMs = Math.max(120, Math.round(1000 / fpsCap));
 
     const tick = async () => {
       setPinging(true);
@@ -194,12 +197,12 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       }
     };
 
-    intervalRef.current = window.setInterval(tick, TICK_MS);
+    intervalRef.current = window.setInterval(tick, tickMs);
     tick();
     return () => {
       if (intervalRef.current) window.clearInterval(intervalRef.current);
     };
-  }, [status, demoMode, calibrating]);
+  }, [status, demoMode, calibrating, paused, fpsCap]);
 
   // Calibration progress + completion
   useEffect(() => {
