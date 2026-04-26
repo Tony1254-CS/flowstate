@@ -190,7 +190,7 @@ export function AdaptiveLearningPanel({
           )}
         </AnimatePresence>
 
-        {/* Adaptive video resources */}
+        {/* Adaptive video resources — gated to a stable state to avoid churn */}
         {videos.length > 0 && (
           <motion.div
             layout
@@ -199,34 +199,81 @@ export function AdaptiveLearningPanel({
             transition={{ duration: 0.5, delay: 0.1 }}
             className="mt-8"
           >
-            <div className="mb-3 flex items-center gap-2">
-              <span className="h-1 w-1 rounded-full bg-cyan" />
-              <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Adaptive resources · curated for your current state
-              </p>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="h-1 w-1 rounded-full bg-cyan" />
+                <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                  Resources tuned for{" "}
+                  <span className="text-foreground/90">{resourceState}</span>
+                  {stale && (
+                    <span className="ml-2 rounded-full border border-amber-300/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-200">
+                      stable · live state is {state}
+                    </span>
+                  )}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={onRefreshResources}
+                  disabled={!stale}
+                  title="Sync resources to your current live state"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground disabled:opacity-40"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Refresh
+                </button>
+                <button
+                  onClick={onToggleResourcesLock}
+                  title={resourcesLocked ? "Unlock to follow your state" : "Lock to keep this list"}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
+                    resourcesLocked
+                      ? "border-cyan/40 bg-cyan/10 text-cyan"
+                      : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {resourcesLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                  {resourcesLocked ? "Locked" : "Unlocked"}
+                </button>
+              </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {videos.map((v) => (
-                <motion.button
+                <motion.div
                   key={v.url}
                   whileHover={{ y: -2 }}
-                  onClick={() => onPlayVideo(v)}
-                  className="glass group flex items-stretch gap-3 overflow-hidden rounded-2xl p-2 text-left transition hover:bg-white/[0.04]"
+                  className="glass group relative flex items-stretch gap-3 overflow-hidden rounded-2xl p-2 text-left transition hover:bg-white/[0.04]"
                 >
-                  <div className="relative h-20 w-32 shrink-0 overflow-hidden rounded-xl bg-black/40">
+                  <button
+                    type="button"
+                    onClick={() => onPlayVideo(v)}
+                    className="relative h-20 w-32 shrink-0 overflow-hidden rounded-xl bg-black/40"
+                    aria-label={`Play ${v.title}`}
+                  >
                     <img src={v.thumb} alt="" className="h-full w-full object-cover opacity-90 transition group-hover:opacity-100" loading="lazy" />
                     <div className="absolute inset-0 flex items-center justify-center bg-black/30">
                       <Play className="h-5 w-5 text-cyan" fill="currentColor" />
                     </div>
                     <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[10px] text-foreground/90">{v.duration}</span>
-                  </div>
-                  <div className="min-w-0 flex-1 py-1 pr-1">
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onPlayVideo(v)}
+                    className="min-w-0 flex-1 py-1 pr-1 text-left"
+                  >
                     <p className="truncate text-sm font-medium text-foreground/95">{v.title}</p>
                     <p className="text-[11px] text-muted-foreground">{v.channel}</p>
                     <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground/80">{v.why}</p>
-                  </div>
-                  <ExternalLink className="m-2 h-3.5 w-3.5 shrink-0 text-muted-foreground/60 opacity-0 transition group-hover:opacity-100" />
-                </motion.button>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); onQueueVideo(v); }}
+                    title="Add to queue"
+                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border border-white/10 bg-background/60 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground opacity-0 backdrop-blur transition hover:text-foreground group-hover:opacity-100"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Queue
+                  </button>
+                </motion.div>
               ))}
             </div>
           </motion.div>
