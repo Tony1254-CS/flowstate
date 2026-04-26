@@ -128,5 +128,14 @@ export function useCognitiveSession() {
 
   const reset = useCallback(() => setSession(initial()), []);
 
-  return { session, ingestScores, setStateDirect, setSensitivity, reset };
+  /** Wipe analytics + history but keep current sensitivity preference. */
+  const wipeData = useCallback(() => {
+    setSession((s) => {
+      const fresh = initial();
+      fresh.sensitivity = s.sensitivity;
+      return fresh;
+    });
+  }, []);
+
+  return { session, ingestScores, setStateDirect, setSensitivity, reset, wipeData };
 }
