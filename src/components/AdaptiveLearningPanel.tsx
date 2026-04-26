@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect } from "react";
-import { Play, ExternalLink, Plus, RefreshCw, Lock, Unlock } from "lucide-react";
+import { Play, Plus, RefreshCw, Lock, Unlock } from "lucide-react";
 import type { CognitiveState } from "@/lib/cognitive";
 import { LESSON_VIDEOS, type VideoResource } from "@/lib/resources";
 
