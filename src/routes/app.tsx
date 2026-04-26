@@ -230,11 +230,16 @@ function AppPage() {
           <div id="learning-panel">
             <AdaptiveLearningPanel
               state={session.state}
+              resourceState={resourceState}
+              resourcesLocked={resourcesLocked}
+              onToggleResourcesLock={() => setResourcesLocked((v) => !v)}
+              onRefreshResources={refreshResources}
               mode={mode}
               setMode={setMode}
               explainOpen={explainOpen}
               setExplainOpen={setExplainOpen}
               onPlayVideo={setActiveVideo}
+              onQueueVideo={queueVideo}
             />
           </div>
 
@@ -258,7 +263,14 @@ function AppPage() {
         </div>
 
         <div className="flex flex-col gap-6">
-          <WebcamModule enabled={cameraOn} demoMode={demoMode} onScores={ingestScores} onMetrics={setPerf} />
+          <WebcamModule
+            enabled={cameraOn}
+            demoMode={demoMode}
+            paused={sensingPaused}
+            fpsCap={fpsCap}
+            onScores={ingestScores}
+            onMetrics={setPerf}
+          />
           <PerformanceHealthPanel
             session={session}
             fps={perf.fps}
@@ -268,12 +280,35 @@ function AppPage() {
             setSensitivity={setSensitivity}
             feedback={feedback}
           />
+          <PrivacyControls
+            sensingPaused={sensingPaused}
+            onTogglePause={() => setSensingPaused((v) => !v)}
+            fpsCap={fpsCap}
+            onChangeFps={setFpsCap}
+            onWipeData={() => {
+              wipeData();
+              setQueue([]);
+              setActiveVideo(null);
+              setResourcesLocked(false);
+            }}
+            framesIngested={session.metrics.framesIngested}
+          />
           <AnalyticsSidebar session={session} onExport={() => exportCognitiveFingerprint(session)} />
         </div>
       </main>
 
       <BreathingOverlay open={breathing} onClose={() => setBreathing(false)} />
-      <VideoModal video={activeVideo} onClose={() => setActiveVideo(null)} />
+      <VideoModal
+        video={activeVideo}
+        queue={queue}
+        state={session.state}
+        autopause={autopause}
+        onAutopauseChange={setAutopause}
+        autoplayNext={autoplayNext}
+        onAutoplayNextChange={setAutoplayNext}
+        onClose={() => setActiveVideo(null)}
+        onNext={playNext}
+      />
     </div>
   );
 }
