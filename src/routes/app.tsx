@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { motion } from "framer-motion";
 import { WebcamModule } from "@/components/WebcamModule";
 import { FlowStreak } from "@/components/FlowStreak";
@@ -9,9 +9,11 @@ import { BreathingOverlay } from "@/components/BreathingOverlay";
 import { NeuralBackground } from "@/components/NeuralBackground";
 import { SuggestionBanner } from "@/components/SuggestionBanner";
 import { PerformanceHealthPanel } from "@/components/PerformanceHealthPanel";
+import { PrivacyControls } from "@/components/PrivacyControls";
 import { VideoModal } from "@/components/VideoModal";
 import { AIExplainPanel } from "@/components/AIExplainPanel";
 import { useCognitiveSession } from "@/lib/cognitive-store";
+import { useStableState } from "@/lib/use-stable-state";
 import { exportCognitiveFingerprint } from "@/lib/export-pdf";
 import { STATE_META, type CognitiveState } from "@/lib/cognitive";
 import type { VideoResource } from "@/lib/resources";
@@ -31,7 +33,7 @@ export const Route = createFileRoute("/app")({
 });
 
 function AppPage() {
-  const { session, ingestScores, setStateDirect, setSensitivity } = useCognitiveSession();
+  const { session, ingestScores, setStateDirect, setSensitivity, wipeData } = useCognitiveSession();
   const [demoMode, setDemoMode] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [breathing, setBreathing] = useState(false);
@@ -41,10 +43,56 @@ function AppPage() {
   const [mode, setMode] = useState<Mode>("student");
   const [explainOpen, setExplainOpen] = useState(false);
   const [activeVideo, setActiveVideo] = useState<VideoResource | null>(null);
+  const [queue, setQueue] = useState<VideoResource[]>([]);
+  const [autopause, setAutopause] = useState(true);
+  const [autoplayNext, setAutoplayNext] = useState(true);
   const [feedback, setFeedback] = useState({ up: 0, down: 0 });
+
+  // Privacy + perf
+  const [sensingPaused, setSensingPaused] = useState(false);
+  const [fpsCap, setFpsCap] = useState<1 | 2 | 4>(4);
 
   // Live perf metrics (reported up by WebcamModule)
   const [perf, setPerf] = useState({ fps: 0, latency: 0, faceFound: false });
+
+  // Stable resource state — only updates when the cognitive state has held
+  // for ≥12s. Lockable by the user to fully freeze the resource list.
+  const [resourcesLocked, setResourcesLocked] = useState(false);
+  const dwelledState = useStableState(session.state, 12000);
+  const [lockedState, setLockedState] = useState<CognitiveState>(dwelledState);
+  useEffect(() => {
+    if (!resourcesLocked) setLockedState(dwelledState);
+  }, [dwelledState, resourcesLocked]);
+  const resourceState = resourcesLocked ? lockedState : dwelledState;
+
+  const refreshResources = useCallback(() => {
+    setLockedState(session.state);
+    if (!resourcesLocked) {
+      // also fast-forward the dwell so it sticks
+      setResourcesLocked(false);
+    }
+  }, [session.state, resourcesLocked]);
+
+  const queueVideo = useCallback((v: VideoResource) => {
+    setQueue((q) => (q.find((x) => x.url === v.url) ? q : [...q, v]));
+  }, []);
+
+  const playNext = useCallback(() => {
+    setQueue((q) => {
+      if (q.length === 0) {
+        // If queue is empty, fall back to next item in the current resource list
+        const list = LESSON_VIDEOS[resourceState] ?? [];
+        const idx = list.findIndex((v) => v.url === activeVideo?.url);
+        const next = list[idx + 1] ?? null;
+        if (next) setActiveVideo(next);
+        else setActiveVideo(null);
+        return q;
+      }
+      const [next, ...rest] = q;
+      setActiveVideo(next);
+      return rest;
+    });
+  }, [activeVideo, resourceState]);
 
   // auto-trigger breathing when entering "stressed"
   const lastStressed = useRef(false);
@@ -182,11 +230,16 @@ function AppPage() {
           <div id="learning-panel">
             <AdaptiveLearningPanel
               state={session.state}
+              resourceState={resourceState}
+              resourcesLocked={resourcesLocked}
+              onToggleResourcesLock={() => setResourcesLocked((v) => !v)}
+              onRefreshResources={refreshResources}
               mode={mode}
               setMode={setMode}
               explainOpen={explainOpen}
               setExplainOpen={setExplainOpen}
               onPlayVideo={setActiveVideo}
+              onQueueVideo={queueVideo}
             />
           </div>
 
@@ -210,7 +263,14 @@ function AppPage() {
         </div>
 
         <div className="flex flex-col gap-6">
-          <WebcamModule enabled={cameraOn} demoMode={demoMode} onScores={ingestScores} onMetrics={setPerf} />
+          <WebcamModule
+            enabled={cameraOn}
+            demoMode={demoMode}
+            paused={sensingPaused}
+            fpsCap={fpsCap}
+            onScores={ingestScores}
+            onMetrics={setPerf}
+          />
           <PerformanceHealthPanel
             session={session}
             fps={perf.fps}
@@ -220,12 +280,35 @@ function AppPage() {
             setSensitivity={setSensitivity}
             feedback={feedback}
           />
+          <PrivacyControls
+            sensingPaused={sensingPaused}
+            onTogglePause={() => setSensingPaused((v) => !v)}
+            fpsCap={fpsCap}
+            onChangeFps={setFpsCap}
+            onWipeData={() => {
+              wipeData();
+              setQueue([]);
+              setActiveVideo(null);
+              setResourcesLocked(false);
+            }}
+            framesIngested={session.metrics.framesIngested}
+          />
           <AnalyticsSidebar session={session} onExport={() => exportCognitiveFingerprint(session)} />
         </div>
       </main>
 
       <BreathingOverlay open={breathing} onClose={() => setBreathing(false)} />
-      <VideoModal video={activeVideo} onClose={() => setActiveVideo(null)} />
+      <VideoModal
+        video={activeVideo}
+        queue={queue}
+        state={session.state}
+        autopause={autopause}
+        onAutopauseChange={setAutopause}
+        autoplayNext={autoplayNext}
+        onAutoplayNextChange={setAutoplayNext}
+        onClose={() => setActiveVideo(null)}
+        onNext={playNext}
+      />
     </div>
   );
 }
