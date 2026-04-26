@@ -4,12 +4,13 @@ import * as faceapi from "face-api.js";
 import type { Emotion } from "@/lib/cognitive";
 
 const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
-const TICK_MS = 250; // ~4 fps inference — snappy
 const CALIBRATION_MS = 4000;
 
 interface Props {
   enabled: boolean;
   demoMode: boolean;
+  paused?: boolean;
+  fpsCap?: 1 | 2 | 4;
   onScores: (scores: Partial<Record<Emotion, number>>) => void;
   onBaseline?: (baseline: Partial<Record<Emotion, number>> | null) => void;
   onMetrics?: (m: { fps: number; latency: number; faceFound: boolean }) => void;
@@ -17,7 +18,7 @@ interface Props {
 
 type Status = "idle" | "loading-models" | "requesting-camera" | "ready" | "denied" | "error";
 
-export function WebcamModule({ enabled, demoMode, onScores, onBaseline, onMetrics }: Props) {
+export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, onScores, onBaseline, onMetrics }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [pinging, setPinging] = useState(false);
