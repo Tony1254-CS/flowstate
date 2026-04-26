@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect } from "react";
-import { Play, ExternalLink } from "lucide-react";
+import { Play, ExternalLink, Plus, RefreshCw, Lock, Unlock } from "lucide-react";
 import type { CognitiveState } from "@/lib/cognitive";
 import { LESSON_VIDEOS, type VideoResource } from "@/lib/resources";
 
@@ -40,15 +40,35 @@ const EXPLAIN: Record<Mode, { text: string; analogy: string }> = {
 };
 
 interface Props {
+  /** Live cognitive state — drives lesson adaptation (text density, explain mode). */
   state: CognitiveState;
+  /** Stable state — drives the resource library so it doesn't churn every few seconds. */
+  resourceState: CognitiveState;
+  /** True if the user has locked resources to a specific state. */
+  resourcesLocked: boolean;
+  onToggleResourcesLock: () => void;
+  onRefreshResources: () => void;
   mode: Mode;
   setMode: (m: Mode) => void;
   explainOpen: boolean;
   setExplainOpen: (o: boolean) => void;
   onPlayVideo: (v: VideoResource) => void;
+  onQueueVideo: (v: VideoResource) => void;
 }
 
-export function AdaptiveLearningPanel({ state, mode, setMode, explainOpen, setExplainOpen, onPlayVideo }: Props) {
+export function AdaptiveLearningPanel({
+  state,
+  resourceState,
+  resourcesLocked,
+  onToggleResourcesLock,
+  onRefreshResources,
+  mode,
+  setMode,
+  explainOpen,
+  setExplainOpen,
+  onPlayVideo,
+  onQueueVideo,
+}: Props) {
   const isFocused = state === "focused";
   const isConfused = state === "confused";
   const isOverloaded = state === "overloaded";
@@ -70,7 +90,8 @@ export function AdaptiveLearningPanel({ state, mode, setMode, explainOpen, setEx
   }, [isConfused]);
 
   const showExplain = explainOpen || isConfused;
-  const videos = LESSON_VIDEOS[state] ?? [];
+  const videos = LESSON_VIDEOS[resourceState] ?? [];
+  const stale = resourceState !== state;
 
   return (
     <motion.section
