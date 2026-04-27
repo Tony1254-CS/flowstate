@@ -69,6 +69,12 @@ function AppPage() {
   }, [dwelledState, resourcesLocked]);
   const resourceState = resourcesLocked ? lockedState : dwelledState;
 
+  // Apply the user's topic filter to the per-state video list.
+  const filteredVideos = filterVideosByTopics(
+    LESSON_VIDEOS[resourceState] ?? [],
+    selectedTopics,
+  );
+
   const refreshResources = useCallback(() => {
     setLockedState(session.state);
     if (!resourcesLocked) {
@@ -84,8 +90,11 @@ function AppPage() {
   const playNext = useCallback(() => {
     setQueue((q) => {
       if (q.length === 0) {
-        // If queue is empty, fall back to next item in the current resource list
-        const list = LESSON_VIDEOS[resourceState] ?? [];
+        // If queue is empty, fall back to next item in the current (topic-filtered) list
+        const list = filterVideosByTopics(
+          LESSON_VIDEOS[resourceState] ?? [],
+          selectedTopics,
+        );
         const idx = list.findIndex((v) => v.url === activeVideo?.url);
         const next = list[idx + 1] ?? null;
         if (next) setActiveVideo(next);
@@ -96,7 +105,7 @@ function AppPage() {
       setActiveVideo(next);
       return rest;
     });
-  }, [activeVideo, resourceState]);
+  }, [activeVideo, resourceState, selectedTopics]);
 
   // auto-trigger breathing when entering "stressed"
   const lastStressed = useRef(false);
