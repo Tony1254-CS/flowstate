@@ -65,8 +65,9 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
   }, []);
 
   const explain = useCallback(async () => {
-    if (!content.trim() && !question.trim()) {
-      setError("Upload a file or paste content first.");
+    const hasPrefs = !!(prefs?.topic?.trim() || prefs?.goal?.trim());
+    if (!content.trim() && !question.trim() && !hasPrefs) {
+      setError("Upload a file, paste content, or set a topic in 'Modify learning' first.");
       return;
     }
     setError(null);
