@@ -24,11 +24,14 @@ serve(async (req) => {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
-    const { content, state, question, mode } = await req.json();
+    const { content, state, question, mode, prefs } = await req.json();
     const safeContent = String(content ?? "").slice(0, 12000);
     const safeQuestion = String(question ?? "").slice(0, 500);
     const safeState = String(state ?? "focused");
     const safeMode = String(mode ?? "student");
+    const safeTopic = String(prefs?.topic ?? "").slice(0, 200);
+    const safeGoal = String(prefs?.goal ?? "").slice(0, 300);
+    const safeTone = String(prefs?.tone ?? "neutral");
 
     const styleHint =
       safeMode === "five"
@@ -39,7 +42,20 @@ serve(async (req) => {
             ? "Speak to an experienced developer."
             : "Speak to a curious student.";
 
+    const toneHint =
+      safeTone === "gentle"
+        ? "Tone: warm, patient, reassuring. Use encouraging language."
+        : safeTone === "rigorous"
+          ? "Tone: precise, technical, terminology-correct. Don't dumb things down unless the state demands it."
+          : "Tone: clear and balanced.";
+
     const stateInstruction = STATE_INSTRUCTIONS[safeState] ?? STATE_INSTRUCTIONS.focused;
+
+    const learnerContext = [
+      safeTopic && `The learner's chosen topic is: "${safeTopic}".`,
+      safeGoal && `Their specific goal is: "${safeGoal}".`,
+      safeTopic && "Stay tightly on this topic. If the uploaded content drifts, bring it back.",
+    ].filter(Boolean).join(" ");
 
     const systemPrompt = `You are FlowState, a real-time adaptive tutor that watches a learner's facial expression and adjusts how it teaches.
 
@@ -48,6 +64,8 @@ LEARNING LEVEL: ${safeMode}
 
 ${stateInstruction}
 ${styleHint}
+${toneHint}
+${learnerContext}
 
 Rules:
 - Never mention "based on your facial expression" — just adapt naturally.
@@ -56,7 +74,9 @@ Rules:
 
     const userPrompt = safeQuestion
       ? `Question: ${safeQuestion}\n\nReference material the learner uploaded:\n"""\n${safeContent}\n"""`
-      : `Explain the following content the learner uploaded, adapted to their current cognitive state:\n"""\n${safeContent}\n"""`;
+      : safeContent
+        ? `Explain the following content the learner uploaded, adapted to their current cognitive state:\n"""\n${safeContent}\n"""`
+        : `The learner hasn't uploaded anything yet. Give a short, useful starting explanation about ${safeTopic || "their chosen topic"}${safeGoal ? ` so they can ${safeGoal}` : ""}.`;
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",

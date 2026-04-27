@@ -9,6 +9,12 @@ import type { Mode } from "@/components/AdaptiveLearningPanel";
 interface Props {
   state: CognitiveState;
   mode: Mode;
+  prefs?: {
+    topic?: string;
+    goal?: string;
+    tone?: "gentle" | "neutral" | "rigorous";
+    autoAdapt?: boolean;
+  };
 }
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
@@ -37,7 +43,7 @@ async function readFileAsText(file: File): Promise<string> {
   return `[Binary file: ${file.name} (${file.type || "unknown"}). Please paste the text you want explained.]`;
 }
 
-export function AIExplainPanel({ state, mode }: Props) {
+export function AIExplainPanel({ state, mode, prefs }: Props) {
   const [content, setContent] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
@@ -59,8 +65,9 @@ export function AIExplainPanel({ state, mode }: Props) {
   }, []);
 
   const explain = useCallback(async () => {
-    if (!content.trim() && !question.trim()) {
-      setError("Upload a file or paste content first.");
+    const hasPrefs = !!(prefs?.topic?.trim() || prefs?.goal?.trim());
+    if (!content.trim() && !question.trim() && !hasPrefs) {
+      setError("Upload a file, paste content, or set a topic in 'Modify learning' first.");
       return;
     }
     setError(null);
@@ -77,7 +84,7 @@ export function AIExplainPanel({ state, mode }: Props) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${SUPABASE_KEY}`,
         },
-        body: JSON.stringify({ content, state, question, mode }),
+        body: JSON.stringify({ content, state, question, mode, prefs }),
         signal: ctrl.signal,
       });
 
@@ -123,7 +130,7 @@ export function AIExplainPanel({ state, mode }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [content, state, question, mode]);
+  }, [content, state, question, mode, prefs]);
 
   const meta = STATE_META[state];
 

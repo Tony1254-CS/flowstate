@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { motion } from "framer-motion";
+import { BarChart3 } from "lucide-react";
 import { WebcamModule } from "@/components/WebcamModule";
 import { FlowStreak } from "@/components/FlowStreak";
 import { AdaptiveLearningPanel, type Mode } from "@/components/AdaptiveLearningPanel";
-import { AnalyticsSidebar } from "@/components/AnalyticsSidebar";
 import { BreathingOverlay } from "@/components/BreathingOverlay";
 import { NeuralBackground } from "@/components/NeuralBackground";
 import { SuggestionBanner } from "@/components/SuggestionBanner";
@@ -13,12 +13,12 @@ import { PrivacyControls } from "@/components/PrivacyControls";
 import { VideoModal } from "@/components/VideoModal";
 import { AIExplainPanel } from "@/components/AIExplainPanel";
 import { TopicTuner } from "@/components/TopicTuner";
-import { useCognitiveSession } from "@/lib/cognitive-store";
+import { LearningCustomizer, DEFAULT_PREFS, type LearningPrefs } from "@/components/LearningCustomizer";
 import { useStableState } from "@/lib/use-stable-state";
-import { exportCognitiveFingerprint } from "@/lib/export-pdf";
+import { useSession } from "@/lib/session-context";
 import { STATE_META, type CognitiveState } from "@/lib/cognitive";
 import type { VideoResource, Topic } from "@/lib/resources";
-import { LESSON_VIDEOS, filterVideosByTopics } from "@/lib/resources";
+import { LESSON_VIDEOS, filterVideosByTopics, inferTopicsFromText } from "@/lib/resources";
 import type { SuggestionAction } from "@/lib/suggestions";
 
 export const Route = createFileRoute("/app")({
@@ -34,9 +34,13 @@ export const Route = createFileRoute("/app")({
 });
 
 function AppPage() {
-  const { session, ingestScores, setStateDirect, setSensitivity, wipeData } = useCognitiveSession();
-  const [demoMode, setDemoMode] = useState(false);
-  const [cameraOn, setCameraOn] = useState(false);
+  const {
+    session, ingestScores, setStateDirect, setSensitivity, wipeData,
+    feedback, setFeedback, perf, setPerf,
+    cameraOn, setCameraOn, demoMode, setDemoMode,
+    sensingPaused, setSensingPaused, fpsCap, setFpsCap,
+  } = useSession();
+
   const [breathing, setBreathing] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
 
@@ -47,17 +51,24 @@ function AppPage() {
   const [queue, setQueue] = useState<VideoResource[]>([]);
   const [autopause, setAutopause] = useState(true);
   const [autoplayNext, setAutoplayNext] = useState(true);
-  const [feedback, setFeedback] = useState({ up: 0, down: 0 });
 
-  // "Tune my recommendations" — user-selected learning topics.
+  // Learning preferences from the customizer (topic, goal, level, tone, autoAdapt)
+  const [prefs, setPrefs] = useState<LearningPrefs>(DEFAULT_PREFS);
+
+  // Sync prefs.level → live mode (so level chip in Explain Mode follows the customizer)
+  useEffect(() => {
+    setMode(prefs.level);
+  }, [prefs.level]);
+
+  // "Tune my recommendations" — explicit chips selected by the user.
   const [selectedTopics, setSelectedTopics] = useState<Topic[]>([]);
 
-  // Privacy + perf
-  const [sensingPaused, setSensingPaused] = useState(false);
-  const [fpsCap, setFpsCap] = useState<1 | 2 | 4>(4);
-
-  // Live perf metrics (reported up by WebcamModule)
-  const [perf, setPerf] = useState({ fps: 0, latency: 0, faceFound: false });
+  // Derived effective topic filter: explicit chips ∪ inferred from prefs.topic free text
+  const effectiveTopics = useMemo<Topic[]>(() => {
+    const inferred = inferTopicsFromText(`${prefs.topic} ${prefs.goal}`);
+    const merged = new Set<Topic>([...selectedTopics, ...inferred]);
+    return Array.from(merged);
+  }, [selectedTopics, prefs.topic, prefs.goal]);
 
   // Stable resource state — only updates when the cognitive state has held
   // for ≥12s. Lockable by the user to fully freeze the resource list.
@@ -69,18 +80,14 @@ function AppPage() {
   }, [dwelledState, resourcesLocked]);
   const resourceState = resourcesLocked ? lockedState : dwelledState;
 
-  // Apply the user's topic filter to the per-state video list.
   const filteredVideos = filterVideosByTopics(
     LESSON_VIDEOS[resourceState] ?? [],
-    selectedTopics,
+    effectiveTopics,
   );
 
   const refreshResources = useCallback(() => {
     setLockedState(session.state);
-    if (!resourcesLocked) {
-      // also fast-forward the dwell so it sticks
-      setResourcesLocked(false);
-    }
+    if (!resourcesLocked) setResourcesLocked(false);
   }, [session.state, resourcesLocked]);
 
   const queueVideo = useCallback((v: VideoResource) => {
@@ -90,22 +97,17 @@ function AppPage() {
   const playNext = useCallback(() => {
     setQueue((q) => {
       if (q.length === 0) {
-        // If queue is empty, fall back to next item in the current (topic-filtered) list
-        const list = filterVideosByTopics(
-          LESSON_VIDEOS[resourceState] ?? [],
-          selectedTopics,
-        );
+        const list = filterVideosByTopics(LESSON_VIDEOS[resourceState] ?? [], effectiveTopics);
         const idx = list.findIndex((v) => v.url === activeVideo?.url);
         const next = list[idx + 1] ?? null;
-        if (next) setActiveVideo(next);
-        else setActiveVideo(null);
+        setActiveVideo(next ?? null);
         return q;
       }
       const [next, ...rest] = q;
       setActiveVideo(next);
       return rest;
     });
-  }, [activeVideo, resourceState, selectedTopics]);
+  }, [activeVideo, resourceState, effectiveTopics]);
 
   // auto-trigger breathing when entering "stressed"
   const lastStressed = useRef(false);
@@ -118,18 +120,17 @@ function AppPage() {
   const meta = STATE_META[session.state];
   const isOverloaded = session.state === "overloaded";
 
-  // Action handler — Suggestion Banner buttons actually do things now
   const handleAction = (action: SuggestionAction, state: CognitiveState) => {
     switch (action) {
       case "open-explain":
         setExplainOpen(true);
-        // step down a level
-        setMode((m) => (m === "developer" ? "student" : m === "student" ? "beginner" : "five"));
+        if (prefs.autoAdapt) {
+          setMode((m) => (m === "developer" ? "student" : m === "student" ? "beginner" : "five"));
+        }
         document.getElementById("learning-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
         break;
       case "reduce-density":
         setExplainOpen(false);
-        // simulate overload presentation by forcing state
         setStateDirect("overloaded");
         document.getElementById("learning-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
         break;
@@ -137,7 +138,7 @@ function AppPage() {
         setBreathing(true);
         break;
       case "show-video": {
-        const list = filterVideosByTopics(LESSON_VIDEOS[state] ?? [], selectedTopics);
+        const list = filterVideosByTopics(LESSON_VIDEOS[state] ?? [], effectiveTopics);
         if (list.length > 0) setActiveVideo(list[0]);
         break;
       }
@@ -177,14 +178,21 @@ function AppPage() {
         <FlowStreak seconds={session.streakSeconds} state={session.state} />
 
         <div className="flex items-center gap-2">
+          <Link
+            to="/stats"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-foreground/80 transition hover:bg-white/[0.06]"
+          >
+            <BarChart3 className="h-3 w-3" />
+            Stats
+          </Link>
           <button
-            onClick={() => { setDemoMode((d) => !d); setCameraOn(false); }}
+            onClick={() => { setDemoMode(!demoMode); setCameraOn(false); }}
             className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${demoMode ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-foreground/80 hover:bg-white/[0.06]"}`}
           >
             {demoMode ? "● Demo Mode" : "Demo Mode"}
           </button>
           <button
-            onClick={() => { setCameraOn((c) => !c); setDemoMode(false); }}
+            onClick={() => { setCameraOn(!cameraOn); setDemoMode(false); }}
             className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${cameraOn ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-foreground/80 hover:bg-white/[0.06]"}`}
           >
             {cameraOn ? "● Camera on" : "Enable camera"}
@@ -238,15 +246,16 @@ function AppPage() {
             state={session.state}
             confidence={session.confidence}
             onAction={handleAction}
-            onFeedback={(helpful) => setFeedback((f) => helpful ? { ...f, up: f.up + 1 } : { ...f, down: f.down + 1 })}
+            onFeedback={(helpful) => setFeedback(helpful ? { ...feedback, up: feedback.up + 1 } : { ...feedback, down: feedback.down + 1 })}
           />
+          <LearningCustomizer prefs={prefs} onChange={setPrefs} />
           <TopicTuner selected={selectedTopics} onChange={setSelectedTopics} />
           <div id="learning-panel">
             <AdaptiveLearningPanel
               state={session.state}
               resourceState={resourceState}
               resourcesLocked={resourcesLocked}
-              onToggleResourcesLock={() => setResourcesLocked((v) => !v)}
+              onToggleResourcesLock={() => setResourcesLocked(!resourcesLocked)}
               onRefreshResources={refreshResources}
               mode={mode}
               setMode={setMode}
@@ -255,11 +264,11 @@ function AppPage() {
               onPlayVideo={setActiveVideo}
               onQueueVideo={queueVideo}
               videos={filteredVideos}
-              topicFiltered={selectedTopics.length > 0}
+              topicFiltered={effectiveTopics.length > 0}
             />
           </div>
 
-          <AIExplainPanel state={session.state} mode={mode} />
+          <AIExplainPanel state={session.state} mode={mode} prefs={prefs} />
 
           <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-4">
             <p className="mr-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Force state</p>
@@ -298,7 +307,7 @@ function AppPage() {
           />
           <PrivacyControls
             sensingPaused={sensingPaused}
-            onTogglePause={() => setSensingPaused((v) => !v)}
+            onTogglePause={() => setSensingPaused(!sensingPaused)}
             fpsCap={fpsCap}
             onChangeFps={setFpsCap}
             onWipeData={() => {
@@ -309,7 +318,23 @@ function AppPage() {
             }}
             framesIngested={session.metrics.framesIngested}
           />
-          <AnalyticsSidebar session={session} onExport={() => exportCognitiveFingerprint(session)} />
+
+          {/* Compact link to full stats — keeps the right column tidy */}
+          <Link
+            to="/stats"
+            className="glass group flex items-center justify-between gap-3 rounded-2xl p-4 transition hover:bg-white/[0.04]"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan/10 text-cyan">
+                <BarChart3 className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-sm font-medium">Open full session stats</p>
+                <p className="text-[11px] text-muted-foreground">Timeline · distribution · fingerprint · export</p>
+              </div>
+            </div>
+            <span className="text-cyan transition group-hover:translate-x-0.5">→</span>
+          </Link>
         </div>
       </main>
 
