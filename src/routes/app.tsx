@@ -12,12 +12,13 @@ import { PerformanceHealthPanel } from "@/components/PerformanceHealthPanel";
 import { PrivacyControls } from "@/components/PrivacyControls";
 import { VideoModal } from "@/components/VideoModal";
 import { AIExplainPanel } from "@/components/AIExplainPanel";
+import { TopicTuner } from "@/components/TopicTuner";
 import { useCognitiveSession } from "@/lib/cognitive-store";
 import { useStableState } from "@/lib/use-stable-state";
 import { exportCognitiveFingerprint } from "@/lib/export-pdf";
 import { STATE_META, type CognitiveState } from "@/lib/cognitive";
-import type { VideoResource } from "@/lib/resources";
-import { LESSON_VIDEOS } from "@/lib/resources";
+import type { VideoResource, Topic } from "@/lib/resources";
+import { LESSON_VIDEOS, filterVideosByTopics } from "@/lib/resources";
 import type { SuggestionAction } from "@/lib/suggestions";
 
 export const Route = createFileRoute("/app")({
@@ -47,6 +48,9 @@ function AppPage() {
   const [autopause, setAutopause] = useState(true);
   const [autoplayNext, setAutoplayNext] = useState(true);
   const [feedback, setFeedback] = useState({ up: 0, down: 0 });
+
+  // "Tune my recommendations" — user-selected learning topics.
+  const [selectedTopics, setSelectedTopics] = useState<Topic[]>([]);
 
   // Privacy + perf
   const [sensingPaused, setSensingPaused] = useState(false);
