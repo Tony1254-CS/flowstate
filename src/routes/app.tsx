@@ -137,8 +137,8 @@ function AppPage() {
         setBreathing(true);
         break;
       case "show-video": {
-        const list = LESSON_VIDEOS[state];
-        if (list && list.length > 0) setActiveVideo(list[0]);
+        const list = filterVideosByTopics(LESSON_VIDEOS[state] ?? [], selectedTopics);
+        if (list.length > 0) setActiveVideo(list[0]);
         break;
       }
       case "keep-going":
@@ -240,6 +240,7 @@ function AppPage() {
             onAction={handleAction}
             onFeedback={(helpful) => setFeedback((f) => helpful ? { ...f, up: f.up + 1 } : { ...f, down: f.down + 1 })}
           />
+          <TopicTuner selected={selectedTopics} onChange={setSelectedTopics} />
           <div id="learning-panel">
             <AdaptiveLearningPanel
               state={session.state}
@@ -253,6 +254,8 @@ function AppPage() {
               setExplainOpen={setExplainOpen}
               onPlayVideo={setActiveVideo}
               onQueueVideo={queueVideo}
+              videos={filteredVideos}
+              topicFiltered={selectedTopics.length > 0}
             />
           </div>
 
