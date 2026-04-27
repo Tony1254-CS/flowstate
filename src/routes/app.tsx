@@ -12,12 +12,13 @@ import { PerformanceHealthPanel } from "@/components/PerformanceHealthPanel";
 import { PrivacyControls } from "@/components/PrivacyControls";
 import { VideoModal } from "@/components/VideoModal";
 import { AIExplainPanel } from "@/components/AIExplainPanel";
+import { TopicTuner } from "@/components/TopicTuner";
 import { useCognitiveSession } from "@/lib/cognitive-store";
 import { useStableState } from "@/lib/use-stable-state";
 import { exportCognitiveFingerprint } from "@/lib/export-pdf";
 import { STATE_META, type CognitiveState } from "@/lib/cognitive";
-import type { VideoResource } from "@/lib/resources";
-import { LESSON_VIDEOS } from "@/lib/resources";
+import type { VideoResource, Topic } from "@/lib/resources";
+import { LESSON_VIDEOS, filterVideosByTopics } from "@/lib/resources";
 import type { SuggestionAction } from "@/lib/suggestions";
 
 export const Route = createFileRoute("/app")({
@@ -48,6 +49,9 @@ function AppPage() {
   const [autoplayNext, setAutoplayNext] = useState(true);
   const [feedback, setFeedback] = useState({ up: 0, down: 0 });
 
+  // "Tune my recommendations" — user-selected learning topics.
+  const [selectedTopics, setSelectedTopics] = useState<Topic[]>([]);
+
   // Privacy + perf
   const [sensingPaused, setSensingPaused] = useState(false);
   const [fpsCap, setFpsCap] = useState<1 | 2 | 4>(4);
@@ -65,6 +69,12 @@ function AppPage() {
   }, [dwelledState, resourcesLocked]);
   const resourceState = resourcesLocked ? lockedState : dwelledState;
 
+  // Apply the user's topic filter to the per-state video list.
+  const filteredVideos = filterVideosByTopics(
+    LESSON_VIDEOS[resourceState] ?? [],
+    selectedTopics,
+  );
+
   const refreshResources = useCallback(() => {
     setLockedState(session.state);
     if (!resourcesLocked) {
@@ -80,8 +90,11 @@ function AppPage() {
   const playNext = useCallback(() => {
     setQueue((q) => {
       if (q.length === 0) {
-        // If queue is empty, fall back to next item in the current resource list
-        const list = LESSON_VIDEOS[resourceState] ?? [];
+        // If queue is empty, fall back to next item in the current (topic-filtered) list
+        const list = filterVideosByTopics(
+          LESSON_VIDEOS[resourceState] ?? [],
+          selectedTopics,
+        );
         const idx = list.findIndex((v) => v.url === activeVideo?.url);
         const next = list[idx + 1] ?? null;
         if (next) setActiveVideo(next);
@@ -92,7 +105,7 @@ function AppPage() {
       setActiveVideo(next);
       return rest;
     });
-  }, [activeVideo, resourceState]);
+  }, [activeVideo, resourceState, selectedTopics]);
 
   // auto-trigger breathing when entering "stressed"
   const lastStressed = useRef(false);
@@ -124,8 +137,8 @@ function AppPage() {
         setBreathing(true);
         break;
       case "show-video": {
-        const list = LESSON_VIDEOS[state];
-        if (list && list.length > 0) setActiveVideo(list[0]);
+        const list = filterVideosByTopics(LESSON_VIDEOS[state] ?? [], selectedTopics);
+        if (list.length > 0) setActiveVideo(list[0]);
         break;
       }
       case "keep-going":
@@ -227,6 +240,7 @@ function AppPage() {
             onAction={handleAction}
             onFeedback={(helpful) => setFeedback((f) => helpful ? { ...f, up: f.up + 1 } : { ...f, down: f.down + 1 })}
           />
+          <TopicTuner selected={selectedTopics} onChange={setSelectedTopics} />
           <div id="learning-panel">
             <AdaptiveLearningPanel
               state={session.state}
@@ -240,6 +254,8 @@ function AppPage() {
               setExplainOpen={setExplainOpen}
               onPlayVideo={setActiveVideo}
               onQueueVideo={queueVideo}
+              videos={filteredVideos}
+              topicFiltered={selectedTopics.length > 0}
             />
           </div>
 
