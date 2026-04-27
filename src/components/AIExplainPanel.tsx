@@ -83,7 +83,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${SUPABASE_KEY}`,
         },
-        body: JSON.stringify({ content, state, question, mode }),
+        body: JSON.stringify({ content, state, question, mode, prefs }),
         signal: ctrl.signal,
       });
 
@@ -129,7 +129,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [content, state, question, mode]);
+  }, [content, state, question, mode, prefs]);
 
   const meta = STATE_META[state];
 
