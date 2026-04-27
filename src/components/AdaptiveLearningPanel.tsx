@@ -2,7 +2,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useEffect } from "react";
 import { Play, Plus, RefreshCw, Lock, Unlock } from "lucide-react";
 import type { CognitiveState } from "@/lib/cognitive";
-import { LESSON_VIDEOS, type VideoResource } from "@/lib/resources";
+import { type VideoResource } from "@/lib/resources";
 
 export type Mode = "beginner" | "student" | "developer" | "five";
 
@@ -54,6 +54,10 @@ interface Props {
   setExplainOpen: (o: boolean) => void;
   onPlayVideo: (v: VideoResource) => void;
   onQueueVideo: (v: VideoResource) => void;
+  /** Pre-filtered list of videos for the current resourceState (already topic-filtered). */
+  videos: VideoResource[];
+  /** True if the user has narrowed by topic — shown as a small hint. */
+  topicFiltered: boolean;
 }
 
 export function AdaptiveLearningPanel({
@@ -68,6 +72,8 @@ export function AdaptiveLearningPanel({
   setExplainOpen,
   onPlayVideo,
   onQueueVideo,
+  videos,
+  topicFiltered,
 }: Props) {
   const isFocused = state === "focused";
   const isConfused = state === "confused";
@@ -90,7 +96,6 @@ export function AdaptiveLearningPanel({
   }, [isConfused]);
 
   const showExplain = explainOpen || isConfused;
-  const videos = LESSON_VIDEOS[resourceState] ?? [];
   const stale = resourceState !== state;
 
   return (
@@ -205,6 +210,11 @@ export function AdaptiveLearningPanel({
                 <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
                   Resources tuned for{" "}
                   <span className="text-foreground/90">{resourceState}</span>
+                  {topicFiltered && (
+                    <span className="ml-2 rounded-full border border-cyan/40 bg-cyan/10 px-1.5 py-0.5 text-[9px] text-cyan">
+                      filtered by your topics
+                    </span>
+                  )}
                   {stale && (
                     <span className="ml-2 rounded-full border border-amber-300/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-200">
                       stable · live state is {state}
