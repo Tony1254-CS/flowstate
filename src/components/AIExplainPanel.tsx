@@ -9,6 +9,12 @@ import type { Mode } from "@/components/AdaptiveLearningPanel";
 interface Props {
   state: CognitiveState;
   mode: Mode;
+  prefs?: {
+    topic?: string;
+    goal?: string;
+    tone?: "gentle" | "neutral" | "rigorous";
+    autoAdapt?: boolean;
+  };
 }
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
@@ -37,7 +43,7 @@ async function readFileAsText(file: File): Promise<string> {
   return `[Binary file: ${file.name} (${file.type || "unknown"}). Please paste the text you want explained.]`;
 }
 
-export function AIExplainPanel({ state, mode }: Props) {
+export function AIExplainPanel({ state, mode, prefs }: Props) {
   const [content, setContent] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
