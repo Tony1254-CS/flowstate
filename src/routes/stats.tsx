@@ -1,12 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, Archive } from "lucide-react";
 import { AnalyticsSidebar } from "@/components/AnalyticsSidebar";
 import { PerformanceHealthPanel } from "@/components/PerformanceHealthPanel";
 import { NeuralBackground } from "@/components/NeuralBackground";
 import { useSession } from "@/lib/session-context";
 import { exportCognitiveFingerprint } from "@/lib/export-pdf";
 import { STATE_META, formatStreak } from "@/lib/cognitive";
+import { loadSnapshot, formatRelative } from "@/lib/offline-snapshot";
 
 export const Route = createFileRoute("/stats")({
   head: () => ({
@@ -21,7 +23,13 @@ export const Route = createFileRoute("/stats")({
 });
 
 function StatsPage() {
-  const { session, perf, feedback, setSensitivity } = useSession();
+  const { session: liveSession, perf, feedback, setSensitivity } = useSession();
+
+  // If the live session is empty (e.g. fresh tab, offline reload, slow connection)
+  // fall back to the most recent snapshot we persisted on the user's device.
+  const snapshot = useMemo(() => (liveSession.totalSeconds < 5 ? loadSnapshot() : null), [liveSession.totalSeconds]);
+  const usingCache = !!snapshot;
+  const session = usingCache ? snapshot.session : liveSession;
   const meta = STATE_META[session.state];
 
   return (
