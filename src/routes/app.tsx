@@ -164,8 +164,8 @@ function AppPage() {
         transition={{ duration: 1.2 }}
       />
 
-      <header className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
-        <div className="flex items-center gap-4">
+      <header className="relative z-20 mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex items-center gap-3 sm:gap-4">
           <Link to="/" className="flex items-center gap-2.5">
             <span className="relative flex h-7 w-7 items-center justify-center">
               <span className="absolute inset-0 rounded-md bg-gradient-to-br from-cyan to-[oklch(0.78_0.16_220)] opacity-90" />
@@ -176,9 +176,11 @@ function AppPage() {
           <span className="hidden text-[11px] uppercase tracking-[0.22em] text-muted-foreground md:inline">Live session</span>
         </div>
 
-        <FlowStreak seconds={session.streakSeconds} state={session.state} />
+        <div className="order-3 w-full sm:order-none sm:w-auto">
+          <FlowStreak seconds={session.streakSeconds} state={session.state} />
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/stats"
             className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-foreground/80 transition hover:bg-white/[0.06]"
@@ -190,13 +192,13 @@ function AppPage() {
             onClick={() => { setDemoMode(!demoMode); setCameraOn(false); }}
             className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${demoMode ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-foreground/80 hover:bg-white/[0.06]"}`}
           >
-            {demoMode ? "● Demo Mode" : "Demo Mode"}
+            {demoMode ? "● Demo" : "Demo"}
           </button>
           <button
             onClick={() => { setCameraOn(!cameraOn); setDemoMode(false); }}
             className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${cameraOn ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-foreground/80 hover:bg-white/[0.06]"}`}
           >
-            {cameraOn ? "● Camera on" : "Enable camera"}
+            {cameraOn ? "● Camera" : "Camera"}
           </button>
         </div>
       </header>
