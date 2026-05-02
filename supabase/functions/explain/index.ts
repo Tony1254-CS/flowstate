@@ -24,11 +24,18 @@ serve(async (req) => {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
-    const { content, state, question, mode, prefs } = await req.json();
+    const { content, state, question, mode, prefs, history, kind } = await req.json();
     const safeContent = String(content ?? "").slice(0, 12000);
-    const safeQuestion = String(question ?? "").slice(0, 500);
+    const safeQuestion = String(question ?? "").slice(0, 1500);
     const safeState = String(state ?? "focused");
     const safeMode = String(mode ?? "student");
+    const safeKind = String(kind ?? "explain"); // "explain" | "chat"
+    const safeHistory: Array<{ role: "user" | "assistant"; content: string }> = Array.isArray(history)
+      ? history.slice(-10).map((m: any) => ({
+          role: m?.role === "assistant" ? "assistant" : "user",
+          content: String(m?.content ?? "").slice(0, 4000),
+        }))
+      : [];
     const safeTopic = String(prefs?.topic ?? "").slice(0, 200);
     const safeGoal = String(prefs?.goal ?? "").slice(0, 300);
     const safeTone = String(prefs?.tone ?? "neutral");
