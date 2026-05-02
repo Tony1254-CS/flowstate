@@ -70,6 +70,10 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
       setError("Upload a file, paste content, or set a topic in 'Modify learning' first.");
       return;
     }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setError("You're offline — reconnect to generate an explanation. Your inputs are kept here for when you're back.");
+      return;
+    }
     setError(null);
     setOutput("");
     setLoading(true);

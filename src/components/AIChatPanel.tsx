@@ -50,6 +50,10 @@ export function AIChatPanel({ state, liveState, mode, prefs }: Props) {
   const send = useCallback(async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setError("You're offline — your message will need a connection to send. Check the banner up top.");
+      return;
+    }
     setError(null);
     const userMsg: Msg = { role: "user", content: trimmed };
     const nextHistory = [...messages, userMsg];
