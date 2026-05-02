@@ -1,5 +1,6 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCognitiveSession } from "./cognitive-store";
+import { loadSnapshot, saveSnapshot, clearSnapshot } from "./offline-snapshot";
 
 /** App-wide UI state we want to persist across routes (so /stats and /app share it). */
 interface UIState {
@@ -15,6 +16,11 @@ interface UIState {
   setSensingPaused: (v: boolean) => void;
   fpsCap: 1 | 2 | 4;
   setFpsCap: (v: 1 | 2 | 4) => void;
+  /** True when the live session is currently empty but we have a cached snapshot to fall back to. */
+  hasCachedSnapshot: boolean;
+  cachedSnapshotAt: number | null;
+  /** Drop the cached snapshot (e.g. after the user wipes data). */
+  clearCachedSnapshot: () => void;
 }
 
 type SessionAPI = ReturnType<typeof useCognitiveSession> & UIState;
@@ -29,6 +35,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [demoMode, setDemoMode] = useState(false);
   const [sensingPaused, setSensingPaused] = useState(false);
   const [fpsCap, setFpsCap] = useState<1 | 2 | 4>(4);
+  const [cachedSnapshotAt, setCachedSnapshotAt] = useState<number | null>(null);
+
+  // On mount, surface any prior session snapshot so the shell doesn't look empty
+  // when the user is offline / cold-loading on a poor connection.
+  useEffect(() => {
+    const snap = loadSnapshot();
+    if (snap) setCachedSnapshotAt(snap.savedAt);
+  }, []);
+
+  // Throttled persist of the live session — every ~10s of session time, plus a
+  // final save on unload. Keeps localStorage cool while still fresh.
+  const lastSaveRef = useRef(0);
+  useEffect(() => {
+    const total = cog.session.totalSeconds;
+    if (total >= lastSaveRef.current + 10) {
+      lastSaveRef.current = total;
+      saveSnapshot(cog.session);
+      setCachedSnapshotAt(Date.now());
+    }
+  }, [cog.session]);
+
+  useEffect(() => {
+    const onUnload = () => saveSnapshot(cog.session);
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, [cog.session]);
+
+  const hasCachedSnapshot = cog.session.totalSeconds < 5 && cachedSnapshotAt !== null;
+
+  const clearCachedSnapshot = () => {
+    clearSnapshot();
+    setCachedSnapshotAt(null);
+  };
 
   const value = useMemo<SessionAPI>(
     () => ({
@@ -45,8 +84,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSensingPaused,
       fpsCap,
       setFpsCap,
+      hasCachedSnapshot,
+      cachedSnapshotAt,
+      clearCachedSnapshot,
     }),
-    [cog, feedback, perf, cameraOn, demoMode, sensingPaused, fpsCap],
+    [cog, feedback, perf, cameraOn, demoMode, sensingPaused, fpsCap, hasCachedSnapshot, cachedSnapshotAt],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
