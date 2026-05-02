@@ -1,12 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, Archive } from "lucide-react";
 import { AnalyticsSidebar } from "@/components/AnalyticsSidebar";
 import { PerformanceHealthPanel } from "@/components/PerformanceHealthPanel";
 import { NeuralBackground } from "@/components/NeuralBackground";
 import { useSession } from "@/lib/session-context";
 import { exportCognitiveFingerprint } from "@/lib/export-pdf";
 import { STATE_META, formatStreak } from "@/lib/cognitive";
+import { loadSnapshot, formatRelative } from "@/lib/offline-snapshot";
 
 export const Route = createFileRoute("/stats")({
   head: () => ({
@@ -21,7 +23,13 @@ export const Route = createFileRoute("/stats")({
 });
 
 function StatsPage() {
-  const { session, perf, feedback, setSensitivity } = useSession();
+  const { session: liveSession, perf, feedback, setSensitivity } = useSession();
+
+  // If the live session is empty (e.g. fresh tab, offline reload, slow connection)
+  // fall back to the most recent snapshot we persisted on the user's device.
+  const snapshot = useMemo(() => (liveSession.totalSeconds < 5 ? loadSnapshot() : null), [liveSession.totalSeconds]);
+  const usingCache = !!snapshot;
+  const session = usingCache ? snapshot.session : liveSession;
   const meta = STATE_META[session.state];
 
   return (
@@ -100,7 +108,23 @@ function StatsPage() {
           </div>
         </div>
 
-        {session.totalSeconds < 5 && (
+        {usingCache && (
+          <div className="mt-10 flex flex-wrap items-center gap-3 rounded-2xl border border-cyan/20 bg-cyan/5 p-5 text-sm text-foreground/90">
+            <Archive className="h-4 w-4 text-cyan" />
+            <span>
+              Showing your <strong>last cached session</strong> from {formatRelative(snapshot!.savedAt)} — kept on
+              this device so the stats load even offline.
+            </span>
+            <Link
+              to="/app"
+              className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium transition hover:bg-white/[0.06]"
+            >
+              Start a new session →
+            </Link>
+          </div>
+        )}
+
+        {!usingCache && session.totalSeconds < 5 && (
           <div className="mt-10 rounded-2xl border border-amber-300/20 bg-amber-500/5 p-5 text-sm text-amber-100/90">
             No live data yet. Head back to{" "}
             <Link to="/app" className="text-cyan underline-offset-4 hover:underline">

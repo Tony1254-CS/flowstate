@@ -40,6 +40,7 @@ function AppPage() {
     feedback, setFeedback, perf, setPerf,
     cameraOn, setCameraOn, demoMode, setDemoMode,
     sensingPaused, setSensingPaused, fpsCap, setFpsCap,
+    clearCachedSnapshot,
   } = useSession();
 
   const [breathing, setBreathing] = useState(false);
@@ -317,6 +318,7 @@ function AppPage() {
             onChangeFps={setFpsCap}
             onWipeData={() => {
               wipeData();
+              clearCachedSnapshot();
               setQueue([]);
               setActiveVideo(null);
               setResourcesLocked(false);
