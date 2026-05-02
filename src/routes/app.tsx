@@ -12,6 +12,7 @@ import { PerformanceHealthPanel } from "@/components/PerformanceHealthPanel";
 import { PrivacyControls } from "@/components/PrivacyControls";
 import { VideoModal } from "@/components/VideoModal";
 import { AIExplainPanel } from "@/components/AIExplainPanel";
+import { AIChatPanel } from "@/components/AIChatPanel";
 import { TopicTuner } from "@/components/TopicTuner";
 import { LearningCustomizer, DEFAULT_PREFS, type LearningPrefs } from "@/components/LearningCustomizer";
 import { useStableState } from "@/lib/use-stable-state";
@@ -240,7 +241,7 @@ function AppPage() {
         </motion.div>
       )}
 
-      <main className="relative z-10 mx-auto grid max-w-7xl gap-6 px-6 pb-20 lg:grid-cols-[1fr_320px]">
+      <main className="relative z-10 mx-auto grid max-w-7xl gap-6 px-4 pb-20 sm:px-6 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-6">
           <SuggestionBanner
             state={session.state}
@@ -268,7 +269,9 @@ function AppPage() {
             />
           </div>
 
-          <AIExplainPanel state={session.state} mode={mode} prefs={prefs} />
+          {/* AI tutor + chat both use the dwelled (stable) state so replies don't churn while reading. */}
+          <AIChatPanel state={resourceState} liveState={session.state} mode={mode} prefs={prefs} />
+          <AIExplainPanel state={resourceState} mode={mode} prefs={prefs} />
 
           <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-4">
             <p className="mr-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Force state</p>
