@@ -1,0 +1,54 @@
+import { createFileRoute, Outlet, useNavigate, Link, useLocation } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { useAuth } from "@/lib/use-auth";
+
+export const Route = createFileRoute("/_authenticated")({
+  component: AuthGate,
+});
+
+function AuthGate() {
+  const nav = useNavigate();
+  const loc = useLocation();
+  const { session, role, loading, displayName, signOut } = useAuth();
+
+  useEffect(() => {
+    if (loading) return;
+    if (!session) {
+      nav({ to: "/auth" });
+      return;
+    }
+    if (!role && !loc.pathname.startsWith("/onboarding")) {
+      nav({ to: "/onboarding" });
+    }
+  }, [session, role, loading, loc.pathname, nav]);
+
+  if (loading || !session) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-[#07090c] text-white/60">
+        Loading…
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-[#07090c] via-[#0b1016] to-[#07090c] text-white">
+      <header className="border-b border-white/5 bg-black/30 backdrop-blur sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2 font-semibold">
+            <span className="w-6 h-6 rounded bg-gradient-to-br from-cyan-300 to-cyan-600" />
+            FlowState
+          </Link>
+          <nav className="flex items-center gap-4 text-sm">
+            {role === "teacher" && <Link to="/teacher" className="text-white/70 hover:text-white [&.active]:text-cyan-300">Courses</Link>}
+            {role === "student" && <Link to="/learn" className="text-white/70 hover:text-white [&.active]:text-cyan-300">Learn</Link>}
+            <Link to="/app" className="text-white/50 hover:text-white">Solo demo</Link>
+            <span className="text-white/40 hidden sm:inline">{displayName ?? ""}</span>
+            <button onClick={() => { void signOut().then(() => nav({ to: "/auth" })); }}
+              className="text-white/60 hover:text-white">Sign out</button>
+          </nav>
+        </div>
+      </header>
+      <Outlet />
+    </div>
+  );
+}
