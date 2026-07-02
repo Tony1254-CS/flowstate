@@ -15,8 +15,10 @@ export function useAuth() {
       const r = await getMyRole();
       setRole(r.role);
       setDisplayName(r.displayName);
+      return { role: r.role, displayName: r.displayName };
     } catch {
       setRole(null);
+      return { role: null as AppRole | null, displayName: null as string | null };
     }
   }, []);
 
