@@ -14,16 +14,495 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      attention_samples: {
+        Row: {
+          confidence: number
+          created_at: string
+          id: number
+          raw_scores: Json | null
+          second_index: number
+          segment_id: string
+          session_id: string
+          stable_state: string
+        }
+        Insert: {
+          confidence?: number
+          created_at?: string
+          id?: number
+          raw_scores?: Json | null
+          second_index: number
+          segment_id: string
+          session_id: string
+          stable_state: string
+        }
+        Update: {
+          confidence?: number
+          created_at?: string
+          id?: number
+          raw_scores?: Json | null
+          second_index?: number
+          segment_id?: string
+          session_id?: string
+          stable_state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_samples_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "segment_attention_stats"
+            referencedColumns: ["segment_id"]
+          },
+          {
+            foreignKeyName: "attention_samples_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "segments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attention_samples_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "study_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      courses: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          is_published: boolean
+          slug: string
+          teacher_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_published?: boolean
+          slug: string
+          teacher_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_published?: boolean
+          slug?: string
+          teacher_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      enrollments: {
+        Row: {
+          course_id: string
+          created_at: string
+          id: string
+          student_id: string
+        }
+        Insert: {
+          course_id: string
+          created_at?: string
+          id?: string
+          student_id: string
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          id?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "enrollments_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      intervention_events: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          segment_id: string
+          session_id: string
+          taken: boolean
+          trigger_state: string
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: number
+          segment_id: string
+          session_id: string
+          taken?: boolean
+          trigger_state: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: number
+          segment_id?: string
+          session_id?: string
+          taken?: boolean
+          trigger_state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "intervention_events_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "segment_attention_stats"
+            referencedColumns: ["segment_id"]
+          },
+          {
+            foreignKeyName: "intervention_events_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "segments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "intervention_events_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "study_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lessons: {
+        Row: {
+          course_id: string
+          created_at: string
+          id: string
+          kind: Database["public"]["Enums"]["lesson_kind"]
+          order_index: number
+          source_storage_path: string | null
+          source_url: string | null
+          title: string
+          transcript: string | null
+          updated_at: string
+        }
+        Insert: {
+          course_id: string
+          created_at?: string
+          id?: string
+          kind: Database["public"]["Enums"]["lesson_kind"]
+          order_index?: number
+          source_storage_path?: string | null
+          source_url?: string | null
+          title: string
+          transcript?: string | null
+          updated_at?: string
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["lesson_kind"]
+          order_index?: number
+          source_storage_path?: string | null
+          source_url?: string | null
+          title?: string
+          transcript?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lessons_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          display_name: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      segment_embeddings: {
+        Row: {
+          created_at: string
+          embedding: string
+          segment_id: string
+        }
+        Insert: {
+          created_at?: string
+          embedding: string
+          segment_id: string
+        }
+        Update: {
+          created_at?: string
+          embedding?: string
+          segment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "segment_embeddings_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: true
+            referencedRelation: "segment_attention_stats"
+            referencedColumns: ["segment_id"]
+          },
+          {
+            foreignKeyName: "segment_embeddings_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: true
+            referencedRelation: "segments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      segments: {
+        Row: {
+          created_at: string
+          end_sec: number | null
+          id: string
+          kind: Database["public"]["Enums"]["segment_kind"]
+          lesson_id: string
+          order_index: number
+          page_number: number | null
+          start_sec: number | null
+          text: string | null
+          thumbnail_url: string | null
+        }
+        Insert: {
+          created_at?: string
+          end_sec?: number | null
+          id?: string
+          kind: Database["public"]["Enums"]["segment_kind"]
+          lesson_id: string
+          order_index?: number
+          page_number?: number | null
+          start_sec?: number | null
+          text?: string | null
+          thumbnail_url?: string | null
+        }
+        Update: {
+          created_at?: string
+          end_sec?: number | null
+          id?: string
+          kind?: Database["public"]["Enums"]["segment_kind"]
+          lesson_id?: string
+          order_index?: number
+          page_number?: number | null
+          start_sec?: number | null
+          text?: string | null
+          thumbnail_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "segments_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      state_corrections: {
+        Row: {
+          created_at: string
+          id: number
+          reported_state: string
+          segment_id: string | null
+          sensor_state: string | null
+          session_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: number
+          reported_state: string
+          segment_id?: string | null
+          sensor_state?: string | null
+          session_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: number
+          reported_state?: string
+          segment_id?: string | null
+          sensor_state?: string | null
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "state_corrections_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "segment_attention_stats"
+            referencedColumns: ["segment_id"]
+          },
+          {
+            foreignKeyName: "state_corrections_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "segments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "state_corrections_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "study_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      study_sessions: {
+        Row: {
+          ended_at: string | null
+          id: string
+          lesson_id: string
+          started_at: string
+          student_id: string
+        }
+        Insert: {
+          ended_at?: string | null
+          id?: string
+          lesson_id: string
+          started_at?: string
+          student_id: string
+        }
+        Update: {
+          ended_at?: string | null
+          id?: string
+          lesson_id?: string
+          started_at?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "study_sessions_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
-      [_ in never]: never
+      segment_attention_stats: {
+        Row: {
+          confused_ratio: number | null
+          course_id: string | null
+          end_sec: number | null
+          focused_ratio: number | null
+          kind: Database["public"]["Enums"]["segment_kind"] | null
+          lesson_id: string | null
+          order_index: number | null
+          overloaded_ratio: number | null
+          page_number: number | null
+          sample_count: number | null
+          segment_id: string | null
+          start_sec: number | null
+          stressed_ratio: number | null
+          student_count: number | null
+          text: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lessons_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "segments_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      match_segments: {
+        Args: {
+          _course_id: string
+          _match_count?: number
+          _query_embedding: string
+        }
+        Returns: {
+          end_sec: number
+          lesson_id: string
+          page_number: number
+          segment_id: string
+          similarity: number
+          start_sec: number
+          text: string
+        }[]
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "student" | "teacher"
+      lesson_kind: "pdf" | "slides" | "text" | "video_youtube" | "video_upload"
+      segment_kind: "pdf_page" | "slide" | "text_chunk" | "video_window"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +629,10 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["student", "teacher"],
+      lesson_kind: ["pdf", "slides", "text", "video_youtube", "video_upload"],
+      segment_kind: ["pdf_page", "slide", "text_chunk", "video_window"],
+    },
   },
 } as const
