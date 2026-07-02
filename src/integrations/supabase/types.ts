@@ -440,17 +440,21 @@ export type Database = {
     Views: {
       segment_attention_stats: {
         Row: {
-          avg_confidence: number | null
-          confused_rate: number | null
+          confused_ratio: number | null
           course_id: string | null
-          focused_rate: number | null
+          end_sec: number | null
+          focused_ratio: number | null
+          kind: Database["public"]["Enums"]["segment_kind"] | null
           lesson_id: string | null
-          n_students: number | null
-          overloaded_rate: number | null
+          order_index: number | null
+          overloaded_ratio: number | null
+          page_number: number | null
+          sample_count: number | null
           segment_id: string | null
-          stressed_rate: number | null
-          struggle_rate: number | null
-          total_samples: number | null
+          start_sec: number | null
+          stressed_ratio: number | null
+          student_count: number | null
+          text: string | null
         }
         Relationships: [
           {
