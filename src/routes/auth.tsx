@@ -109,6 +109,21 @@ function AuthPage() {
           className="mt-6 w-full h-11 rounded-lg bg-white text-black font-medium hover:bg-white/90 transition">
           Continue with Google
         </button>
+
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button disabled={busy} onClick={() => demoLogin("student")}
+            className="h-10 rounded-lg border border-cyan-400/40 bg-cyan-400/10 text-cyan-200 text-sm font-medium hover:bg-cyan-400/20 transition disabled:opacity-50">
+            Demo student
+          </button>
+          <button disabled={busy} onClick={() => demoLogin("teacher")}
+            className="h-10 rounded-lg border border-violet-400/40 bg-violet-400/10 text-violet-200 text-sm font-medium hover:bg-violet-400/20 transition disabled:opacity-50">
+            Demo teacher
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-white/40 text-center">
+          One-click demo accounts — no email verification needed.
+        </p>
+
         <div className="my-4 flex items-center gap-3 text-xs text-white/40">
           <div className="h-px flex-1 bg-white/10" /> or email <div className="h-px flex-1 bg-white/10" />
         </div>
