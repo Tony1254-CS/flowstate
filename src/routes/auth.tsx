@@ -53,6 +53,36 @@ function AuthPage() {
     }
   }
 
+  async function demoLogin(kind: "student" | "teacher") {
+    setErr(null); setBusy(true);
+    const demoEmail = `demo-${kind}@flowstate.app`;
+    const demoPassword = "flowstate-demo-2026";
+    try {
+      // Try sign-in first; if the account doesn't exist yet, create it, then sign in.
+      let { error } = await supabase.auth.signInWithPassword({ email: demoEmail, password: demoPassword });
+      if (error) {
+        const { error: signUpErr } = await supabase.auth.signUp({
+          email: demoEmail,
+          password: demoPassword,
+          options: {
+            emailRedirectTo: `${window.location.origin}/onboarding`,
+            data: { display_name: kind === "teacher" ? "Demo Teacher" : "Demo Student" },
+          },
+        });
+        if (signUpErr && !/already/i.test(signUpErr.message)) throw signUpErr;
+        const retry = await supabase.auth.signInWithPassword({ email: demoEmail, password: demoPassword });
+        if (retry.error) throw retry.error;
+      }
+      // Prefill so the user can see which demo they're in
+      setEmail(demoEmail);
+      setPassword(demoPassword);
+    } catch (e: any) {
+      setErr(e?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function google() {
     setErr(null);
     try {
