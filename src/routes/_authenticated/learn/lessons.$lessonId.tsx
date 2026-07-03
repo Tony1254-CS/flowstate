@@ -4,6 +4,7 @@ import { getLessonForStudent, getMediaSignedUrl } from "@/lib/courses.functions"
 import { startStudySession, endStudySession, flushSamples, logIntervention } from "@/lib/samples.functions";
 import { tutorReply } from "@/lib/tutor.functions";
 import { WebcamModule } from "@/components/WebcamModule";
+import { SessionSummaryModal } from "@/components/SessionSummaryModal";
 import { useSession } from "@/lib/session-context";
 import { useStableState } from "@/lib/use-stable-state";
 import type { CognitiveState } from "@/lib/cognitive";
@@ -12,6 +13,7 @@ import { STATE_META } from "@/lib/cognitive";
 export const Route = createFileRoute("/_authenticated/learn/lessons/$lessonId")({
   component: LessonPage,
 });
+
 
 interface ChatMsg { role: "user" | "assistant"; content: string; }
 
