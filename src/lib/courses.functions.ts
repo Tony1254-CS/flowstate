@@ -111,7 +111,9 @@ export const updateCourse = createServerFn({ method: "POST" })
     }).parse(data),
   )
   .handler(async ({ data, context }) => {
-    const patch: Record<string, unknown> = {};
+    const patch: {
+      title?: string; description?: string | null; subject?: string | null; level?: string | null;
+    } = {};
     if (data.title !== undefined) patch.title = data.title;
     if (data.description !== undefined) patch.description = data.description;
     if (data.subject !== undefined) patch.subject = data.subject;
