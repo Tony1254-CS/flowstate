@@ -1,0 +1,555 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
+
+/**
+ * Teacher-side analytics + AI helpers.
+ * All functions assume the caller is authenticated. RLS scopes rows to
+ * courses whose teacher_id = auth.uid().
+ */
+
+// ---------- helpers ----------
+
+async function assertOwnsCourse(supabase: any, userId: string, courseId: string) {
+  const { data, error } = await supabase
+    .from("courses").select("id, teacher_id").eq("id", courseId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || data.teacher_id !== userId) throw new Error("Not your classroom");
+}
+
+function daysAgoIso(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+// ==================== 1. TEACHER HOME — command center ====================
+
+export const getTeacherDashboard = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const since7 = daysAgoIso(7);
+    const liveSince = new Date(Date.now() - 90 * 1000).toISOString();
+
+    // 1. Teacher's courses
+    const { data: courses } = await supabase
+      .from("courses")
+      .select("id, title, subject, level, join_code, is_published, cover_url, created_at")
+      .eq("teacher_id", userId)
+      .order("created_at", { ascending: false });
+    const courseIds = (courses ?? []).map((c: any) => c.id);
+
+    if (!courseIds.length) {
+      return {
+        courses: [],
+        kpis: { activeStudents7d: 0, studyMinutes7d: 0, avgFocus7d: 0, hotspots: 0, lessonsPublished: 0 },
+        liveNow: [],
+        needsAttention: [],
+        perCourse: [],
+      };
+    }
+
+    // 2. Lessons in those courses
+    const { data: lessons } = await supabase
+      .from("lessons").select("id, course_id, title, order_index").in("course_id", courseIds);
+    const lessonIds = (lessons ?? []).map((l: any) => l.id);
+
+    // 3. Enrollments
+    const { data: enrollments } = await supabase
+      .from("enrollments").select("course_id, student_id, created_at").in("course_id", courseIds);
+
+    // 4. Recent progress rows for KPIs
+    const { data: progress } = await supabase
+      .from("lesson_progress")
+      .select("course_id, lesson_id, student_id, focus_rate, total_seconds, updated_at, completed_at")
+      .in("course_id", courseIds)
+      .gte("updated_at", since7);
+
+    // 5. Live-now (last 90s of samples in teacher's lessons)
+    let liveNow: any[] = [];
+    if (lessonIds.length) {
+      const { data: liveSess } = await supabase
+        .from("study_sessions")
+        .select("id, student_id, lesson_id, started_at, ended_at")
+        .in("lesson_id", lessonIds)
+        .is("ended_at", null);
+      const liveSessIds = (liveSess ?? []).map((s: any) => s.id);
+      if (liveSessIds.length) {
+        const { data: samples } = await supabase
+          .from("attention_samples")
+          .select("session_id, stable_state, created_at")
+          .in("session_id", liveSessIds)
+          .gte("created_at", liveSince)
+          .order("created_at", { ascending: false });
+        const seen = new Set<string>();
+        const stateBySession = new Map<string, string>();
+        for (const s of samples ?? []) {
+          if (!stateBySession.has(s.session_id)) stateBySession.set(s.session_id, s.stable_state);
+          seen.add(s.session_id);
+        }
+        const studentIds = Array.from(
+          new Set((liveSess ?? []).filter((s: any) => seen.has(s.id)).map((s: any) => s.student_id))
+        );
+        const { data: profs } = studentIds.length
+          ? await supabase.from("profiles").select("user_id, display_name").in("user_id", studentIds)
+          : { data: [] };
+        const nameById = Object.fromEntries((profs ?? []).map((p: any) => [p.user_id, p.display_name]));
+        const lessonById = Object.fromEntries((lessons ?? []).map((l: any) => [l.id, l]));
+        liveNow = (liveSess ?? [])
+          .filter((s: any) => seen.has(s.id))
+          .map((s: any) => ({
+            sessionId: s.id,
+            studentId: s.student_id,
+            studentName: nameById[s.student_id] ?? "Student",
+            state: stateBySession.get(s.id) ?? "focused",
+            lessonId: s.lesson_id,
+            lessonTitle: lessonById[s.lesson_id]?.title ?? "Lesson",
+            courseId: lessonById[s.lesson_id]?.course_id,
+          }));
+      }
+    }
+
+    // 6. Hotspots via aggregate view (n>=3)
+    const { data: hotspots } = await supabase
+      .from("segment_attention_stats")
+      .select("segment_id, course_id, confused_ratio, overloaded_ratio, stressed_ratio, student_count")
+      .in("course_id", courseIds);
+
+    const trouble = (hotspots ?? []).filter((h: any) =>
+      (h.confused_ratio + h.overloaded_ratio + h.stressed_ratio) > 0.35);
+
+    // 7. KPIs
+    const activeStudents7d = new Set((progress ?? []).map((p: any) => p.student_id)).size;
+    const studyMinutes7d = Math.round(
+      (progress ?? []).reduce((sum: number, p: any) => sum + (p.total_seconds || 0), 0) / 60
+    );
+    const avgFocus7d = (progress ?? []).length
+      ? Math.round(
+          ((progress ?? []).reduce((s: number, p: any) => s + (p.focus_rate || 0), 0) /
+            (progress ?? []).length) * 100
+        )
+      : 0;
+    const lessonsPublished = lessons?.length ?? 0;
+
+    // 8. Needs-attention (up to 6 concrete items)
+    const needsAttention: { kind: string; message: string; courseId?: string; lessonId?: string; segmentId?: string }[] = [];
+    const hotspotsByCourse = new Map<string, number>();
+    trouble.forEach((h: any) => hotspotsByCourse.set(h.course_id, (hotspotsByCourse.get(h.course_id) ?? 0) + 1));
+    for (const [cid, n] of hotspotsByCourse) {
+      const c = (courses ?? []).find((x: any) => x.id === cid);
+      if (c) needsAttention.push({
+        kind: "hotspot",
+        message: `${n} confusing segment${n > 1 ? "s" : ""} in "${c.title}"`,
+        courseId: cid,
+      });
+    }
+    const draftCourses = (courses ?? []).filter((c: any) => !c.is_published);
+    for (const c of draftCourses.slice(0, 2)) {
+      needsAttention.push({
+        kind: "draft",
+        message: `"${c.title}" is still in Draft — publish it so students can join.`,
+        courseId: c.id,
+      });
+    }
+    const emptyCourses = (courses ?? []).filter((c: any) =>
+      !(lessons ?? []).some((l: any) => l.course_id === c.id));
+    for (const c of emptyCourses.slice(0, 2)) {
+      needsAttention.push({
+        kind: "empty",
+        message: `"${c.title}" has no lessons yet.`,
+        courseId: c.id,
+      });
+    }
+
+    // 9. per-course summary cards
+    const perCourse = (courses ?? []).map((c: any) => {
+      const courseProgress = (progress ?? []).filter((p: any) => p.course_id === c.id);
+      const enrolled = (enrollments ?? []).filter((e: any) => e.course_id === c.id).length;
+      const avgFocus = courseProgress.length
+        ? Math.round(
+            (courseProgress.reduce((s: number, p: any) => s + (p.focus_rate || 0), 0) /
+              courseProgress.length) * 100
+          )
+        : null;
+      const minutes = Math.round(
+        courseProgress.reduce((s: number, p: any) => s + (p.total_seconds || 0), 0) / 60
+      );
+      const lessonCount = (lessons ?? []).filter((l: any) => l.course_id === c.id).length;
+      const lastActivity = courseProgress
+        .map((p: any) => p.updated_at)
+        .sort()
+        .reverse()[0] ?? null;
+      return { ...c, enrolled, avgFocus, minutes, lessonCount, lastActivity };
+    });
+
+    return {
+      courses: courses ?? [],
+      kpis: {
+        activeStudents7d,
+        studyMinutes7d,
+        avgFocus7d,
+        hotspots: trouble.length,
+        lessonsPublished,
+      },
+      liveNow,
+      needsAttention: needsAttention.slice(0, 6),
+      perCourse,
+    };
+  });
+
+// ==================== 2. CLASSROOM OVERVIEW ====================
+
+export const getClassroomOverview = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+
+    const [{ data: course }, { data: lessons }, { count: enrolled }, { data: progress }, { data: stats }] =
+      await Promise.all([
+        supabase.from("courses").select("id, title, subject, level, cover_url, is_published").eq("id", data.courseId).single(),
+        supabase.from("lessons").select("id, title, order_index, kind").eq("course_id", data.courseId).order("order_index"),
+        supabase.from("enrollments").select("*", { count: "exact", head: true }).eq("course_id", data.courseId),
+        supabase.from("lesson_progress")
+          .select("student_id, lesson_id, focus_rate, total_seconds, completed_at, updated_at")
+          .eq("course_id", data.courseId),
+        supabase.from("segment_attention_stats")
+          .select("segment_id, confused_ratio, overloaded_ratio, stressed_ratio, student_count")
+          .eq("course_id", data.courseId),
+      ]);
+
+    // segments for the top-hotspot lookup
+    const lessonIds = (lessons ?? []).map((l: any) => l.id);
+    const { data: segments } = lessonIds.length
+      ? await supabase.from("segments").select("id, lesson_id, order_index, text, page_number, start_sec, end_sec").in("lesson_id", lessonIds)
+      : { data: [] };
+
+    // top-3 hotspots
+    const rankedHotspots = (stats ?? [])
+      .map((s: any) => ({ ...s, trouble: s.confused_ratio + s.overloaded_ratio + s.stressed_ratio }))
+      .sort((a: any, b: any) => b.trouble - a.trouble)
+      .slice(0, 5)
+      .map((s: any) => {
+        const seg = (segments ?? []).find((x: any) => x.id === s.segment_id);
+        const lesson = (lessons ?? []).find((l: any) => l.id === seg?.lesson_id);
+        return {
+          segmentId: s.segment_id,
+          troublePct: Math.round(s.trouble * 100),
+          confusedPct: Math.round(s.confused_ratio * 100),
+          overloadedPct: Math.round(s.overloaded_ratio * 100),
+          studentCount: s.student_count,
+          lessonTitle: lesson?.title ?? "Lesson",
+          lessonId: lesson?.id,
+          preview: (seg?.text ?? "").slice(0, 200),
+        };
+      });
+
+    // 7-day focus sparkline
+    const now = new Date();
+    const buckets = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() - (6 - i));
+      d.setHours(0, 0, 0, 0);
+      return { day: d.toISOString().slice(0, 10), minutes: 0, focusSum: 0, sessions: 0 };
+    });
+    for (const p of progress ?? []) {
+      const key = (p.updated_at as string).slice(0, 10);
+      const b = buckets.find((x) => x.day === key);
+      if (!b) continue;
+      b.minutes += Math.round((p.total_seconds || 0) / 60);
+      b.focusSum += p.focus_rate || 0;
+      b.sessions += 1;
+    }
+    const sparkline = buckets.map((b) => ({
+      day: b.day,
+      minutes: b.minutes,
+      focusPct: b.sessions ? Math.round((b.focusSum / b.sessions) * 100) : 0,
+    }));
+
+    // engagement grid: students × lessons
+    const studentIds = Array.from(new Set((progress ?? []).map((p: any) => p.student_id)));
+    const { data: profs } = studentIds.length
+      ? await supabase.from("profiles").select("user_id, display_name").in("user_id", studentIds)
+      : { data: [] };
+    const nameById = Object.fromEntries((profs ?? []).map((p: any) => [p.user_id, p.display_name]));
+    const grid = studentIds.map((sid) => {
+      const cells = (lessons ?? []).map((l: any) => {
+        const p = (progress ?? []).find((x: any) => x.student_id === sid && x.lesson_id === l.id);
+        return {
+          lessonId: l.id,
+          focusPct: p ? Math.round(p.focus_rate * 100) : null,
+          completed: !!p?.completed_at,
+        };
+      });
+      return { studentId: sid, displayName: nameById[sid] ?? "Student", cells };
+    });
+
+    return {
+      course,
+      lessonCount: lessons?.length ?? 0,
+      enrolled: enrolled ?? 0,
+      studentsActive: studentIds.length,
+      totalMinutes: Math.round((progress ?? []).reduce((s: number, p: any) => s + (p.total_seconds || 0), 0) / 60),
+      avgFocusPct: (progress ?? []).length
+        ? Math.round(((progress ?? []).reduce((s: number, p: any) => s + (p.focus_rate || 0), 0) / (progress ?? []).length) * 100)
+        : 0,
+      hotspots: rankedHotspots,
+      sparkline,
+      grid: { lessons: lessons ?? [], rows: grid },
+    };
+  });
+
+// ==================== 3. PER-LESSON STATS (for Lessons tab badges) ====================
+
+export const getLessonStats = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const { data: progress } = await supabase
+      .from("lesson_progress")
+      .select("lesson_id, student_id, focus_rate, completed_at, total_seconds")
+      .eq("course_id", data.courseId);
+    const { data: lessons } = await supabase
+      .from("lessons").select("id").eq("course_id", data.courseId);
+    const { data: segs } = await supabase
+      .from("segments").select("id, lesson_id").in("lesson_id", (lessons ?? []).map((l: any) => l.id));
+    const { data: stats } = await supabase
+      .from("segment_attention_stats")
+      .select("segment_id, confused_ratio, overloaded_ratio, stressed_ratio")
+      .eq("course_id", data.courseId);
+    const hotSegs = new Set(
+      (stats ?? []).filter((s: any) => s.confused_ratio + s.overloaded_ratio + s.stressed_ratio > 0.35)
+        .map((s: any) => s.segment_id)
+    );
+    const byLesson: Record<string, {
+      lessonId: string; viewers: number; avgFocus: number; completed: number; hotspots: number; totalSeconds: number;
+    }> = {};
+    for (const l of lessons ?? []) {
+      const rows = (progress ?? []).filter((p: any) => p.lesson_id === l.id);
+      const viewers = new Set(rows.map((p: any) => p.student_id)).size;
+      const avgFocus = rows.length ? rows.reduce((s: number, p: any) => s + (p.focus_rate || 0), 0) / rows.length : 0;
+      const completed = rows.filter((p: any) => p.completed_at).length;
+      const hotspots = (segs ?? []).filter((s: any) => s.lesson_id === l.id && hotSegs.has(s.id)).length;
+      const totalSeconds = rows.reduce((s: number, p: any) => s + (p.total_seconds || 0), 0);
+      byLesson[l.id] = { lessonId: l.id, viewers, avgFocus, completed, hotspots, totalSeconds };
+    }
+    return byLesson;
+  });
+
+// ==================== 4. PER-STUDENT DRILLDOWN ====================
+
+export const getStudentProgress = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string; studentId: string }) =>
+    z.object({ courseId: z.string().uuid(), studentId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+
+    const [{ data: profile }, { data: lessons }, { data: progress }, { data: sessions }, { data: notes }] =
+      await Promise.all([
+        supabase.from("profiles").select("user_id, display_name, avatar_url").eq("user_id", data.studentId).maybeSingle(),
+        supabase.from("lessons").select("id, title, order_index").eq("course_id", data.courseId).order("order_index"),
+        supabase.from("lesson_progress")
+          .select("lesson_id, focus_rate, segments_seen, segments_total, total_seconds, completed_at, updated_at")
+          .eq("course_id", data.courseId).eq("student_id", data.studentId),
+        supabase.from("study_sessions")
+          .select("id, lesson_id, started_at, ended_at")
+          .eq("student_id", data.studentId)
+          .in("lesson_id", []) // filled below
+          .order("started_at", { ascending: false })
+          .limit(20),
+        supabase.from("student_notes")
+          .select("id, body, created_at, teacher_id")
+          .eq("course_id", data.courseId).eq("student_id", data.studentId)
+          .order("created_at", { ascending: false }),
+      ]);
+
+    const lessonIds = (lessons ?? []).map((l: any) => l.id);
+    const { data: realSessions } = lessonIds.length
+      ? await supabase.from("study_sessions")
+          .select("id, lesson_id, started_at, ended_at")
+          .eq("student_id", data.studentId)
+          .in("lesson_id", lessonIds)
+          .order("started_at", { ascending: false })
+          .limit(20)
+      : { data: [] };
+    void sessions;
+
+    // state distribution from samples
+    const sessionIds = (realSessions ?? []).map((s: any) => s.id);
+    const { data: samples } = sessionIds.length
+      ? await supabase.from("attention_samples").select("session_id, stable_state").in("session_id", sessionIds)
+      : { data: [] };
+    const stateCounts = { focused: 0, confused: 0, overloaded: 0, stressed: 0 };
+    for (const s of samples ?? []) {
+      if ((stateCounts as any)[s.stable_state] !== undefined) (stateCounts as any)[s.stable_state]++;
+    }
+
+    return {
+      student: {
+        id: data.studentId,
+        displayName: profile?.display_name ?? "Student",
+        avatarUrl: profile?.avatar_url ?? null,
+      },
+      lessons: lessons ?? [],
+      progress: progress ?? [],
+      sessions: (realSessions ?? []).map((s: any) => ({
+        id: s.id,
+        lessonId: s.lesson_id,
+        startedAt: s.started_at,
+        endedAt: s.ended_at,
+      })),
+      stateDistribution: stateCounts,
+      notes: notes ?? [],
+    };
+  });
+
+// ==================== 5. LIVE CLASSROOM SNAPSHOT (for /teacher/live/$courseId) ====================
+
+export const getLiveClassroom = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const cutoff = new Date(Date.now() - 90 * 1000).toISOString();
+
+    const { data: lessons } = await supabase.from("lessons").select("id, title").eq("course_id", data.courseId);
+    const lessonIds = (lessons ?? []).map((l: any) => l.id);
+    if (!lessonIds.length) return { students: [], updatedAt: new Date().toISOString() };
+
+    const { data: openSess } = await supabase
+      .from("study_sessions")
+      .select("id, student_id, lesson_id, started_at")
+      .in("lesson_id", lessonIds)
+      .is("ended_at", null);
+
+    const sessIds = (openSess ?? []).map((s: any) => s.id);
+    if (!sessIds.length) return { students: [], updatedAt: new Date().toISOString() };
+
+    const { data: samples } = await supabase
+      .from("attention_samples")
+      .select("session_id, stable_state, created_at")
+      .in("session_id", sessIds)
+      .gte("created_at", cutoff)
+      .order("created_at", { ascending: false });
+
+    const latestBySession = new Map<string, { state: string; at: string }>();
+    for (const s of samples ?? []) {
+      if (!latestBySession.has(s.session_id)) latestBySession.set(s.session_id, { state: s.stable_state, at: s.created_at });
+    }
+    const studentIds = Array.from(new Set((openSess ?? []).map((s: any) => s.student_id)));
+    const { data: profs } = await supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", studentIds);
+    const nameById = Object.fromEntries((profs ?? []).map((p: any) => [p.user_id, p]));
+    const lessonById = Object.fromEntries((lessons ?? []).map((l: any) => [l.id, l]));
+
+    const students = (openSess ?? [])
+      .filter((s: any) => latestBySession.has(s.id))
+      .map((s: any) => ({
+        sessionId: s.id,
+        studentId: s.student_id,
+        displayName: nameById[s.student_id]?.display_name ?? "Student",
+        avatarUrl: nameById[s.student_id]?.avatar_url ?? null,
+        state: latestBySession.get(s.id)!.state,
+        lastSampleAt: latestBySession.get(s.id)!.at,
+        lessonId: s.lesson_id,
+        lessonTitle: lessonById[s.lesson_id]?.title ?? "Lesson",
+        startedAt: s.started_at,
+      }));
+
+    return { students, updatedAt: new Date().toISOString() };
+  });
+
+// ==================== 6. AI REWRITE ASSIST ====================
+
+export const rewriteSegmentWithAI = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { segmentId: string }) => z.object({ segmentId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: seg } = await supabase
+      .from("segments")
+      .select("id, text, lesson_id, lessons!inner(course_id, courses!inner(teacher_id, title))")
+      .eq("id", data.segmentId).maybeSingle();
+    if (!seg) throw new Error("Segment not found");
+    const teacherId = (seg as any).lessons?.courses?.teacher_id;
+    if (teacherId !== userId) throw new Error("Not your segment");
+
+    const key = process.env.LOVABLE_API_KEY;
+    if (!key) throw new Error("AI not configured");
+
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
+      body: JSON.stringify({
+        model: "google/gemini-3-flash-preview",
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a curriculum editor. Students found the following passage confusing or overwhelming. Rewrite it to be clearer, shorter, more concrete. Keep the same technical meaning. Use plain language. Prefer short sentences. Add ONE concrete example if it helps. Return ONLY the rewritten passage — no preamble, no headings, no quotes.",
+          },
+          { role: "user", content: (seg as any).text ?? "" },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const t = await res.text();
+      if (res.status === 429) throw new Error("Rate limited — please wait a moment.");
+      if (res.status === 402) throw new Error("AI credits exhausted.");
+      throw new Error(`AI failed: ${res.status} ${t.slice(0, 200)}`);
+    }
+    const json = await res.json();
+    const suggestion = (json.choices?.[0]?.message?.content ?? "").trim();
+    return { original: (seg as any).text ?? "", suggestion };
+  });
+
+export const applySegmentRewrite = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { segmentId: string; newText: string }) =>
+    z.object({ segmentId: z.string().uuid(), newText: z.string().trim().min(5).max(5000) }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: seg } = await supabase
+      .from("segments").select("id, lessons!inner(courses!inner(teacher_id))")
+      .eq("id", data.segmentId).maybeSingle();
+    if (!seg || (seg as any).lessons?.courses?.teacher_id !== userId) throw new Error("Not your segment");
+    const { error } = await supabase.from("segments").update({ text: data.newText }).eq("id", data.segmentId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// ==================== 7. STUDENT NOTES ====================
+
+export const upsertStudentNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string; studentId: string; body: string }) =>
+    z.object({
+      courseId: z.string().uuid(),
+      studentId: z.string().uuid(),
+      body: z.string().trim().min(1).max(2000),
+    }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const { error, data: row } = await supabase.from("student_notes").insert({
+      course_id: data.courseId, student_id: data.studentId, teacher_id: userId, body: data.body,
+    }).select("id, body, created_at").single();
+    if (error) throw new Error(error.message);
+    return row;
+  });
+
+export const deleteStudentNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { noteId: string }) => z.object({ noteId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.from("student_notes").delete().eq("id", data.noteId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });

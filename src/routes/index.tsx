@@ -33,7 +33,9 @@ function Landing() {
           FlowState
         </div>
         <nav className="flex items-center gap-4 text-sm">
-          <Link to="/app" className="text-white/60 hover:text-white">Solo demo</Link>
+          {!session && (
+            <Link to="/app" className="text-white/60 hover:text-white">Try the demo</Link>
+          )}
           <Link to={primaryHref as any} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15">
             {session ? "Open workspace" : "Sign in"}
           </Link>

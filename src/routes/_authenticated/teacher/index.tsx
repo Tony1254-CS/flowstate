@@ -1,109 +1,224 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { listMyCourses, createCourse } from "@/lib/courses.functions";
+import { createCourse } from "@/lib/courses.functions";
+import { getTeacherDashboard } from "@/lib/teacher.functions";
 import { useAuth } from "@/lib/use-auth";
 
 export const Route = createFileRoute("/_authenticated/teacher/")({
   component: TeacherHome,
 });
 
+type Dash = Awaited<ReturnType<typeof getTeacherDashboard>>;
+
 function TeacherHome() {
   const { role } = useAuth();
   const nav = useNavigate();
-  const [courses, setCourses] = useState<any[] | null>(null);
+  const [dash, setDash] = useState<Dash | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
   const [subject, setSubject] = useState("");
   const [level, setLevel] = useState("");
-  const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { if (role && role !== "teacher") nav({ to: "/learn" }); }, [role, nav]);
-  useEffect(() => { listMyCourses().then(setCourses).catch((e) => setErr(e.message)); }, []);
+
+  async function refresh() {
+    try { setDash(await getTeacherDashboard()); } catch (e: any) { setErr(e?.message ?? String(e)); }
+  }
+  useEffect(() => { refresh(); const t = setInterval(refresh, 20_000); return () => clearInterval(t); }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(null);
     try {
       const c = await createCourse({ data: {
-        title,
-        description: desc || undefined,
-        subject: subject || undefined,
-        level: level || undefined,
+        title, description: desc || undefined, subject: subject || undefined, level: level || undefined,
       }});
       nav({ to: "/teacher/courses/$courseId", params: { courseId: c.id } });
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setBusy(false); }
   }
 
+  if (err && !dash) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
+  if (!dash) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading…</div>;
+
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10">
+    <div className="max-w-6xl mx-auto px-4 py-10 space-y-8">
+      {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-semibold">Your classrooms</h1>
-          <p className="text-white/60 mt-1">Publish lessons, invite students, and see exactly where they lose focus.</p>
+          <div className="text-xs uppercase tracking-widest text-cyan-300">Teacher command center</div>
+          <h1 className="text-3xl font-semibold">Welcome back</h1>
+          <p className="text-white/60 mt-1">Everything happening across your classrooms — live.</p>
         </div>
-        <button onClick={() => setShowCreate((v) => !v)}
-          className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
-          {showCreate ? "Cancel" : "+ New classroom"}
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => setShowCreate((v) => !v)}
+            className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+            {showCreate ? "Cancel" : "+ New classroom"}
+          </button>
+        </div>
       </div>
 
       {showCreate && (
-        <form onSubmit={create} className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5 grid gap-3 sm:grid-cols-2">
+        <form onSubmit={create} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 grid gap-3 sm:grid-cols-2">
           <input required value={title} onChange={(e) => setTitle(e.target.value)}
             placeholder="Classroom name (e.g. Physics 101)"
             className="h-10 px-3 rounded-lg bg-black/40 border border-white/10 sm:col-span-2" />
           <input value={subject} onChange={(e) => setSubject(e.target.value)}
-            placeholder="Subject (e.g. Mathematics)"
-            className="h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+            placeholder="Subject" className="h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
           <input value={level} onChange={(e) => setLevel(e.target.value)}
-            placeholder="Level (e.g. Grade 10, Undergrad)"
-            className="h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+            placeholder="Level" className="h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
           <textarea value={desc} onChange={(e) => setDesc(e.target.value)}
-            placeholder="Short description (optional)" rows={3}
+            placeholder="Description (optional)" rows={3}
             className="px-3 py-2 rounded-lg bg-black/40 border border-white/10 sm:col-span-2" />
           <button disabled={busy || !title.trim()}
             className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50 sm:col-span-2">
             {busy ? "Creating…" : "Create classroom"}
           </button>
-          {err && <div className="sm:col-span-2 text-sm text-red-400">{err}</div>}
         </form>
       )}
 
-      <div className="mt-8 grid gap-3 sm:grid-cols-2">
-        {courses === null && <div className="text-white/50">Loading…</div>}
-        {courses?.length === 0 && (
-          <div className="sm:col-span-2 rounded-xl border border-dashed border-white/10 p-8 text-center text-white/50">
-            No classrooms yet — click <span className="text-cyan-300">New classroom</span> to get started.
+      {/* KPI strip */}
+      <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <Kpi label="Active students · 7d" value={dash.kpis.activeStudents7d} accent="cyan" />
+        <Kpi label="Study minutes · 7d" value={dash.kpis.studyMinutes7d} accent="blue" />
+        <Kpi label="Average focus" value={`${dash.kpis.avgFocus7d}%`} accent="emerald" />
+        <Kpi label="Confusion hotspots" value={dash.kpis.hotspots} accent="amber" />
+        <Kpi label="Lessons published" value={dash.kpis.lessonsPublished} accent="violet" />
+      </section>
+
+      {/* Live now */}
+      <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-emerald-500/[0.06] to-transparent p-5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <h2 className="font-semibold">Live now — {dash.liveNow.length} student{dash.liveNow.length === 1 ? "" : "s"} studying</h2>
+          </div>
+          <div className="text-xs text-white/40">Auto-refreshes every 20s</div>
+        </div>
+        {dash.liveNow.length === 0 ? (
+          <p className="mt-3 text-sm text-white/50">Nobody is studying at this instant. When a student opens a lesson, they appear here.</p>
+        ) : (
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {dash.liveNow.slice(0, 9).map((s) => (
+              <div key={s.sessionId} className="rounded-lg bg-black/30 border border-white/10 p-3 flex items-center gap-3">
+                <StateDot state={s.state} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium truncate">{s.studentName}</div>
+                  <div className="text-[11px] text-white/50 truncate">{s.lessonTitle}</div>
+                </div>
+                <span className={`text-[10px] uppercase tracking-widest ${stateColor(s.state)}`}>{s.state}</span>
+              </div>
+            ))}
           </div>
         )}
-        {courses?.map((c) => (
-          <Link key={c.id} to="/teacher/courses/$courseId" params={{ courseId: c.id }}
-            className="block rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] p-4 transition-colors">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="font-semibold truncate">{c.title}</div>
-                <div className="text-xs text-white/40 mt-0.5">
-                  {c.subject || "—"}{c.level && ` · ${c.level}`}
+      </section>
+
+      {/* Needs your attention */}
+      {dash.needsAttention.length > 0 && (
+        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <h2 className="font-semibold">Needs your attention</h2>
+          <ul className="mt-3 space-y-2">
+            {dash.needsAttention.map((item, i) => (
+              <li key={i} className="flex items-start gap-3 text-sm">
+                <span className={`mt-1 w-1.5 h-1.5 rounded-full shrink-0 ${
+                  item.kind === "hotspot" ? "bg-red-400" : item.kind === "draft" ? "bg-amber-400" : "bg-white/40"
+                }`} />
+                <span className="text-white/80 flex-1">{item.message}</span>
+                {item.courseId && (
+                  <Link to="/teacher/courses/$courseId" params={{ courseId: item.courseId }}
+                    className="text-cyan-300 hover:underline whitespace-nowrap">Open →</Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Classrooms */}
+      <section>
+        <h2 className="font-semibold mb-3">Your classrooms ({dash.courses.length})</h2>
+        {dash.perCourse.length === 0 && (
+          <div className="rounded-xl border border-dashed border-white/10 p-8 text-center text-white/50">
+            No classrooms yet. Click <span className="text-cyan-300">+ New classroom</span> to publish your first lesson.
+          </div>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {dash.perCourse.map((c) => (
+            <Link key={c.id} to="/teacher/courses/$courseId" params={{ courseId: c.id }}
+              className="group rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/20 p-4 transition-colors">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">{c.title}</div>
+                  <div className="text-[11px] text-white/40 mt-0.5 truncate">
+                    {c.subject || "—"}{c.level && ` · ${c.level}`}
+                  </div>
                 </div>
-                <div className="text-sm text-white/60 mt-2 line-clamp-2">{c.description || "No description"}</div>
+                <div className="text-right shrink-0">
+                  <div className="font-mono text-[11px] bg-black/40 border border-white/10 px-2 py-0.5 rounded tracking-widest">
+                    {c.join_code}
+                  </div>
+                  <div className="text-[10px] mt-1">
+                    {c.is_published
+                      ? <span className="text-emerald-300">● Published</span>
+                      : <span className="text-white/40">○ Draft</span>}
+                  </div>
+                </div>
               </div>
-              <div className="text-right shrink-0">
-                <div className="font-mono text-xs bg-black/40 border border-white/10 px-2 py-1 rounded tracking-widest">
-                  {c.join_code}
-                </div>
-                <div className="text-[10px] mt-1">
-                  {c.is_published
-                    ? <span className="text-emerald-300">● Published</span>
-                    : <span className="text-white/40">Draft</span>}
-                </div>
+              <div className="mt-4 grid grid-cols-4 gap-2 text-center">
+                <Metric label="Students" value={c.enrolled} />
+                <Metric label="Lessons" value={c.lessonCount} />
+                <Metric label="Focus" value={c.avgFocus == null ? "—" : `${c.avgFocus}%`} />
+                <Metric label="Min · 7d" value={c.minutes} />
               </div>
-            </div>
-          </Link>
-        ))}
-      </div>
+            </Link>
+          ))}
+        </div>
+      </section>
     </div>
   );
+}
+
+function Kpi({ label, value, accent }: { label: string; value: number | string; accent: string }) {
+  const map: Record<string, string> = {
+    cyan: "from-cyan-400/20 to-cyan-400/5 text-cyan-200 border-cyan-400/20",
+    blue: "from-blue-400/20 to-blue-400/5 text-blue-200 border-blue-400/20",
+    emerald: "from-emerald-400/20 to-emerald-400/5 text-emerald-200 border-emerald-400/20",
+    amber: "from-amber-400/20 to-amber-400/5 text-amber-200 border-amber-400/20",
+    violet: "from-violet-400/20 to-violet-400/5 text-violet-200 border-violet-400/20",
+  };
+  return (
+    <div className={`rounded-xl border bg-gradient-to-br ${map[accent]} p-4`}>
+      <div className="text-[10px] uppercase tracking-widest text-white/60">{label}</div>
+      <div className="text-2xl font-semibold mt-1">{value}</div>
+    </div>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-widest text-white/40">{label}</div>
+      <div className="text-sm font-semibold text-white/90 mt-0.5">{value}</div>
+    </div>
+  );
+}
+
+function StateDot({ state }: { state: string }) {
+  const c = stateColorBg(state);
+  return <span className={`w-3 h-3 rounded-full shrink-0 ${c}`} />;
+}
+function stateColor(s: string) {
+  return s === "focused" ? "text-emerald-300"
+    : s === "confused" ? "text-red-300"
+    : s === "overloaded" ? "text-amber-300"
+    : "text-violet-300";
+}
+function stateColorBg(s: string) {
+  return s === "focused" ? "bg-emerald-400"
+    : s === "confused" ? "bg-red-400"
+    : s === "overloaded" ? "bg-amber-400"
+    : "bg-violet-400";
 }
