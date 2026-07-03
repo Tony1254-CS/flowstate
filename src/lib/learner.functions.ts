@@ -29,7 +29,7 @@ export const getStudentDashboard = createServerFn({ method: "GET" })
     let lessonsByCourse: Record<string, any[]> = {};
     if (courseIds.length) {
       const { data: lessons } = await supabase.from("lessons")
-        .select("id, title, course_id, order_index, duration_sec, kind")
+        .select("id, title, course_id, order_index, kind")
         .in("course_id", courseIds).order("order_index");
       (lessons ?? []).forEach((l: any) => { (lessonsByCourse[l.course_id] ||= []).push(l); });
     }
@@ -67,7 +67,7 @@ export const getStudentDashboard = createServerFn({ method: "GET" })
     let continueCard = null as any;
     if (continueP) {
       const { data: l } = await supabase.from("lessons")
-        .select("id, title, course_id, kind, duration_sec").eq("id", continueP.lesson_id).maybeSingle();
+        .select("id, title, course_id, kind").eq("id", continueP.lesson_id).maybeSingle();
       if (l) {
         const course = enrolments.find((e) => e.course_id === l.course_id)?.courses;
         continueCard = {
@@ -158,7 +158,7 @@ export const getClassroomDetail = createServerFn({ method: "GET" })
     const { data: profile } = await supabase.from("profiles")
       .select("display_name").eq("user_id", course.teacher_id).maybeSingle();
     const { data: lessons } = await supabase.from("lessons")
-      .select("id, title, order_index, kind, duration_sec")
+      .select("id, title, order_index, kind")
       .eq("course_id", data.courseId).order("order_index");
     const { data: prog } = await supabase.from("lesson_progress")
       .select("lesson_id, segments_seen, segments_total, focus_rate, total_seconds, completed_at")
