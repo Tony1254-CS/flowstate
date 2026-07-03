@@ -481,32 +481,15 @@ export const rewriteSegmentWithAI = createServerFn({ method: "POST" })
     const teacherId = (seg as any).lessons?.courses?.teacher_id;
     if (teacherId !== userId) throw new Error("Not your segment");
 
-    const key = process.env.LOVABLE_API_KEY;
-    if (!key) throw new Error("AI not configured");
-
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are a curriculum editor. Students found the following passage confusing or overwhelming. Rewrite it to be clearer, shorter, more concrete. Keep the same technical meaning. Use plain language. Prefer short sentences. Add ONE concrete example if it helps. Return ONLY the rewritten passage — no preamble, no headings, no quotes.",
-          },
-          { role: "user", content: (seg as any).text ?? "" },
-        ],
-      }),
-    });
-    if (!res.ok) {
-      const t = await res.text();
-      if (res.status === 429) throw new Error("Rate limited — please wait a moment.");
-      if (res.status === 402) throw new Error("AI credits exhausted.");
-      throw new Error(`AI failed: ${res.status} ${t.slice(0, 200)}`);
-    }
-    const json = await res.json();
-    const suggestion = (json.choices?.[0]?.message?.content ?? "").trim();
+    const { geminiChat } = await import("./gemini.server");
+    const suggestion = (await geminiChat([
+      {
+        role: "system",
+        content:
+          "You are a curriculum editor. Students found the following passage confusing or overwhelming. Rewrite it to be clearer, shorter, more concrete. Keep the same technical meaning. Use plain language. Prefer short sentences. Add ONE concrete example if it helps. Return ONLY the rewritten passage — no preamble, no headings, no quotes.",
+      },
+      { role: "user", content: (seg as any).text ?? "" },
+    ])).trim();
     return { original: (seg as any).text ?? "", suggestion };
   });
 
