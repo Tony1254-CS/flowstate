@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      achievements: {
+        Row: {
+          code: string
+          id: string
+          meta: Json
+          student_id: string
+          unlocked_at: string
+        }
+        Insert: {
+          code: string
+          id?: string
+          meta?: Json
+          student_id: string
+          unlocked_at?: string
+        }
+        Update: {
+          code?: string
+          id?: string
+          meta?: Json
+          student_id?: string
+          unlocked_at?: string
+        }
+        Relationships: []
+      }
       attention_samples: {
         Row: {
           confidence: number
@@ -195,6 +219,63 @@ export type Database = {
           },
         ]
       }
+      lesson_progress: {
+        Row: {
+          completed_at: string | null
+          course_id: string
+          created_at: string
+          focus_rate: number
+          id: string
+          lesson_id: string
+          segments_seen: number
+          segments_total: number
+          student_id: string
+          total_seconds: number
+          updated_at: string
+        }
+        Insert: {
+          completed_at?: string | null
+          course_id: string
+          created_at?: string
+          focus_rate?: number
+          id?: string
+          lesson_id: string
+          segments_seen?: number
+          segments_total?: number
+          student_id: string
+          total_seconds?: number
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          course_id?: string
+          created_at?: string
+          focus_rate?: number
+          id?: string
+          lesson_id?: string
+          segments_seen?: number
+          segments_total?: number
+          student_id?: string
+          total_seconds?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_progress_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_progress_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lessons: {
         Row: {
           course_id: string
@@ -265,6 +346,83 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      review_items: {
+        Row: {
+          archived: boolean
+          course_id: string
+          created_at: string
+          difficulty: number
+          due_at: string
+          id: string
+          interval_days: number
+          last_reviewed_at: string | null
+          lesson_id: string
+          segment_id: string
+          streak: number
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          archived?: boolean
+          course_id: string
+          created_at?: string
+          difficulty?: number
+          due_at?: string
+          id?: string
+          interval_days?: number
+          last_reviewed_at?: string | null
+          lesson_id: string
+          segment_id: string
+          streak?: number
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          archived?: boolean
+          course_id?: string
+          created_at?: string
+          difficulty?: number
+          due_at?: string
+          id?: string
+          interval_days?: number
+          last_reviewed_at?: string | null
+          lesson_id?: string
+          segment_id?: string
+          streak?: number
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_items_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_items_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_items_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "segment_attention_stats"
+            referencedColumns: ["segment_id"]
+          },
+          {
+            foreignKeyName: "review_items_segment_id_fkey"
+            columns: ["segment_id"]
+            isOneToOne: false
+            referencedRelation: "segments"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       segment_embeddings: {
         Row: {

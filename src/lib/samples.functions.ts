@@ -19,8 +19,105 @@ export const endStudySession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { sessionId: string }) => z.object({ sessionId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    await context.supabase.from("study_sessions").update({ ended_at: new Date().toISOString() }).eq("id", data.sessionId);
-    return { ok: true };
+    const { supabase, userId } = context;
+    await supabase.from("study_sessions").update({ ended_at: new Date().toISOString() }).eq("id", data.sessionId);
+
+    // Session context
+    const { data: sess } = await supabase.from("study_sessions")
+      .select("id, lesson_id, started_at, ended_at").eq("id", data.sessionId).maybeSingle();
+    if (!sess) return { ok: true };
+
+    const { data: lesson } = await supabase.from("lessons")
+      .select("id, course_id").eq("id", sess.lesson_id).maybeSingle();
+    if (!lesson) return { ok: true };
+
+    // Attention samples for this session
+    const { data: samples } = await supabase.from("attention_samples")
+      .select("segment_id, stable_state").eq("session_id", data.sessionId);
+    const rows = samples ?? [];
+    const total = rows.length;
+    const focused = rows.filter((r: any) => r.stable_state === "focused").length;
+    const focusRate = total > 0 ? focused / total : 0;
+    const totalSeconds = total;
+
+    const { data: allSegs } = await supabase.from("segments")
+      .select("id").eq("lesson_id", sess.lesson_id);
+    const segmentsTotal = (allSegs ?? []).length;
+    const segmentsSeen = new Set(rows.map((r: any) => r.segment_id)).size;
+
+    // Upsert lesson_progress (keep best)
+    const { data: prev } = await supabase.from("lesson_progress")
+      .select("segments_seen, focus_rate, total_seconds, completed_at")
+      .eq("student_id", userId).eq("lesson_id", sess.lesson_id).maybeSingle();
+
+    const bestSeen = Math.max(prev?.segments_seen ?? 0, segmentsSeen);
+    const bestFocus = Math.max(prev?.focus_rate ?? 0, focusRate);
+    const cumSeconds = (prev?.total_seconds ?? 0) + totalSeconds;
+    const completedAt = bestSeen >= segmentsTotal && segmentsTotal > 0
+      ? (prev?.completed_at ?? new Date().toISOString()) : null;
+
+    await supabase.from("lesson_progress").upsert({
+      student_id: userId, lesson_id: sess.lesson_id, course_id: lesson.course_id,
+      segments_seen: bestSeen, segments_total: segmentsTotal,
+      focus_rate: bestFocus, total_seconds: cumSeconds,
+      completed_at: completedAt,
+    }, { onConflict: "student_id,lesson_id" });
+
+    // Seed review items for hard segments (confused+overloaded >= 30% of samples in that segment, min 3 samples)
+    const perSeg: Record<string, { total: number; hard: number }> = {};
+    for (const r of rows as any[]) {
+      const k = r.segment_id as string;
+      perSeg[k] ||= { total: 0, hard: 0 };
+      perSeg[k].total++;
+      if (r.stable_state === "confused" || r.stable_state === "overloaded") perSeg[k].hard++;
+    }
+    const hardSegs = Object.entries(perSeg)
+      .filter(([, v]) => v.total >= 3 && v.hard / v.total >= 0.3)
+      .map(([id, v]) => ({ id, difficulty: v.hard / v.total }));
+
+    if (hardSegs.length) {
+      const reviewRows = hardSegs.map((h) => ({
+        student_id: userId, segment_id: h.id, lesson_id: sess.lesson_id,
+        course_id: lesson.course_id, difficulty: h.difficulty,
+        interval_days: 1, due_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      }));
+      await supabase.from("review_items").upsert(reviewRows, { onConflict: "student_id,segment_id" });
+    }
+
+    // Achievements
+    const unlocks: Array<{ code: string; meta: any }> = [];
+    const durMin = sess.started_at && sess.ended_at
+      ? (new Date(sess.ended_at).getTime() - new Date(sess.started_at).getTime()) / 60000 : totalSeconds / 60;
+    if (durMin >= 25) unlocks.push({ code: "deep_work_25", meta: { minutes: Math.round(durMin) } });
+    if (durMin >= 60) unlocks.push({ code: "deep_work_60", meta: { minutes: Math.round(durMin) } });
+    if (focusRate >= 0.8 && total >= 60) unlocks.push({ code: "laser_focus", meta: { focus: focusRate } });
+    if (completedAt) unlocks.push({ code: "first_lesson_complete", meta: {} });
+
+    // streak: consecutive days ending today with ≥5 min of study
+    const { data: recentSessions } = await supabase.from("study_sessions")
+      .select("started_at").eq("student_id", userId)
+      .gte("started_at", new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString())
+      .order("started_at", { ascending: false });
+    const daySet = new Set((recentSessions ?? []).map((s: any) =>
+      new Date(s.started_at).toISOString().slice(0, 10)));
+    let streak = 0;
+    for (let i = 0; i < 30; i++) {
+      const d = new Date(Date.now() - i * 24 * 3600 * 1000).toISOString().slice(0, 10);
+      if (daySet.has(d)) streak++;
+      else if (i > 0) break;
+    }
+    if (streak >= 3) unlocks.push({ code: "streak_3", meta: { streak } });
+    if (streak >= 7) unlocks.push({ code: "streak_7", meta: { streak } });
+    if (streak >= 30) unlocks.push({ code: "streak_30", meta: { streak } });
+
+    if (unlocks.length) {
+      await supabase.from("achievements").upsert(
+        unlocks.map((u) => ({ student_id: userId, code: u.code, meta: u.meta })),
+        { onConflict: "student_id,code", ignoreDuplicates: true },
+      );
+    }
+
+    return { ok: true, focusRate, segmentsSeen, segmentsTotal, durMin, streak };
   });
 
 const sampleSchema = z.object({

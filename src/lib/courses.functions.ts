@@ -47,11 +47,19 @@ export const listPublishedCourses = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("courses")
-      .select("id, title, slug, description, subject, level, cover_url, created_at, teacher_id, profiles:teacher_id(display_name)")
+      .select("id, title, slug, description, subject, level, cover_url, created_at, teacher_id")
       .eq("is_published", true)
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return data ?? [];
+    const rows = (data ?? []) as any[];
+    const teacherIds = Array.from(new Set(rows.map((r) => r.teacher_id).filter(Boolean)));
+    let nameById: Record<string, string | null> = {};
+    if (teacherIds.length) {
+      const { data: profs } = await context.supabase
+        .from("profiles").select("user_id, display_name").in("user_id", teacherIds);
+      nameById = Object.fromEntries((profs ?? []).map((p: any) => [p.user_id, p.display_name]));
+    }
+    return rows.map((r) => ({ ...r, profiles: { display_name: nameById[r.teacher_id] ?? null } }));
   });
 
 export const createCourse = createServerFn({ method: "POST" })

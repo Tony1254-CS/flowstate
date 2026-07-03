@@ -1,120 +1,158 @@
 
-# FlowState → real classroom platform
+# Student Dashboard v2 — the sellable learner surface
 
-You're right — right now "course + share link" is too thin. Below is a senior-engineer plan: what to build **now** (P0) to make the product actually work end-to-end (classroom, uploads, video, join flow, adaptive engine surfacing), then P1/P2 features that move it toward a defensible, monetizable product.
-
----
-
-## P0 — Ship a real classroom loop (this iteration)
-
-### 1. Classrooms (rename "courses" → "classrooms" in UX; keep table)
-- **Teacher dashboard** (`/teacher`) gets a "Create classroom" card with: title, subject, grade/level, cover image, description, **auto-generated 6-char join code** (e.g. `X7K9QP`) + shareable link.
-- Each classroom has tabs: **Lessons · Students · Insights · Settings**.
-- **Students tab**: list of enrolled students (name, join date, last active, avg focus %, "remove" action).
-- **Settings tab**: rename, regenerate join code, archive, publish/unpublish, privacy defaults (webcam required? off by default).
-
-### 2. Student join flow
-- `/learn` gets a prominent **"Join a classroom"** input for the 6-char code (in addition to browsing published ones).
-- Joining by code works even for unpublished/private classrooms (code = capability).
-- After joining, student sees the classroom page with the lesson list, teacher name, and progress bar.
-
-### 3. Rich lesson uploads (teacher side)
-Replace the current "text or YouTube URL only" form with a unified **"Add lesson"** modal supporting five kinds:
-
-| Kind | Ingest | Segmentation |
-|---|---|---|
-| **PDF** | upload to `lesson-media` bucket → server parses with `document--parse_document` | one segment per page + page thumbnail |
-| **Slides (PPTX)** | upload → parse | one segment per slide |
-| **Images** (single or gallery) | upload N images | one segment per image, teacher adds caption/notes per image |
-| **Video — teacher recording** | record in-browser via `MediaRecorder` (webcam+mic or screen+mic) OR upload mp4/webm ≤500MB → store in bucket → transcribe with `document--parse_document` (audio) | 15-sec attention windows aligned to transcript |
-| **Video — YouTube** | paste URL (existing) | 15-sec windows |
-| **Text / notes** | paste (existing) | ~800-char chunks |
-
-All uploads go to the existing `lesson-media` storage bucket with `teacher_id/lesson_id/…` path and RLS.
-
-### 4. In-browser video recorder
-- New `<LessonRecorder />` component using `navigator.mediaDevices.getUserMedia` + `MediaRecorder` (`video/webm; codecs=vp9,opus`).
-- Live preview, pause/resume, max 60 min, shows recording duration, one-click "Save & upload" → chunked upload to storage → server-side transcription → segmentation → embedding.
-- Fallback: file picker if browser blocks recording.
-
-### 5. Student lesson viewer — unified
-The current text/YouTube viewer becomes a **polymorphic renderer**:
-- **PDF/slides/images** → paginated view with thumbnails sidebar, current page highlighted.
-- **Video (upload or YouTube)** → native `<video>` or iframe; segment tracker driven by `timeupdate` events (not IntersectionObserver) so we know which 15-sec window is active.
-- **Text** → current scroll-based tracker.
-- Attention samples logged the same way regardless of kind.
-
-### 6. Make the engagement engine visible & useful
-Right now the sensor runs but the value is buried. Add:
-- **Live focus ring** around the content pane (color = current stable state, subtle).
-- **Session summary modal** on lesson exit: "You spent 12 min focused, 3 min confused. Sections that lost you: …" with jump-back links.
-- **Teacher insights**: heatmap already exists — add a **"replay a session"** view showing a single student's state timeline against the lesson (privacy: only with student's consent, opt-in per classroom).
-- **Auto-generated "review pack"** after each lesson: the 3 segments where THIS student was most confused, plus tutor-generated micro-explanations.
-
-### Files touched (P0)
-- DB migration: add `join_code text unique`, `cover_url`, `subject`, `level` to `courses`; add `lesson_kind` values `pdf`, `slides`, `images`, `video_upload`; storage RLS review.
-- `src/lib/courses.functions.ts` — add `joinByCode`, `listClassroomStudents`, `regenerateJoinCode`, `addPdfLesson`, `addImageLesson`, `addUploadedVideoLesson`, generic `finalizeLessonUpload`.
-- `src/lib/uploads.functions.ts` (new) — signed upload URLs, PDF/audio parsing pipeline, thumbnail generation.
-- `src/routes/_authenticated/teacher/index.tsx` — richer create form, code + share.
-- `src/routes/_authenticated/teacher/courses.$courseId.tsx` — 4 tabs (Lessons / Students / Insights / Settings), new upload modal.
-- `src/routes/_authenticated/learn/index.tsx` — "Join by code" input.
-- `src/routes/_authenticated/learn/lessons.$lessonId.tsx` — polymorphic renderer + session summary.
-- New components: `LessonRecorder`, `LessonUploadModal`, `PdfLessonView`, `VideoLessonView`, `ImageLessonView`, `SessionSummary`, `FocusRing`.
+Right now `/learn` is a bare list. This plan turns it into a **real learner home** with progress, streaks, insights, and a polished study→review loop. Everything is data-driven from tables we already have (`enrollments`, `study_sessions`, `attention_samples`, `intervention_events`, `segments`, `lessons`) plus 3 small additions.
 
 ---
 
-## P1 — Retention & "aha" features (next 2–3 iterations)
+## What the student sees (5 surfaces)
 
-1. **Live class mode** — teacher starts a live session, students join, teacher sees **real-time aggregate attention** (anonymized, n≥3) as they present. Killer for classrooms/corporate training. WebSocket via Supabase Realtime channel.
-2. **Auto-generated quizzes** — after each lesson, Gemini generates 5 MCQs from segments the student was confused on. Spaced repetition (SM-2) schedules review.
-3. **Assignments & submissions** — teacher posts assignment, student submits text/file, AI pre-grades against rubric, teacher approves.
-4. **Discussion threads per segment** — students click a segment → ask a public question → other students + teacher answer. Tutor auto-suggests answers from course material.
-5. **Progress & streaks** (`FlowStreak` component already exists — wire it in): daily study streak, XP per focused minute, badges for "finished a lesson without confusion spikes".
-6. **Notifications** — email + in-app: "3 new students joined", "New lesson posted", "You have a review pack".
-7. **Mobile-first study mode** — the current UI is desktop-heavy; add a tighter mobile layout, tap-to-scroll, camera off by default on mobile.
-8. **Accessibility** — captions on videos (from transcript), dyslexia-friendly font toggle, high-contrast state indicators for colorblind users.
+### 1. `/learn` — Home dashboard (replaces current list)
+
+```
+────────────────────────────────────────────────────────────
+ Welcome back, {name}                        🔥 7-day streak
+────────────────────────────────────────────────────────────
+ ┌─ CONTINUE LEARNING ───────────────┐ ┌─ THIS WEEK ──────┐
+ │  Lesson thumbnail                 │ │  Focus     72% ▲ │
+ │  "Chapter 3 · Neural Nets"        │ │  Time      2h 14 │
+ │  ▓▓▓▓▓▓▓░░░ 62% · 12 min left     │ │  Sessions  5     │
+ │  [Resume →]                       │ │  ▁▃▅▂▇▄▆ 7d      │
+ └───────────────────────────────────┘ └──────────────────┘
+
+ ┌─ YOUR CLASSROOMS ──────────────────────────────────────┐
+ │ Card · progress bar · next lesson · teacher · focus %  │
+ │ Card · progress bar · next lesson · teacher · focus %  │
+ └────────────────────────────────────────────────────────┘
+
+ ┌─ REVIEW QUEUE (spaced repetition) ─────────────────────┐
+ │ 3 segments you struggled with · [Start 5-min review]   │
+ └────────────────────────────────────────────────────────┘
+
+ ┌─ ACHIEVEMENTS ────────────┐ ┌─ JOIN A CLASSROOM ──────┐
+ │ 🎯 First Focus (5 in row) │ │ [ X 7 K 9 Q P ]  [Join] │
+ │ 🏆 Deep Work (60 min)     │ └─────────────────────────┘
+ │ 🔥 Streak x 7             │
+ └───────────────────────────┘
+```
+
+**Widgets:**
+- **Continue learning** — most recent unfinished lesson with % complete + minutes-left estimate.
+- **This week** — focus %, total study time, session count, 7-day sparkline.
+- **Streak** — consecutive days with ≥5 min study.
+- **Classroom cards** — cover, subject/level, teacher, progress bar (lessons completed / total), avg focus badge.
+- **Review queue** — top 3 segments where the student sat in confused/overloaded (spaced repetition seed).
+- **Achievements** — client-computed badges from session data.
+- **Join by code** — kept, but compact.
+
+### 2. `/learn/classrooms/$courseId` — Classroom home
+
+- Hero: cover + teacher + join code (for sharing back).
+- Lesson list with per-lesson status: not started / in progress (%) / completed / mastered (≥80% focused).
+- Personal analytics for this classroom: focus trend, hardest segments, time invested.
+- Announcements from teacher (P1).
+
+### 3. `/learn/lessons/$lessonId` — Study surface (upgraded)
+
+Existing view + these upgrades:
+- **Live focus ring** around the reading pane (already partly there) — cleaner, animated ribbon showing rolling 30-sec focus %.
+- **Progress bar at the top** — % of segments seen for this lesson.
+- **Pomodoro-style timer** ("You've studied 23 min · take a 3-min break?").
+- **Mini state timeline strip** — last 60 sec of stable state as coloured dots — makes the sensor feel real to the user.
+- **"I already know this" / "This is hard"** buttons per segment → calibrates review queue + logs state corrections.
+
+### 4. Session Summary modal (fires on `endStudySession`)
+
+```
+Great session — 18 min
+Focus 74%   ▓▓▓▓▓▓▓░░░
+Segments covered: 8 of 12
+You got stuck on: “Backpropagation intuition” · [Review now]
+Streak +1 · Badge unlocked: Deep Work
+[Save & close]  [Start review pack →]
+```
+
+### 5. `/learn/review` — Review pack (auto-generated)
+
+- Pulls top-N segments from `attention_samples` where the student's `confused_rate + overloaded_rate` was highest.
+- For each: original content + AI-generated 1-question check (via existing `tutor.functions.ts`) + "Got it" / "Still fuzzy" buttons.
+- Marking "Got it" removes from queue; "Still fuzzy" re-queues for tomorrow.
 
 ---
 
-## P2 — Defensibility & monetization (path to real revenue)
+## Data & server functions
 
-### Business model
-- **Free tier**: 1 classroom, 20 students, 2GB storage, basic insights.
-- **Teacher Pro** ($15/mo): unlimited classrooms/students, video recording ≤2h, full insights, session replay, custom branding.
-- **School / Institution** ($4/student/mo, min 100): SSO (SAML), admin dashboard aggregating across teachers, LTI 1.3 integration with Canvas/Moodle/Google Classroom, data-residency options, DPA/SOC2.
-- **Corporate training** ($20/learner/mo): compliance training with proof-of-attention certificates (the webcam data is uniquely valuable here — regulators love "was the learner actually watching").
+**One small migration** — nothing structurally new:
 
-### The real moat (why this is a company, not a feature)
-- **Attention dataset**: aggregated segment×state data is a defensible dataset nobody else has. Sell "Content Quality Score" to publishers and courseware companies.
-- **Content-improvement suggestions**: Gemini + heatmap → auto-suggested rewrites of confusing segments. "Your paragraph on gradient descent confused 47% of students; here's a rewritten version." Teacher clicks "Apply". This is the killer B2B loop.
-- **Marketplace**: teachers publish public classrooms; take 15% of paid enrollments.
-- **API for LMS vendors**: embed FlowState's attention engine into any player.
+```sql
+-- Track lesson completion + review scheduling
+CREATE TABLE public.lesson_progress (
+  id uuid PK, student_id uuid, lesson_id uuid,
+  segments_seen int, segments_total int,
+  focus_rate real, completed_at timestamptz,
+  UNIQUE(student_id, lesson_id)
+);
+CREATE TABLE public.review_items (
+  id uuid PK, student_id uuid, segment_id uuid,
+  difficulty real,           -- confused_rate + overloaded_rate
+  due_at timestamptz,        -- SM-2-lite spacing
+  last_reviewed_at timestamptz
+);
+CREATE TABLE public.achievements (
+  id uuid PK, student_id uuid, code text, unlocked_at timestamptz,
+  UNIQUE(student_id, code)
+);
+-- + GRANTs, RLS (student owns own rows), updated_at triggers.
+```
 
-### Trust & safety (must-haves before shipping to schools)
-- Webcam data **never leaves the browser** (already true — face-api runs client-side). Make this legible in the UI and in a public "How we use your camera" page.
-- Explicit consent per classroom; teacher-visible session replay is **student-opt-in only**.
-- GDPR/COPPA: age gate, guardian consent flow, right-to-delete, EU data region option, DPA template.
-- Rate-limit AI tutor per student; abuse detection on uploaded content (moderation on PDFs/videos).
-- Full audit log of teacher actions on student data.
+**New server functions** (`src/lib/learner.functions.ts`):
+- `getStudentDashboard()` — one call returns: streak, weekly stats + sparkline, continue-learning lesson, classroom cards with progress, top review items, achievements.
+- `getClassroomDetail(courseId)` — lessons + per-lesson personal progress + trend.
+- `upsertLessonProgress(lessonId, segments_seen, focus_rate)` — called by study surface on flush + on session end.
+- `getReviewPack(limit)` / `markReviewed(reviewItemId, gotIt)` — SM-2-lite scheduler.
+- `getSessionSummary(sessionId)` — focus %, coverage, hardest segment, unlocked badges.
 
-### Infra & scale
-- Move heavy transcription off the Worker to a queue (Supabase Edge Function + queue table) — Workers time out.
-- CDN in front of `lesson-media` (signed URLs) so 500MB videos stream cheaply.
-- Move `attention_samples` writes to a background insert queue; currently every 5s per student is fine but won't survive 10k concurrent learners.
-- Add pg indexes: `attention_samples(segment_id, stable_state)`, `study_sessions(student_id, lesson_id)`.
-- Observability: Sentry + OpenTelemetry on server functions; product analytics (PostHog) with strict PII scrubbing.
+Achievements are pure-derived; no cron needed (computed on session end).
 
-### Differentiators to lean on in marketing
-- "The only LMS that measures **whether learning is happening**, not just whether the tab was open."
-- "Rewrite your worst-performing paragraph in one click."
-- "Live focus telemetry for teachers — no more 'is anyone still with me?'."
+**Extend existing:**
+- `endStudySession` → also compute focus %, upsert `lesson_progress`, seed `review_items` for hard segments, and evaluate achievements.
+- `flushSamples` unchanged.
 
 ---
 
-## Recommended order
+## Components (new)
 
-1. **This turn (build mode):** P0 items 1–5 (classrooms, join codes, PDF/image/video upload, in-browser recorder, polymorphic viewer, session summary). This is one big-but-focused change; it makes the product actually usable in a classroom.
-2. Next: P1 quizzes + live mode (the two features that drive weekly retention).
-3. Then: pricing + institution tier + LTI (revenue).
+- `<StreakBadge />`, `<FocusSparkline />`, `<ContinueCard />`, `<ClassroomCard />`, `<ReviewQueueCard />`, `<AchievementList />`
+- `<SessionSummaryModal />` (fires on unmount / end)
+- `<LessonProgressBar />`, `<StateTimelineStrip />`, `<PomodoroNudge />`
+- `<ReviewPackRunner />` (the `/learn/review` screen)
 
-Tell me to proceed and I'll start with P0. If you want to trim scope for a first push, the smallest slice that still gives you the classroom loop is: **join codes + PDF upload + teacher video upload (skip in-browser recording) + polymorphic viewer**. Say the word.
+---
+
+## Why this makes it sellable
+
+| Buyer signal | What we add |
+|---|---|
+| Students *want to come back* | Streak + achievements + review queue = daily habit loop |
+| Parents / L&D can *see value* | Weekly focus %, hours, coverage, hardest topic — screenshottable |
+| Teachers can *prove ROI* | Per-student mastery + focus already in their heatmap |
+| Product feels *research-grade* | Live state ribbon + spaced-repetition backed by attention data — nobody else has this |
+| Sales demo has a *wow moment* | Session Summary modal + auto-generated review pack from real sensor data |
+
+---
+
+## Build order (single iteration, ~1 pass)
+
+1. Migration: `lesson_progress`, `review_items`, `achievements` (+ GRANTs, RLS, triggers).
+2. `learner.functions.ts` with the 5 server fns above.
+3. Extend `endStudySession` for progress + review + achievement side-effects.
+4. Replace `/learn` with dashboard layout + widget components.
+5. Add `/learn/classrooms/$courseId` route.
+6. Upgrade lesson surface: progress bar, state-timeline strip, pomodoro nudge, per-segment "hard/easy" buttons.
+7. `<SessionSummaryModal />` on end.
+8. `/learn/review` page + `<ReviewPackRunner />`.
+9. Empty states + skeletons + micro-animations (framer-motion already in stack).
+
+**Out of scope (P1, if you want next):** live class mode, quizzes with auto-grading, discussion threads per segment, mobile app, notifications, leaderboards across classroom.
+
+Approve and I'll ship the whole thing in one build.
