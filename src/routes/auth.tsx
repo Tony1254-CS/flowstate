@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { useAuth } from "@/lib/use-auth";
+import { setMyRole, type AppRole } from "@/lib/auth.functions";
 import { motion } from "framer-motion";
 
 export const Route = createFileRoute("/auth")({
@@ -24,18 +25,31 @@ function AuthPage() {
   const nav = useNavigate();
   const { session, role, loading, refreshRole } = useAuth();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [selectedRole, setSelectedRole] = useState<AppRole>("student");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Fallback redirect if user is already signed in when they land here.
+  // Redirect if already signed in when landing here
   useEffect(() => {
     if (loading || !session) return;
     if (role) nav({ to: role === "teacher" ? "/teacher" : "/learn" });
     else nav({ to: "/onboarding" });
   }, [session, role, loading, nav]);
+
+  async function applyRoleAndGo(preferred: AppRole) {
+    // Check DB first — existing role wins
+    const r = await refreshRole();
+    let finalRole: AppRole | null = r.role;
+    if (!finalRole) {
+      const res = await setMyRole({ data: { role: preferred, displayName: displayName || undefined } });
+      finalRole = res.role;
+      await refreshRole();
+    }
+    nav({ to: finalRole === "teacher" ? "/teacher" : "/learn" });
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -45,17 +59,16 @@ function AuthPage() {
         const { error } = await supabase.auth.signUp({
           email, password,
           options: {
-            emailRedirectTo: `${window.location.origin}/onboarding`,
+            emailRedirectTo: `${window.location.origin}/auth`,
             data: { display_name: displayName || email.split("@")[0] },
           },
         });
         if (error) {
           if (/already/i.test(error.message)) {
-            // Seamlessly switch to sign-in with the same credentials.
             const retry = await supabase.auth.signInWithPassword({ email, password });
             if (retry.error) {
               setMode("signin");
-              throw new Error("That email is already registered — signed in with that password failed. Try again.");
+              throw new Error("That email is already registered. Please sign in.");
             }
           } else {
             throw error;
@@ -65,10 +78,7 @@ function AuthPage() {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       }
-      // Deterministic post-auth redirect (don't wait for the effect).
-      const r = await refreshRole();
-      if (r.role) nav({ to: r.role === "teacher" ? "/teacher" : "/learn" });
-      else nav({ to: "/onboarding" });
+      await applyRoleAndGo(selectedRole);
     } catch (e: any) {
       setErr(friendlyError(e?.message ?? String(e)));
     } finally {
@@ -79,14 +89,21 @@ function AuthPage() {
   async function google() {
     setErr(null);
     try {
-      await lovable.auth.signInWithOAuth("google", { redirect_uri: `${window.location.origin}/onboarding` });
+      // Stash chosen role so the auth gate applies it after OAuth returns
+      sessionStorage.setItem("flowstate.pendingRole", selectedRole);
+      await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
     } catch (e: any) {
       setErr(friendlyError(e?.message ?? String(e)));
     }
   }
 
+  const roleOptions: { id: AppRole; title: string; sub: string }[] = [
+    { id: "student", title: "I'm a Student", sub: "Study lessons, adaptive AI tutor" },
+    { id: "teacher", title: "I'm a Teacher", sub: "Publish lessons, see focus heatmaps" },
+  ];
+
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-gradient-to-b from-[#07090c] via-[#0b1016] to-[#07090c]">
+    <div className="min-h-screen flex items-center justify-center px-4 py-10 bg-gradient-to-b from-[#07090c] via-[#0b1016] to-[#07090c]">
       <motion.div
         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1219]/80 backdrop-blur-xl p-8 shadow-2xl">
@@ -97,6 +114,39 @@ function AuthPage() {
         <p className="mt-1 text-sm text-white/60">
           Cognitive Flow Engine for Adaptive Learning.
         </p>
+
+        {/* Role toggle */}
+        <div className="mt-6">
+          <div className="text-xs uppercase tracking-wider text-white/50 mb-2">
+            {mode === "signup" ? "I am joining as" : "Continue as"}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {roleOptions.map((r) => {
+              const active = selectedRole === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelectedRole(r.id)}
+                  className={
+                    "text-left rounded-xl border p-3 transition " +
+                    (active
+                      ? "border-cyan-400 bg-cyan-400/10 ring-1 ring-cyan-400/40"
+                      : "border-white/10 bg-black/20 hover:bg-white/5")
+                  }
+                >
+                  <div className={"text-sm font-semibold " + (active ? "text-cyan-200" : "text-white")}>{r.title}</div>
+                  <div className="mt-0.5 text-[11px] text-white/50 leading-snug">{r.sub}</div>
+                </button>
+              );
+            })}
+          </div>
+          {mode === "signin" && (
+            <p className="mt-2 text-[11px] text-white/40">
+              If your account already has a role, we'll open that workspace.
+            </p>
+          )}
+        </div>
 
         <button onClick={google}
           className="mt-6 w-full h-11 rounded-lg bg-white text-black font-medium hover:bg-white/90 transition">
@@ -121,7 +171,9 @@ function AuthPage() {
           {err && <div className="text-sm text-red-400">{err}</div>}
           <button disabled={busy} type="submit"
             className="w-full h-11 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50 transition">
-            {busy ? "…" : mode === "signup" ? "Create account" : "Sign in"}
+            {busy ? "…" : mode === "signup"
+              ? `Create ${selectedRole} account`
+              : "Sign in"}
           </button>
         </form>
 
