@@ -1,35 +1,29 @@
 ## Goal
-Make `/auth` behave like a real production signup — any real email works, no confirmation wall, no "demo" framing — while keeping Google OAuth for real users.
+Pick role (Student / Teacher) directly on the auth page so every new user lands on the correct workspace immediately — no separate onboarding hop, no shared landing page.
 
 ## Changes
 
-### 1. Supabase Auth config
-- Keep `auto_confirm_email: true` so a fresh signup lands straight in the app (no "check your inbox" wall). This is the smooth-signup switch — it applies to every real user, not just testing.
-- Keep Google enabled, email enabled, anonymous disabled, HIBP off (so test passwords aren't rejected).
+### 1. `src/routes/auth.tsx` — role selector built into the form
+- Add a **role toggle** at the top of the form (two big pill buttons: "I'm a Student" / "I'm a Teacher"). Required for **Create account**; optional but remembered for **Sign in** (used only as a fallback if the account has no role yet).
+- Show the selected role visually (cyan highlight) so it's obvious which workspace you're about to enter.
+- **On sign up:** after `supabase.auth.signUp` succeeds, immediately call `setMyRole({ role, displayName })` before navigating. Then `nav()` straight to `/teacher` or `/learn` based on the chosen role. No detour through `/onboarding`.
+- **On sign in:** call `refreshRole()`. 
+  - If the account already has a role → go to that role's workspace (ignore the toggle — the DB is the source of truth).
+  - If it has no role yet (edge case) → set it to the toggle's value, then navigate.
+- **Google OAuth:** stash the selected role in `sessionStorage` under `flowstate.pendingRole` before redirect, so we can apply it when the user returns.
 
-### 2. `/auth` page rewrite (`src/routes/auth.tsx`)
-- Remove all "Demo student / Demo teacher" buttons, the `demoLogin()` helper, and the "One-click demo accounts" copy. The product is not a demo.
-- Single clean form:
-  - Tabs: **Sign in** / **Create account**
-  - Fields: email, password (min 6), plus display name on Create account
-  - Primary CTA button
-  - "Continue with Google" above the form
-- On successful sign-up or sign-in:
-  - If profile has no role → `nav({ to: "/onboarding" })`
-  - If role exists → `nav({ to: role === "teacher" ? "/teacher" : "/learn" })`
-- Friendly inline errors ("That email is already registered — sign in instead?", "Wrong password", etc.) mapped from Supabase error codes.
-- Auto-switch to Sign-in mode and prefill email when signup returns `user_already_exists`.
+### 2. `src/routes/_authenticated.tsx` — apply pending role after OAuth
+- On mount, if `session && !role` and `sessionStorage.flowstate.pendingRole` exists, call `setMyRole` with it, clear the key, refresh role, then continue. Removes the OAuth → onboarding detour.
+- Keep the existing fallback: if still no role after that, redirect to `/onboarding` (safety net only).
 
-### 3. Role-based auto-redirect (fix the race)
-- In `useAuth`, make `refreshRole()` return the fresh `{ role, displayName }` instead of only writing to state.
-- After sign-in/sign-up, `auth.tsx` awaits `refreshRole()` and navigates from the returned value directly — no dependence on the effect firing on the next render.
+### 3. `src/routes/_authenticated/onboarding.tsx` — keep as safety net
+- No behavior change. Reached only if someone signs up via a channel that skipped the role toggle (shouldn't happen in normal flow).
 
-### 4. Not doing
-- No "Remember me" checkbox (Supabase already persists sessions across browser restarts by default via localStorage — that's already the smooth behavior the user wants).
-- No demo seed accounts, no `demo-*@flowstate.app`, no auto-role-assignment shortcuts.
-- No changes to onboarding, teacher, learn, or any server functions.
+## Not changing
+- No DB migrations. `user_roles`, `has_role`, RLS policies stay as-is.
+- No changes to `/teacher`, `/learn`, or lesson pages.
+- No changes to `useAuth` / server functions — `setMyRole` and `refreshRole` already do what we need.
 
 ## Files touched
-- `src/routes/auth.tsx` — remove demo UI, tidy form, deterministic post-auth redirect, friendlier errors.
-- `src/lib/use-auth.ts` — `refreshRole()` returns the fetched role.
-- Supabase auth settings — ensure `auto_confirm_email: true` (via `configure_auth`).
+- `src/routes/auth.tsx` (add role toggle + apply role on signup/signin)
+- `src/routes/_authenticated.tsx` (consume `pendingRole` from sessionStorage after OAuth)
