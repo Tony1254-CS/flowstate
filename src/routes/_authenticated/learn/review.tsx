@@ -1,0 +1,103 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { getReviewPack, markReviewed } from "@/lib/learner.functions";
+import { tutorReply } from "@/lib/tutor.functions";
+
+export const Route = createFileRoute("/_authenticated/learn/review")({
+  component: ReviewPage,
+});
+
+function ReviewPage() {
+  const [items, setItems] = useState<any[] | null>(null);
+  const [idx, setIdx] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const [hintBusy, setHintBusy] = useState(false);
+  const [done, setDone] = useState(0);
+
+  useEffect(() => {
+    getReviewPack({ data: { limit: 8 } })
+      .then((r) => setItems(r.items)).catch((e) => setErr(e.message));
+  }, []);
+
+  if (err) return <div className="max-w-2xl mx-auto p-8 text-red-400">{err}</div>;
+  if (!items) return <div className="max-w-2xl mx-auto p-8 text-white/60">Loading review pack…</div>;
+  if (items.length === 0) {
+    return (
+      <div className="max-w-2xl mx-auto p-10 text-center">
+        <div className="text-5xl">🎉</div>
+        <h1 className="text-2xl font-semibold mt-3">Nothing to review — you're all caught up!</h1>
+        <p className="text-white/60 mt-2">New review items appear when the sensor catches you struggling.</p>
+        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-cyan-400 text-black font-semibold">Back to dashboard</Link>
+      </div>
+    );
+  }
+
+  const cur = items[idx];
+  if (!cur) {
+    return (
+      <div className="max-w-2xl mx-auto p-10 text-center">
+        <div className="text-5xl">✨</div>
+        <h1 className="text-2xl font-semibold mt-3">Review complete</h1>
+        <p className="text-white/60 mt-2">{done} segment{done === 1 ? "" : "s"} reviewed. Come back tomorrow.</p>
+        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-cyan-400 text-black font-semibold">Back to dashboard</Link>
+      </div>
+    );
+  }
+
+  async function requestHint() {
+    if (!cur) return;
+    setHintBusy(true); setHint(null);
+    try {
+      const r = await tutorReply({ data: {
+        courseId: cur.lesson.course_id,
+        segmentId: cur.segment.id,
+        liveState: "confused",
+        history: [{ role: "user", content: `Give me a two-sentence intuition for this: "${(cur.segment.text ?? "").slice(0, 400)}"` }],
+      }});
+      setHint(r.content);
+    } catch (e: any) { setHint(`(couldn't fetch hint: ${e?.message ?? e})`); }
+    finally { setHintBusy(false); }
+  }
+
+  async function mark(gotIt: boolean) {
+    try { await markReviewed({ data: { reviewItemId: cur.id, gotIt } }); } catch { /* noop */ }
+    setDone((d) => d + 1); setHint(null); setIdx((i) => i + 1);
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-8">
+      <Link to="/learn" className="text-sm text-white/50 hover:text-white">← Dashboard</Link>
+      <div className="mt-2 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Review pack</h1>
+        <div className="text-xs text-white/50">{idx + 1} / {items.length}</div>
+      </div>
+      <div className="mt-4 h-1 rounded-full bg-white/10 overflow-hidden">
+        <div className="h-full bg-fuchsia-400" style={{ width: `${(idx / items.length) * 100}%` }} />
+      </div>
+
+      <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+        <div className="text-[10px] uppercase tracking-widest text-white/40">From: {cur.lesson?.title}</div>
+        <div className="mt-3 whitespace-pre-wrap text-white/90 leading-relaxed">{cur.segment?.text}</div>
+
+        {hint && (
+          <div className="mt-4 rounded-lg border border-cyan-300/25 bg-cyan-300/5 p-3 text-sm text-cyan-50 whitespace-pre-wrap">
+            {hint}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button onClick={requestHint} disabled={hintBusy}
+          className="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-sm disabled:opacity-50">
+          {hintBusy ? "Thinking…" : "🪄 AI hint"}
+        </button>
+        <div className="flex-1" />
+        <button onClick={() => mark(false)}
+          className="px-4 py-2 rounded-lg border border-white/15 hover:bg-white/5 text-sm">Still fuzzy</button>
+        <button onClick={() => mark(true)}
+          className="px-5 py-2 rounded-lg bg-emerald-400 text-black font-semibold hover:bg-emerald-300 text-sm">Got it ✓</button>
+      </div>
+    </div>
+  );
+}
