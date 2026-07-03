@@ -1,0 +1,133 @@
+import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { getLiveClassroom } from "@/lib/teacher.functions";
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/_authenticated/teacher/live/$courseId")({
+  component: LiveClassroom,
+});
+
+function LiveClassroom() {
+  const { courseId } = useParams({ from: "/_authenticated/teacher/live/$courseId" });
+  const [snap, setSnap] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const nudgeRef = useRef(0);
+
+  async function refresh() {
+    try { setSnap(await getLiveClassroom({ data: { courseId } })); }
+    catch (e: any) { setErr(e?.message); }
+  }
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 5_000);
+    return () => clearInterval(t);
+  }, [courseId]);
+
+  // Realtime nudge: refetch whenever ANY attention_sample arrives for a session in this course.
+  // We can't easily filter by course here, so we just debounce a refresh on any insert.
+  useEffect(() => {
+    const channel = supabase
+      .channel(`live-classroom-${courseId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "attention_samples" }, () => {
+        const now = Date.now();
+        if (now - nudgeRef.current > 2000) { nudgeRef.current = now; setTick((n) => n + 1); }
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [courseId]);
+  useEffect(() => { if (tick > 0) refresh(); }, [tick]);
+
+  if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
+  if (!snap) return <div className="max-w-5xl mx-auto p-8 text-white/60">Connecting to live view…</div>;
+
+  const counts = { focused: 0, confused: 0, overloaded: 0, stressed: 0 };
+  for (const s of snap.students) if ((counts as any)[s.state] !== undefined) (counts as any)[s.state]++;
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 py-8">
+      <Link to="/teacher/courses/$courseId" params={{ courseId }} className="text-sm text-white/50 hover:text-white">
+        ← Back to classroom
+      </Link>
+      <div className="mt-3 flex items-start justify-between flex-wrap gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <div className="text-xs uppercase tracking-widest text-emerald-300">Live classroom</div>
+          </div>
+          <h1 className="text-3xl font-semibold mt-1">{snap.students.length} student{snap.students.length === 1 ? "" : "s"} studying now</h1>
+          <p className="text-white/60 text-sm mt-1">Cognitive state refreshes as each student's webcam sensor emits samples.</p>
+        </div>
+        <div className="flex gap-2">
+          <Chip label="focused" count={counts.focused} color="emerald" />
+          <Chip label="confused" count={counts.confused} color="red" />
+          <Chip label="overloaded" count={counts.overloaded} color="amber" />
+          <Chip label="stressed" count={counts.stressed} color="violet" />
+        </div>
+      </div>
+
+      {snap.students.length === 0 ? (
+        <div className="mt-8 rounded-2xl border border-dashed border-white/10 p-12 text-center text-white/50">
+          <div className="text-lg">Nobody is studying right now.</div>
+          <div className="text-sm mt-2">This page updates automatically as students open lessons.</div>
+        </div>
+      ) : (
+        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {snap.students.map((s: any) => (
+            <div key={s.sessionId} className={`rounded-2xl border p-4 ${cardStyle(s.state)}`}>
+              <div className="flex items-center justify-between">
+                <div className="text-[10px] uppercase tracking-widest text-white/50">{s.lessonTitle}</div>
+                <span className={`text-[10px] font-semibold uppercase tracking-widest ${textFor(s.state)}`}>{s.state}</span>
+              </div>
+              <div className="mt-3 flex items-center gap-3">
+                <div className={`w-12 h-12 rounded-full flex items-center justify-center text-black font-bold ${bgFor(s.state)}`}>
+                  {(s.displayName?.[0] ?? "S").toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">{s.displayName}</div>
+                  <div className="text-[11px] text-white/40">
+                    Started {new Date(s.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="mt-8 text-xs text-white/40 text-center">
+        Last update: {new Date(snap.updatedAt).toLocaleTimeString()}
+      </div>
+    </div>
+  );
+}
+
+function Chip({ label, count, color }: { label: string; count: number; color: string }) {
+  const map: Record<string, string> = {
+    emerald: "bg-emerald-500/15 text-emerald-200 border-emerald-500/30",
+    red: "bg-red-500/15 text-red-200 border-red-500/30",
+    amber: "bg-amber-500/15 text-amber-200 border-amber-500/30",
+    violet: "bg-violet-500/15 text-violet-200 border-violet-500/30",
+  };
+  return (
+    <div className={`rounded-lg border px-3 py-1.5 text-xs ${map[color]}`}>
+      <span className="font-semibold">{count}</span> {label}
+    </div>
+  );
+}
+
+function cardStyle(state: string) {
+  return state === "focused" ? "border-emerald-500/30 bg-emerald-500/[0.06]"
+    : state === "confused" ? "border-red-500/30 bg-red-500/[0.06]"
+    : state === "overloaded" ? "border-amber-500/30 bg-amber-500/[0.06]"
+    : "border-violet-500/30 bg-violet-500/[0.06]";
+}
+function textFor(s: string) {
+  return s === "focused" ? "text-emerald-300"
+    : s === "confused" ? "text-red-300"
+    : s === "overloaded" ? "text-amber-300" : "text-violet-300";
+}
+function bgFor(s: string) {
+  return s === "focused" ? "bg-emerald-400"
+    : s === "confused" ? "bg-red-400"
+    : s === "overloaded" ? "bg-amber-400" : "bg-violet-400";
+}
