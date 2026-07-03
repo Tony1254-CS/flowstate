@@ -5,6 +5,9 @@ import {
   listClassroomStudents, removeStudent, deleteLesson,
 } from "@/lib/courses.functions";
 import { getCourseInsights } from "@/lib/insights.functions";
+import {
+  getClassroomOverview, getLessonStats, rewriteSegmentWithAI, applySegmentRewrite,
+} from "@/lib/teacher.functions";
 import { LessonUploadModal } from "@/components/LessonUploadModal";
 import { useAuth } from "@/lib/use-auth";
 
@@ -12,12 +15,12 @@ export const Route = createFileRoute("/_authenticated/teacher/courses/$courseId"
   component: CoursePage,
 });
 
-type Tab = "lessons" | "students" | "insights" | "settings";
+type Tab = "overview" | "lessons" | "students" | "insights" | "settings";
 
 function CoursePage() {
   const { courseId } = useParams({ from: "/_authenticated/teacher/courses/$courseId" });
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>("lessons");
+  const [tab, setTab] = useState<Tab>("overview");
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -32,6 +35,7 @@ function CoursePage() {
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const shareUrl = `${origin}/learn?join=${data.course.join_code}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(shareUrl)}`;
 
   async function togglePublish() {
     await publishCourse({ data: { courseId, isPublished: !data.course.is_published } });
@@ -39,8 +43,8 @@ function CoursePage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10">
-      <Link to="/teacher" className="text-sm text-white/50 hover:text-white">← All classrooms</Link>
+    <div className="max-w-6xl mx-auto px-4 py-10">
+      <Link to="/teacher" className="text-sm text-white/50 hover:text-white">← Command center</Link>
       <div className="mt-3 flex items-start justify-between gap-4 flex-wrap">
         <div>
           <div className="text-xs text-white/40 uppercase tracking-widest">
@@ -60,15 +64,21 @@ function CoursePage() {
             <button onClick={() => navigator.clipboard.writeText(shareUrl)}
               className="text-xs text-white/60 hover:text-white px-2 border-l border-white/10">Copy link</button>
           </div>
-          <button onClick={togglePublish}
-            className={`h-9 px-4 rounded-lg font-medium ${data.course.is_published ? "bg-white/10 text-white" : "bg-cyan-400 text-black"}`}>
-            {data.course.is_published ? "Unpublish" : "Publish"}
-          </button>
+          <div className="flex gap-2">
+            <Link to="/teacher/live/$courseId" params={{ courseId }}
+              className="h-9 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-sm font-medium flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live
+            </Link>
+            <button onClick={togglePublish}
+              className={`h-9 px-4 rounded-lg font-medium ${data.course.is_published ? "bg-white/10 text-white" : "bg-cyan-400 text-black"}`}>
+              {data.course.is_published ? "Unpublish" : "Publish"}
+            </button>
+          </div>
         </div>
       </div>
 
       <div className="mt-6 flex gap-2 border-b border-white/10 overflow-x-auto">
-        {(["lessons", "students", "insights", "settings"] as Tab[]).map((t) => (
+        {(["overview", "lessons", "students", "insights", "settings"] as Tab[]).map((t) => (
           <button key={t} onClick={() => setTab(t)}
             className={`px-4 py-2 text-sm border-b-2 -mb-px whitespace-nowrap ${tab === t ? "border-cyan-300 text-white" : "border-transparent text-white/50 hover:text-white/80"}`}>
             {tabLabel(t)}
@@ -76,12 +86,13 @@ function CoursePage() {
         ))}
       </div>
 
+      {tab === "overview" && <OverviewTab courseId={courseId} onRefresh={() => setRefreshKey((k) => k + 1)} />}
       {tab === "lessons" && (
-        <LessonsTab lessons={data.lessons} onAdd={() => setShowUpload(true)} onChange={() => setRefreshKey((k) => k + 1)} />
+        <LessonsTab courseId={courseId} lessons={data.lessons} onAdd={() => setShowUpload(true)} onChange={() => setRefreshKey((k) => k + 1)} />
       )}
       {tab === "students" && <StudentsTab courseId={courseId} />}
       {tab === "insights" && <InsightsTab courseId={courseId} />}
-      {tab === "settings" && <SettingsTab course={data.course} onChange={() => setRefreshKey((k) => k + 1)} />}
+      {tab === "settings" && <SettingsTab course={data.course} shareUrl={shareUrl} qrUrl={qrUrl} onChange={() => setRefreshKey((k) => k + 1)} />}
 
       {showUpload && user && (
         <LessonUploadModal
@@ -96,12 +107,199 @@ function CoursePage() {
 }
 
 function tabLabel(t: Tab) {
-  return t === "lessons" ? "Lessons" : t === "students" ? "Students" : t === "insights" ? "Attention insights" : "Settings";
+  return t === "overview" ? "Overview"
+    : t === "lessons" ? "Lessons"
+    : t === "students" ? "Students"
+    : t === "insights" ? "Attention insights"
+    : "Settings";
 }
 
-function LessonsTab({ lessons, onAdd, onChange }: { lessons: any[]; onAdd: () => void; onChange: () => void }) {
+// ==================== OVERVIEW ====================
+
+function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () => void }) {
+  const [ov, setOv] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [rewriting, setRewriting] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ segmentId: string; original: string; suggestion: string } | null>(null);
+  const [applying, setApplying] = useState(false);
+
+  async function load() {
+    try { setOv(await getClassroomOverview({ data: { courseId } })); } catch (e: any) { setErr(e?.message); }
+  }
+  useEffect(() => { load(); }, [courseId]);
+
+  async function suggestRewrite(segmentId: string) {
+    setRewriting(segmentId); setPreview(null);
+    try {
+      const r = await rewriteSegmentWithAI({ data: { segmentId } });
+      setPreview({ segmentId, original: r.original, suggestion: r.suggestion });
+    } catch (e: any) { alert(e?.message ?? "AI unavailable"); }
+    finally { setRewriting(null); }
+  }
+  async function applyRewrite() {
+    if (!preview) return;
+    setApplying(true);
+    try {
+      await applySegmentRewrite({ data: { segmentId: preview.segmentId, newText: preview.suggestion } });
+      setPreview(null); onRefresh(); load();
+    } catch (e: any) { alert(e?.message); }
+    finally { setApplying(false); }
+  }
+
+  if (err) return <div className="mt-6 text-red-400">{err}</div>;
+  if (!ov) return <div className="mt-6 text-white/50">Loading overview…</div>;
+
+  const maxMin = Math.max(1, ...ov.sparkline.map((d: any) => d.minutes));
+
+  return (
+    <div className="mt-6 space-y-6">
+      <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <MiniKpi label="Enrolled" value={ov.enrolled} />
+        <MiniKpi label="Active students" value={ov.studentsActive} />
+        <MiniKpi label="Avg focus" value={`${ov.avgFocusPct}%`} />
+        <MiniKpi label="Total minutes" value={ov.totalMinutes} />
+      </section>
+
+      {/* Sparkline */}
+      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold">Last 7 days · study minutes</h3>
+          <div className="text-xs text-white/50">Focus % per day</div>
+        </div>
+        <div className="mt-4 flex items-end gap-2 h-32">
+          {ov.sparkline.map((d: any, i: number) => (
+            <div key={i} className="flex-1 flex flex-col items-center gap-1">
+              <div className="text-[9px] text-white/50">{d.focusPct}%</div>
+              <div className="w-full rounded-t bg-gradient-to-t from-cyan-500 to-cyan-300"
+                   style={{ height: `${(d.minutes / maxMin) * 90}%`, minHeight: 2 }} />
+              <div className="text-[10px] text-white/40">{d.day.slice(5)}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Hotspots */}
+      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold">Top confusion hotspots</h3>
+          <span className="text-xs text-white/40">n≥3 samples · privacy-safe aggregate</span>
+        </div>
+        {ov.hotspots.length === 0 ? (
+          <p className="mt-3 text-sm text-white/50">No hotspots yet — either nobody is confused, or not enough students have studied a segment for a signal.</p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {ov.hotspots.map((h: any) => (
+              <li key={h.segmentId} className="rounded-lg border border-red-500/20 bg-red-500/5 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-white/50">In "{h.lessonTitle}" · {h.studentCount} students</div>
+                    <div className="text-sm text-white/90 mt-1 line-clamp-3">{h.preview}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-red-300 text-lg font-semibold">{h.troublePct}%</div>
+                    <div className="text-[10px] text-white/50">of samples</div>
+                  </div>
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <button onClick={() => suggestRewrite(h.segmentId)}
+                    disabled={rewriting === h.segmentId}
+                    className="h-8 px-3 rounded-md bg-cyan-400 text-black text-xs font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                    {rewriting === h.segmentId ? "Rewriting…" : "✨ AI Rewrite"}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Engagement grid */}
+      {ov.grid.rows.length > 0 && (
+        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 overflow-x-auto">
+          <h3 className="font-semibold">Engagement grid</h3>
+          <p className="text-xs text-white/50">Each cell = a student's focus % on a lesson. Empty = not started.</p>
+          <table className="mt-4 border-separate border-spacing-1 text-xs">
+            <thead>
+              <tr>
+                <th className="text-left text-white/40 font-normal pr-2">Student</th>
+                {ov.grid.lessons.map((l: any) => (
+                  <th key={l.id} className="text-white/40 font-normal px-1 max-w-[80px]">
+                    <div className="truncate">L{l.order_index + 1}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {ov.grid.rows.map((r: any) => (
+                <tr key={r.studentId}>
+                  <td className="pr-3 text-white/80 whitespace-nowrap">{r.displayName}</td>
+                  {r.cells.map((c: any) => (
+                    <td key={c.lessonId} className="text-center">
+                      <div className={`w-7 h-7 rounded flex items-center justify-center text-[10px] font-semibold ${
+                        c.focusPct == null ? "bg-white/5 text-white/30"
+                          : c.focusPct >= 70 ? "bg-emerald-500/30 text-emerald-200"
+                          : c.focusPct >= 40 ? "bg-amber-500/30 text-amber-200"
+                          : "bg-red-500/30 text-red-200"
+                      }`} title={c.focusPct == null ? "not started" : `${c.focusPct}% focus`}>
+                        {c.focusPct == null ? "·" : c.focusPct}
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {/* AI rewrite modal */}
+      {preview && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setPreview(null)}>
+          <div className="max-w-3xl w-full rounded-2xl border border-white/10 bg-[#0f1216] p-6" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold text-lg">AI-suggested rewrite</h3>
+            <p className="text-xs text-white/50 mt-1">Compare, tweak if you like, then apply.</p>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div>
+                <div className="text-[11px] uppercase tracking-widest text-white/40 mb-1">Original</div>
+                <div className="rounded-lg bg-black/40 border border-white/10 p-3 text-sm text-white/70 whitespace-pre-wrap max-h-60 overflow-auto">{preview.original}</div>
+              </div>
+              <div>
+                <div className="text-[11px] uppercase tracking-widest text-cyan-300 mb-1">Suggested rewrite</div>
+                <textarea value={preview.suggestion} onChange={(e) => setPreview({ ...preview, suggestion: e.target.value })}
+                  className="w-full rounded-lg bg-black/40 border border-cyan-400/30 p-3 text-sm text-white h-60" />
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button onClick={() => setPreview(null)} className="h-9 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-sm">Discard</button>
+              <button onClick={applyRewrite} disabled={applying}
+                className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                {applying ? "Applying…" : "Apply rewrite"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MiniKpi({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+      <div className="text-[10px] uppercase tracking-widest text-white/50">{label}</div>
+      <div className="text-2xl font-semibold mt-1">{value}</div>
+    </div>
+  );
+}
+
+// ==================== LESSONS ====================
+
+function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; lessons: any[]; onAdd: () => void; onChange: () => void }) {
+  const [stats, setStats] = useState<Record<string, any>>({});
+  useEffect(() => { getLessonStats({ data: { courseId } }).then(setStats).catch(() => {}); }, [courseId]);
+
   async function remove(id: string) {
-    if (!confirm("Delete this lesson? All student attention data for it will remain but become unlinked.")) return;
+    if (!confirm("Delete this lesson? Attention data stays but becomes unlinked.")) return;
     await deleteLesson({ data: { lessonId: id } });
     onChange();
   }
@@ -119,16 +317,27 @@ function LessonsTab({ lessons, onAdd, onChange }: { lessons: any[]; onAdd: () =>
         </div>
       )}
       <ul className="mt-4 space-y-2">
-        {lessons.map((l) => (
-          <li key={l.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs text-white/40">#{l.order_index + 1} · {kindLabel(l.kind)}</div>
-              <div className="font-medium truncate">{l.title}</div>
-              {l.source_url && <a href={l.source_url} target="_blank" rel="noreferrer" className="text-xs text-cyan-300 hover:underline truncate block">{l.source_url}</a>}
-            </div>
-            <button onClick={() => remove(l.id)} className="text-xs text-white/40 hover:text-red-400">Delete</button>
-          </li>
-        ))}
+        {lessons.map((l) => {
+          const st = stats[l.id];
+          return (
+            <li key={l.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-xs text-white/40">#{l.order_index + 1} · {kindLabel(l.kind)}</div>
+                <div className="font-medium truncate">{l.title}</div>
+                {st && (
+                  <div className="mt-1 flex gap-3 text-[11px] text-white/50 flex-wrap">
+                    <span>👤 {st.viewers} viewer{st.viewers === 1 ? "" : "s"}</span>
+                    <span>🎯 {Math.round((st.avgFocus || 0) * 100)}% focus</span>
+                    <span>✅ {st.completed} completed</span>
+                    <span>⏱ {Math.round(st.totalSeconds / 60)}m watched</span>
+                    {st.hotspots > 0 && <span className="text-red-300">🔥 {st.hotspots} hotspot{st.hotspots === 1 ? "" : "s"}</span>}
+                  </div>
+                )}
+              </div>
+              <button onClick={() => remove(l.id)} className="text-xs text-white/40 hover:text-red-400">Delete</button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -141,6 +350,8 @@ function kindLabel(k: string) {
   };
   return map[k] ?? k;
 }
+
+// ==================== STUDENTS ====================
 
 function StudentsTab({ courseId }: { courseId: string }) {
   const [rows, setRows] = useState<any[] | null>(null);
@@ -177,7 +388,11 @@ function StudentsTab({ courseId }: { courseId: string }) {
                 <div className="text-xs text-white/40">Joined {new Date(s.joinedAt).toLocaleDateString()}</div>
               </div>
             </div>
-            <button onClick={() => remove(s.studentId)} className="text-xs text-white/40 hover:text-red-400">Remove</button>
+            <div className="flex items-center gap-3">
+              <Link to="/teacher/students/$courseId/$studentId" params={{ courseId, studentId: s.studentId }}
+                className="text-xs text-cyan-300 hover:underline">View progress →</Link>
+              <button onClick={() => remove(s.studentId)} className="text-xs text-white/40 hover:text-red-400">Remove</button>
+            </div>
           </li>
         ))}
       </ul>
@@ -185,7 +400,9 @@ function StudentsTab({ courseId }: { courseId: string }) {
   );
 }
 
-function SettingsTab({ course, onChange }: { course: any; onChange: () => void }) {
+// ==================== SETTINGS ====================
+
+function SettingsTab({ course, shareUrl, qrUrl, onChange }: { course: any; shareUrl: string; qrUrl: string; onChange: () => void }) {
   const [title, setTitle] = useState(course.title);
   const [description, setDescription] = useState(course.description ?? "");
   const [subject, setSubject] = useState(course.subject ?? "");
@@ -198,8 +415,7 @@ function SettingsTab({ course, onChange }: { course: any; onChange: () => void }
     setErr(null); setMsg(null);
     try {
       await updateCourse({ data: { courseId: course.id, title, description, subject, level } });
-      setMsg("Saved.");
-      onChange();
+      setMsg("Saved."); onChange();
     } catch (e: any) { setErr(e?.message ?? String(e)); }
   }
 
@@ -210,32 +426,42 @@ function SettingsTab({ course, onChange }: { course: any; onChange: () => void }
   }
 
   return (
-    <form onSubmit={save} className="mt-6 max-w-xl grid gap-3">
-      <label className="text-xs text-white/60">Title
-        <input value={title} onChange={(e) => setTitle(e.target.value)} required
-          className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
-      </label>
-      <label className="text-xs text-white/60">Subject
-        <input value={subject} onChange={(e) => setSubject(e.target.value)}
-          className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
-      </label>
-      <label className="text-xs text-white/60">Level
-        <input value={level} onChange={(e) => setLevel(e.target.value)}
-          className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
-      </label>
-      <label className="text-xs text-white/60">Description
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4}
-          className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10" />
-      </label>
-      <div className="flex gap-3 items-center">
-        <button className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">Save changes</button>
-        <button type="button" onClick={regen} className="h-10 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-sm">Regenerate join code</button>
+    <div className="mt-6 grid gap-6 md:grid-cols-[1fr_260px]">
+      <form onSubmit={save} className="grid gap-3">
+        <label className="text-xs text-white/60">Title
+          <input value={title} onChange={(e) => setTitle(e.target.value)} required
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+        </label>
+        <label className="text-xs text-white/60">Subject
+          <input value={subject} onChange={(e) => setSubject(e.target.value)}
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+        </label>
+        <label className="text-xs text-white/60">Level
+          <input value={level} onChange={(e) => setLevel(e.target.value)}
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+        </label>
+        <label className="text-xs text-white/60">Description
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4}
+            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10" />
+        </label>
+        <div className="flex gap-3 items-center">
+          <button className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">Save changes</button>
+          <button type="button" onClick={regen} className="h-10 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-sm">Regenerate join code</button>
+        </div>
+        {msg && <div className="text-sm text-emerald-300">{msg}</div>}
+        {err && <div className="text-sm text-red-400">{err}</div>}
+      </form>
+
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-center">
+        <div className="text-xs uppercase tracking-widest text-white/50">Invite via QR</div>
+        <img src={qrUrl} alt="Classroom QR" className="mx-auto mt-3 rounded-lg bg-white p-2" />
+        <div className="mt-3 text-[11px] text-white/50 break-all">{shareUrl}</div>
       </div>
-      {msg && <div className="text-sm text-emerald-300">{msg}</div>}
-      {err && <div className="text-sm text-red-400">{err}</div>}
-    </form>
+    </div>
   );
 }
+
+// ==================== INSIGHTS (existing, kept) ====================
 
 function InsightsTab({ courseId }: { courseId: string }) {
   const [data, setData] = useState<any>(null);
@@ -260,7 +486,7 @@ function InsightsTab({ courseId }: { courseId: string }) {
           <div><div className="text-white/40">Enrolled students</div><div className="text-white text-lg font-semibold">{data.enrollmentCount}</div></div>
           <div><div className="text-white/40">Segments with data</div><div className="text-white text-lg font-semibold">{data.stats.length}</div></div>
         </div>
-        <p className="mt-3 text-xs text-white/40">Privacy: aggregate rows are only shown for segments where at least 3 different students contributed samples.</p>
+        <p className="mt-3 text-xs text-white/40">Privacy: aggregate rows only appear once at least 3 different students have contributed samples.</p>
       </div>
 
       {lessonsWithSegs.map((l: any) => (
@@ -299,11 +525,6 @@ function InsightsTab({ courseId }: { courseId: string }) {
                       )}
                     </div>
                   </div>
-                  {trouble > 0.35 && (
-                    <div className="mt-2 text-xs text-red-200">
-                      💡 Consider rewriting this segment — {(trouble * 100).toFixed(0)}% of samples showed confusion/overload/stress.
-                    </div>
-                  )}
                 </div>
               );
             })}
