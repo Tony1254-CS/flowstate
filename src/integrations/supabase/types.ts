@@ -107,6 +107,7 @@ export type Database = {
           teacher_id: string
           title: string
           updated_at: string
+          visibility: string
         }
         Insert: {
           cover_url?: string | null
@@ -121,6 +122,7 @@ export type Database = {
           teacher_id: string
           title: string
           updated_at?: string
+          visibility?: string
         }
         Update: {
           cover_url?: string | null
@@ -135,6 +137,7 @@ export type Database = {
           teacher_id?: string
           title?: string
           updated_at?: string
+          visibility?: string
         }
         Relationships: []
       }
@@ -549,6 +552,44 @@ export type Database = {
             columns: ["session_id"]
             isOneToOne: false
             referencedRelation: "study_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      student_notes: {
+        Row: {
+          body: string
+          course_id: string
+          created_at: string
+          id: string
+          student_id: string
+          teacher_id: string
+          updated_at: string
+        }
+        Insert: {
+          body: string
+          course_id: string
+          created_at?: string
+          id?: string
+          student_id: string
+          teacher_id: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          course_id?: string
+          created_at?: string
+          id?: string
+          student_id?: string
+          teacher_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_notes_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
             referencedColumns: ["id"]
           },
         ]
