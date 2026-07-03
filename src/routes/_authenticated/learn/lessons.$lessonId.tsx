@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { getLessonForStudent } from "@/lib/courses.functions";
+import { getLessonForStudent, getMediaSignedUrl } from "@/lib/courses.functions";
 import { startStudySession, endStudySession, flushSamples, logIntervention } from "@/lib/samples.functions";
 import { tutorReply } from "@/lib/tutor.functions";
 import { WebcamModule } from "@/components/WebcamModule";
@@ -22,20 +22,12 @@ function LessonPage() {
   const [err, setErr] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
 
-  // Stable UI state (12s dwell) — so the reader isn't distracted by micro-blips.
   const stableState = useStableState(session.state, 12000);
 
-  useEffect(() => {
-    getLessonForStudent({ data: { lessonId } }).then(setData).catch((e) => setErr(e.message));
-  }, [lessonId]);
+  useEffect(() => { getLessonForStudent({ data: { lessonId } }).then(setData).catch((e) => setErr(e.message)); }, [lessonId]);
 
   useEffect(() => {
     startStudySession({ data: { lessonId } }).then((r) => setSessionId(r.sessionId)).catch(() => {});
-    return () => {
-      // Best-effort end
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-      // sessionId not yet available in cleanup closure — we'll skip end if not set
-    };
   }, [lessonId]);
 
   useEffect(() => {
@@ -48,26 +40,10 @@ function LessonPage() {
     };
   }, [sessionId]);
 
-  // Segment tracking by IntersectionObserver
+  // Current segment — driven either by scroll (text/pdf/images) or video time (video)
   const [currentSegmentId, setCurrentSegmentId] = useState<string | null>(null);
-  const segmentRefs = useRef<Map<string, HTMLElement>>(new Map());
 
-  useEffect(() => {
-    if (!data) return;
-    const observer = new IntersectionObserver((entries) => {
-      // Pick the entry closest to top-third of viewport
-      const visible = entries.filter((e) => e.isIntersecting);
-      if (visible.length) {
-        visible.sort((a, b) => Math.abs(a.boundingClientRect.top - 120) - Math.abs(b.boundingClientRect.top - 120));
-        const id = (visible[0].target as HTMLElement).dataset.segmentId;
-        if (id) setCurrentSegmentId(id);
-      }
-    }, { rootMargin: "-120px 0px -50% 0px", threshold: [0, 0.5, 1] });
-    segmentRefs.current.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [data]);
-
-  // Attention sample buffer + flush loop
+  // Attention sample buffer
   const bufferRef = useRef<Array<{ segment_id: string; second_index: number; stable_state: CognitiveState; confidence: number }>>([]);
   const secondRef = useRef(0);
   useEffect(() => {
@@ -84,13 +60,12 @@ function LessonPage() {
     const flush = window.setInterval(async () => {
       if (bufferRef.current.length === 0) return;
       const batch = bufferRef.current.splice(0, bufferRef.current.length);
-      try { await flushSamples({ data: { sessionId, batch } }); }
-      catch { /* keep going */ }
+      try { await flushSamples({ data: { sessionId, batch } }); } catch { /* keep going */ }
     }, 5000);
     return () => { clearInterval(tick); clearInterval(flush); };
   }, [sessionId, currentSegmentId, stableState, session.confidence, sensingPaused]);
 
-  // ==== AI Tutor ====
+  // AI tutor
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [inp, setInp] = useState("");
   const [tutorBusy, setTutorBusy] = useState(false);
@@ -108,15 +83,13 @@ function LessonPage() {
         history: next,
       }});
       setChat([...next, { role: "assistant", content: r.content }]);
-    } catch (e: any) {
-      setTutorErr(e?.message ?? String(e));
-    } finally { setTutorBusy(false); }
+    } catch (e: any) { setTutorErr(e?.message ?? String(e)); }
+    finally { setTutorBusy(false); }
   }, [chat, data, currentSegmentId, stableState]);
 
-  // Proactive intervention: if stuck in confused/overloaded on same segment for >25s, offer help
+  // Proactive intervention
   const stuckRef = useRef<{ segId: string | null; startedAt: number; state: CognitiveState | null; offered: boolean }>({ segId: null, startedAt: 0, state: null, offered: false });
   const [banner, setBanner] = useState<{ text: string; action: () => void } | null>(null);
-
   useEffect(() => {
     const st = stuckRef.current;
     const troubled = stableState === "confused" || stableState === "overloaded" || stableState === "stressed";
@@ -138,8 +111,7 @@ function LessonPage() {
         ? `I'm stressed. Reassure me and give the one-line intuition for this section: "${(seg?.text ?? "").slice(0, 200)}"`
         : `I'm confused here — please explain with a simple analogy: "${(seg?.text ?? "").slice(0, 200)}"`;
       const action = () => {
-        setBanner(null);
-        void send(prompt);
+        setBanner(null); void send(prompt);
         if (sessionId && currentSegmentId) {
           void logIntervention({ data: { sessionId, segmentId: currentSegmentId, triggerState: stableState, action: "tutor_prompt", taken: true } });
         }
@@ -155,16 +127,17 @@ function LessonPage() {
   if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
 
   const meta = STATE_META[stableState];
+  const kind = data.lesson.kind as string;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
-      <Link to="/learn" className="text-sm text-white/50 hover:text-white">← Back to courses</Link>
+      <Link to="/learn" className="text-sm text-white/50 hover:text-white">← Back to classrooms</Link>
       <div className="mt-2 flex items-center justify-between gap-4 flex-wrap">
         <div>
           <div className="text-xs text-white/40 uppercase tracking-widest">{data.lesson.courses?.title}</div>
           <h1 className="text-2xl font-semibold">{data.lesson.title}</h1>
         </div>
-        <div className={`px-3 py-1.5 rounded-full text-xs font-medium border`} style={{ borderColor: meta.color, color: meta.color }}>
+        <div className="px-3 py-1.5 rounded-full text-xs font-medium border" style={{ borderColor: meta.color, color: meta.color }}>
           ● {meta.label}
         </div>
       </div>
@@ -180,22 +153,23 @@ function LessonPage() {
       )}
 
       <div className="mt-5 grid lg:grid-cols-[1.4fr_1fr] gap-6">
-        <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-6 leading-relaxed">
-          {data.lesson.kind === "video_youtube" && data.lesson.source_url && (
-            <VideoEmbed url={data.lesson.source_url} />
+        <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-6 leading-relaxed"
+          style={{ borderColor: currentSegmentId ? meta.color + "55" : undefined, transition: "border-color 600ms" }}>
+          {kind === "video_youtube" && data.lesson.source_url && (
+            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} />
           )}
-          {data.segments.map((seg: any) => (
-            <section key={seg.id}
-              ref={(el) => { if (el) segmentRefs.current.set(seg.id, el); }}
-              data-segment-id={seg.id}
-              className={`py-4 border-l-2 pl-4 my-2 transition-colors ${currentSegmentId === seg.id ? "border-cyan-300 bg-cyan-300/[0.03]" : "border-white/5"}`}>
-              <div className="text-[10px] uppercase tracking-widest text-white/30">
-                #{seg.order_index + 1}
-                {seg.start_sec != null && ` · ${fmt(seg.start_sec)}–${fmt(seg.end_sec)}`}
-              </div>
-              <p className="mt-1 whitespace-pre-wrap text-white/85">{seg.text}</p>
-            </section>
-          ))}
+          {kind === "video_upload" && data.lesson.source_storage_path && (
+            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
+          )}
+          {kind === "pdf" && data.lesson.source_storage_path && (
+            <PdfView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
+          )}
+          {kind === "image_gallery" && (
+            <ImageGalleryView segments={data.segments} onSegment={setCurrentSegmentId} />
+          )}
+          {(kind === "text" || kind === "slides") && (
+            <TextView segments={data.segments} onSegment={setCurrentSegmentId} />
+          )}
         </article>
 
         <aside className="space-y-4">
@@ -209,8 +183,7 @@ function LessonPage() {
             </div>
             <div className="mt-2">
               <WebcamModule enabled={cameraOn || demoMode} demoMode={demoMode} paused={sensingPaused} fpsCap={fpsCap}
-                onScores={ingestScores}
-                onMetrics={(m) => setPerf(m)} />
+                onScores={ingestScores} onMetrics={(m) => setPerf(m)} />
             </div>
             <div className="mt-2 flex gap-2 text-xs">
               <button onClick={() => setCameraOn(!cameraOn)} className="px-2 py-1 rounded bg-white/10 hover:bg-white/15">
@@ -224,7 +197,7 @@ function LessonPage() {
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 flex flex-col" style={{ minHeight: 420 }}>
             <div className="font-semibold text-sm">AI tutor</div>
-            <div className="text-xs text-white/50">Answers from THIS course only. Adapts to your current state ({meta.label}).</div>
+            <div className="text-xs text-white/50">Answers from THIS classroom only. Adapts to your current state ({meta.label}).</div>
             <div className="mt-3 flex-1 overflow-y-auto space-y-3 pr-1" style={{ maxHeight: 360 }}>
               {chat.length === 0 && <div className="text-sm text-white/50">Ask anything about this lesson. I'll cite course material.</div>}
               {chat.map((m, i) => (
@@ -251,18 +224,162 @@ function LessonPage() {
   );
 }
 
-function VideoEmbed({ url }: { url: string }) {
-  const id = useMemo(() => {
+// ==================== Views ====================
+
+function TextView({ segments, onSegment }: { segments: any[]; onSegment: (id: string) => void }) {
+  const refs = useRef<Map<string, HTMLElement>>(new Map());
+  const [active, setActive] = useState<string | null>(null);
+  useEffect(() => {
+    const obs = new IntersectionObserver((entries) => {
+      const visible = entries.filter((e) => e.isIntersecting);
+      if (visible.length) {
+        visible.sort((a, b) => Math.abs(a.boundingClientRect.top - 120) - Math.abs(b.boundingClientRect.top - 120));
+        const id = (visible[0].target as HTMLElement).dataset.segmentId;
+        if (id) { setActive(id); onSegment(id); }
+      }
+    }, { rootMargin: "-120px 0px -50% 0px", threshold: [0, 0.5, 1] });
+    refs.current.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [segments, onSegment]);
+  return (
+    <>
+      {segments.map((seg) => (
+        <section key={seg.id}
+          ref={(el) => { if (el) refs.current.set(seg.id, el); }}
+          data-segment-id={seg.id}
+          className={`py-4 border-l-2 pl-4 my-2 transition-colors ${active === seg.id ? "border-cyan-300 bg-cyan-300/[0.03]" : "border-white/5"}`}>
+          <div className="text-[10px] uppercase tracking-widest text-white/30">#{seg.order_index + 1}</div>
+          <p className="mt-1 whitespace-pre-wrap text-white/85">{seg.text}</p>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[]; onSegment: (id: string) => void }) {
+  const videoId = useMemo(() => {
     try {
       const u = new URL(url);
       if (u.hostname.includes("youtu.be")) return u.pathname.slice(1);
       return u.searchParams.get("v") ?? "";
     } catch { return ""; }
   }, [url]);
-  if (!id) return null;
+  const [active, setActive] = useState<string | null>(segments[0]?.id ?? null);
+  useEffect(() => { if (segments[0]) onSegment(segments[0].id); }, []);
+  // No official time API without YT iframe API; user can click the current window.
   return (
-    <div className="aspect-video mb-4 rounded-lg overflow-hidden border border-white/10">
-      <iframe src={`https://www.youtube-nocookie.com/embed/${id}`} className="w-full h-full" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen />
+    <div>
+      {videoId && (
+        <div className="aspect-video mb-4 rounded-lg overflow-hidden border border-white/10">
+          <iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} className="w-full h-full" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen />
+        </div>
+      )}
+      <div className="text-xs text-white/50 mb-2">Click the window you're currently watching so the sensor logs the right segment:</div>
+      <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-1">
+        {segments.map((s) => (
+          <button key={s.id} onClick={() => { setActive(s.id); onSegment(s.id); }}
+            className={`text-[10px] px-1 py-1 rounded font-mono ${active === s.id ? "bg-cyan-400 text-black" : "bg-white/5 text-white/60 hover:bg-white/10"}`}>
+            {fmt(s.start_sec)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function VideoUploadView({ storagePath, segments, onSegment }: { storagePath: string; segments: any[]; onSegment: (id: string) => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  useEffect(() => {
+    getMediaSignedUrl({ data: { storagePath, expiresIn: 60 * 60 * 2 } })
+      .then((r) => setUrl(r.url)).catch((e) => setErr(e.message));
+  }, [storagePath]);
+
+  function onTime(e: React.SyntheticEvent<HTMLVideoElement>) {
+    const t = Math.floor(e.currentTarget.currentTime);
+    const seg = segments.find((s) => t >= (s.start_sec ?? 0) && t < (s.end_sec ?? 0));
+    if (seg && seg.id !== active) { setActive(seg.id); onSegment(seg.id); }
+  }
+
+  if (err) return <div className="text-red-400 text-sm">{err}</div>;
+  if (!url) return <div className="text-white/50 text-sm">Loading video…</div>;
+  return (
+    <div>
+      <video src={url} controls onTimeUpdate={onTime} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
+      <div className="mt-3 text-xs text-white/50">Current window: {active ? segments.find((s) => s.id === active)?.text.slice(0, 80) : "—"}</div>
+    </div>
+  );
+}
+
+function PdfView({ storagePath, segments, onSegment }: { storagePath: string; segments: any[]; onSegment: (id: string) => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const totalPages = segments.length;
+  useEffect(() => {
+    getMediaSignedUrl({ data: { storagePath, expiresIn: 60 * 60 * 2 } })
+      .then((r) => setUrl(r.url)).catch((e) => setErr(e.message));
+  }, [storagePath]);
+  useEffect(() => {
+    const seg = segments.find((s) => s.page_number === page) ?? segments[page - 1];
+    if (seg) onSegment(seg.id);
+  }, [page, segments, onSegment]);
+
+  if (err) return <div className="text-red-400 text-sm">{err}</div>;
+  if (!url) return <div className="text-white/50 text-sm">Loading PDF…</div>;
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <div className="text-xs text-white/50">Page {page} of {totalPages}</div>
+        <div className="flex gap-2">
+          <button onClick={() => setPage((p) => Math.max(1, p - 1))} className="h-8 px-3 rounded bg-white/10 hover:bg-white/15 text-sm">← Prev</button>
+          <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="h-8 px-3 rounded bg-white/10 hover:bg-white/15 text-sm">Next →</button>
+        </div>
+      </div>
+      <div className="aspect-[8.5/11] max-h-[75vh] rounded-lg overflow-hidden border border-white/10 bg-white">
+        <iframe src={`${url}#page=${page}&view=FitH`} title="PDF" className="w-full h-full" />
+      </div>
+      {segments[page - 1]?.text && segments[page - 1].text !== `Page ${page}` && (
+        <p className="mt-3 text-sm text-white/70 whitespace-pre-wrap">{segments[page - 1].text}</p>
+      )}
+    </div>
+  );
+}
+
+function ImageGalleryView({ segments, onSegment }: { segments: any[]; onSegment: (id: string) => void }) {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    (async () => {
+      const map: Record<string, string> = {};
+      for (const s of segments) {
+        if (s.thumbnail_url) {
+          try {
+            const r = await getMediaSignedUrl({ data: { storagePath: s.thumbnail_url, expiresIn: 60 * 60 * 2 } });
+            map[s.id] = r.url;
+          } catch { /* skip */ }
+        }
+      }
+      setUrls(map);
+    })();
+  }, [segments]);
+  useEffect(() => { if (segments[idx]) onSegment(segments[idx].id); }, [idx, segments, onSegment]);
+  const cur = segments[idx];
+  if (!cur) return null;
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <div className="text-xs text-white/50">Image {idx + 1} of {segments.length}</div>
+        <div className="flex gap-2">
+          <button onClick={() => setIdx((i) => Math.max(0, i - 1))} className="h-8 px-3 rounded bg-white/10 hover:bg-white/15 text-sm">← Prev</button>
+          <button onClick={() => setIdx((i) => Math.min(segments.length - 1, i + 1))} className="h-8 px-3 rounded bg-white/10 hover:bg-white/15 text-sm">Next →</button>
+        </div>
+      </div>
+      {urls[cur.id]
+        ? <img src={urls[cur.id]} alt={cur.text} className="w-full max-h-[70vh] object-contain rounded-lg border border-white/10 bg-black/30" />
+        : <div className="aspect-video rounded-lg bg-white/5 grid place-items-center text-white/40">Loading image…</div>}
+      {cur.text && <p className="mt-3 text-sm text-white/80 whitespace-pre-wrap">{cur.text}</p>}
     </div>
   );
 }

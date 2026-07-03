@@ -71,31 +71,43 @@ export type Database = {
       }
       courses: {
         Row: {
+          cover_url: string | null
           created_at: string
           description: string | null
           id: string
           is_published: boolean
+          join_code: string
+          level: string | null
           slug: string
+          subject: string | null
           teacher_id: string
           title: string
           updated_at: string
         }
         Insert: {
+          cover_url?: string | null
           created_at?: string
           description?: string | null
           id?: string
           is_published?: boolean
+          join_code: string
+          level?: string | null
           slug: string
+          subject?: string | null
           teacher_id: string
           title: string
           updated_at?: string
         }
         Update: {
+          cover_url?: string | null
           created_at?: string
           description?: string | null
           id?: string
           is_published?: boolean
+          join_code?: string
+          level?: string | null
           slug?: string
+          subject?: string | null
           teacher_id?: string
           title?: string
           updated_at?: string
@@ -475,6 +487,7 @@ export type Database = {
       }
     }
     Functions: {
+      gen_join_code: { Args: never; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -501,8 +514,19 @@ export type Database = {
     }
     Enums: {
       app_role: "student" | "teacher"
-      lesson_kind: "pdf" | "slides" | "text" | "video_youtube" | "video_upload"
-      segment_kind: "pdf_page" | "slide" | "text_chunk" | "video_window"
+      lesson_kind:
+        | "pdf"
+        | "slides"
+        | "text"
+        | "video_youtube"
+        | "video_upload"
+        | "image_gallery"
+      segment_kind:
+        | "pdf_page"
+        | "slide"
+        | "text_chunk"
+        | "video_window"
+        | "image"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -631,8 +655,21 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["student", "teacher"],
-      lesson_kind: ["pdf", "slides", "text", "video_youtube", "video_upload"],
-      segment_kind: ["pdf_page", "slide", "text_chunk", "video_window"],
+      lesson_kind: [
+        "pdf",
+        "slides",
+        "text",
+        "video_youtube",
+        "video_upload",
+        "image_gallery",
+      ],
+      segment_kind: [
+        "pdf_page",
+        "slide",
+        "text_chunk",
+        "video_window",
+        "image",
+      ],
     },
   },
 } as const
