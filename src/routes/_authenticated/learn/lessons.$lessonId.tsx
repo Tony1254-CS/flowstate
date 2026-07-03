@@ -160,19 +160,59 @@ function LessonPage() {
 
   const meta = STATE_META[stableState];
   const kind = data.lesson.kind as string;
+  const totalSegs = data.segments.length;
+  const seenCount = currentSegmentId
+    ? Math.max(1, data.segments.findIndex((s: any) => s.id === currentSegmentId) + 1) : 0;
+  const percent = totalSegs > 0 ? Math.round((seenCount / totalSegs) * 100) : 0;
+  const mm = Math.floor(elapsedSec / 60), ss = elapsedSec % 60;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
-      <Link to="/learn" className="text-sm text-white/50 hover:text-white">← Back to classrooms</Link>
+      <Link to="/learn" className="text-sm text-white/50 hover:text-white">← Back to dashboard</Link>
       <div className="mt-2 flex items-center justify-between gap-4 flex-wrap">
         <div>
           <div className="text-xs text-white/40 uppercase tracking-widest">{data.lesson.courses?.title}</div>
           <h1 className="text-2xl font-semibold">{data.lesson.title}</h1>
         </div>
-        <div className="px-3 py-1.5 rounded-full text-xs font-medium border" style={{ borderColor: meta.color, color: meta.color }}>
-          ● {meta.label}
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-white/50 font-mono">{mm}:{ss.toString().padStart(2, "0")}</span>
+          <div className="px-3 py-1.5 rounded-full text-xs font-medium border" style={{ borderColor: meta.color, color: meta.color }}>
+            ● {meta.label}
+          </div>
+          {sessionId && (
+            <button onClick={() => void endSessionOnce(sessionId)}
+              className="px-3 py-1.5 rounded-full text-xs bg-white/10 hover:bg-white/15">End session</button>
+          )}
         </div>
       </div>
+
+      {/* Progress bar */}
+      <div className="mt-3 flex items-center gap-3">
+        <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+          <div className="h-full bg-gradient-to-r from-cyan-400 to-cyan-200 transition-all duration-500"
+            style={{ width: `${percent}%` }} />
+        </div>
+        <span className="text-[10px] uppercase tracking-widest text-white/40">{seenCount}/{totalSegs}</span>
+      </div>
+
+      {/* State timeline strip */}
+      <div className="mt-3 flex items-center gap-2">
+        <span className="text-[10px] uppercase tracking-widest text-white/40">Last 60s</span>
+        <div className="flex-1 flex gap-[2px]">
+          {Array.from({ length: 60 }).map((_, i) => {
+            const s = timeline[timeline.length - 60 + i];
+            const bg = s ? `var(--state-${s})` : "rgba(255,255,255,0.05)";
+            return <div key={i} className="flex-1 h-2 rounded-sm" style={{ background: bg }} />;
+          })}
+        </div>
+      </div>
+
+      {showPomodoro && (
+        <div className="mt-4 rounded-xl border border-amber-300/40 bg-amber-300/5 p-3 flex items-center justify-between gap-3 flex-wrap">
+          <div className="text-sm text-amber-100">You've studied {Math.floor(elapsedSec / 60)} min — a short break helps consolidate memory.</div>
+          <button onClick={() => setPomodoroDismissed(true)} className="px-3 py-1.5 rounded bg-white/10 text-sm">Keep going</button>
+        </div>
+      )}
 
       {banner && (
         <div className="mt-4 rounded-xl border border-cyan-300/40 bg-cyan-300/5 p-3 flex items-center justify-between gap-3 flex-wrap">
@@ -183,6 +223,11 @@ function LessonPage() {
           </div>
         </div>
       )}
+
+      {endedSessionId && (
+        <SessionSummaryModal sessionId={endedSessionId} onClose={() => setEndedSessionId(null)} />
+      )}
+
 
       <div className="mt-5 grid lg:grid-cols-[1.4fr_1fr] gap-6">
         <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-6 leading-relaxed"
