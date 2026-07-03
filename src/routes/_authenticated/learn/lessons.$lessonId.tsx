@@ -391,19 +391,22 @@ function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[
     } catch { return ""; }
   }, [url]);
   const [active, setActive] = useState<string | null>(segments[0]?.id ?? null);
+  const activeRef = useRef<string | null>(segments[0]?.id ?? null);
   const [currentTime, setCurrentTime] = useState(0);
 
   const updateSegmentForTime = useCallback((seconds: number) => {
     if (!segments.length) return;
     const seg = findSegmentAtTime(segments, seconds);
-    if (seg && seg.id !== active) {
+    if (seg && seg.id !== activeRef.current) {
+      activeRef.current = seg.id;
       setActive(seg.id);
       onSegment(seg.id);
     }
-  }, [active, segments, onSegment]);
+  }, [segments, onSegment]);
 
   useEffect(() => {
     if (segments[0]) {
+      activeRef.current = segments[0].id;
       setActive(segments[0].id);
       onSegment(segments[0].id);
     }
