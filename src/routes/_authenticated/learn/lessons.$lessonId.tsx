@@ -32,15 +32,45 @@ function LessonPage() {
     startStudySession({ data: { lessonId } }).then((r) => setSessionId(r.sessionId)).catch(() => {});
   }, [lessonId]);
 
+  // Session summary modal state
+  const [endedSessionId, setEndedSessionId] = useState<string | null>(null);
+  const endedRef = useRef(false);
+  const endSessionOnce = useCallback(async (sid: string) => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    try { await endStudySession({ data: { sessionId: sid } }); } catch { /* noop */ }
+    setEndedSessionId(sid);
+  }, []);
+
   useEffect(() => {
     if (!sessionId) return;
     const beforeUnload = () => { void endStudySession({ data: { sessionId } }); };
     window.addEventListener("beforeunload", beforeUnload);
     return () => {
       window.removeEventListener("beforeunload", beforeUnload);
-      void endStudySession({ data: { sessionId } });
+      void endSessionOnce(sessionId);
     };
-  }, [sessionId]);
+  }, [sessionId, endSessionOnce]);
+
+  // Session timer + pomodoro nudge
+  const [sessionStartedAt] = useState(() => Date.now());
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [pomodoroDismissed, setPomodoroDismissed] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => setElapsedSec(Math.floor((Date.now() - sessionStartedAt) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [sessionStartedAt]);
+  const showPomodoro = elapsedSec > 25 * 60 && !pomodoroDismissed;
+
+  // Rolling state timeline (last 60 sec of stable state)
+  const [timeline, setTimeline] = useState<CognitiveState[]>([]);
+  useEffect(() => {
+    const t = setInterval(() => {
+      setTimeline((prev) => [...prev.slice(-59), stableState]);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [stableState]);
+
 
   // Current segment — driven either by scroll (text/pdf/images) or video time (video)
   const [currentSegmentId, setCurrentSegmentId] = useState<string | null>(null);
