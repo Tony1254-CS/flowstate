@@ -435,10 +435,27 @@ export const listMyEnrollments = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("enrollments")
-      .select("course_id, created_at, courses:course_id(id, title, description, slug, subject, level, cover_url, teacher_id, profiles:teacher_id(display_name))")
+      .select("course_id, created_at, courses:course_id(id, title, description, slug, subject, level, cover_url, teacher_id)")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return data ?? [];
+    const rows = (data ?? []) as any[];
+    const teacherIds = Array.from(
+      new Set(rows.map((r) => r.courses?.teacher_id).filter(Boolean)),
+    );
+    let nameById: Record<string, string | null> = {};
+    if (teacherIds.length) {
+      const { data: profs } = await context.supabase
+        .from("profiles")
+        .select("user_id, display_name")
+        .in("user_id", teacherIds);
+      nameById = Object.fromEntries((profs ?? []).map((p: any) => [p.user_id, p.display_name]));
+    }
+    return rows.map((r) => ({
+      ...r,
+      courses: r.courses
+        ? { ...r.courses, profiles: { display_name: nameById[r.courses.teacher_id] ?? null } }
+        : null,
+    }));
   });
 
 export const getLessonForStudent = createServerFn({ method: "GET" })
