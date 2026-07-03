@@ -351,19 +351,13 @@ export const getStudentProgress = createServerFn({ method: "GET" })
     const { supabase, userId } = context;
     await assertOwnsCourse(supabase, userId, data.courseId);
 
-    const [{ data: profile }, { data: lessons }, { data: progress }, { data: sessions }, { data: notes }] =
+    const [{ data: profile }, { data: lessons }, { data: progress }, { data: notes }] =
       await Promise.all([
         supabase.from("profiles").select("user_id, display_name, avatar_url").eq("user_id", data.studentId).maybeSingle(),
-        supabase.from("lessons").select("id, title, order_index").eq("course_id", data.courseId).order("order_index"),
+        supabase.from("lessons").select("id, title, order_index, kind").eq("course_id", data.courseId).order("order_index"),
         supabase.from("lesson_progress")
           .select("lesson_id, focus_rate, segments_seen, segments_total, total_seconds, completed_at, updated_at")
           .eq("course_id", data.courseId).eq("student_id", data.studentId),
-        supabase.from("study_sessions")
-          .select("id, lesson_id, started_at, ended_at")
-          .eq("student_id", data.studentId)
-          .in("lesson_id", []) // filled below
-          .order("started_at", { ascending: false })
-          .limit(20),
         supabase.from("student_notes")
           .select("id, body, created_at, teacher_id")
           .eq("course_id", data.courseId).eq("student_id", data.studentId)
@@ -371,6 +365,12 @@ export const getStudentProgress = createServerFn({ method: "GET" })
       ]);
 
     const lessonIds = (lessons ?? []).map((l: any) => l.id);
+    const { data: segments } = lessonIds.length
+      ? await supabase.from("segments")
+          .select("id, lesson_id, order_index, text, start_sec, end_sec, page_number")
+          .in("lesson_id", lessonIds)
+          .order("order_index")
+      : { data: [] };
     const { data: realSessions } = lessonIds.length
       ? await supabase.from("study_sessions")
           .select("id, lesson_id, started_at, ended_at")
@@ -379,17 +379,82 @@ export const getStudentProgress = createServerFn({ method: "GET" })
           .order("started_at", { ascending: false })
           .limit(20)
       : { data: [] };
-    void sessions;
 
     // state distribution from samples
     const sessionIds = (realSessions ?? []).map((s: any) => s.id);
     const { data: samples } = sessionIds.length
-      ? await supabase.from("attention_samples").select("session_id, stable_state").in("session_id", sessionIds)
+      ? await supabase.from("attention_samples")
+          .select("session_id, segment_id, stable_state, confidence, created_at")
+          .in("session_id", sessionIds)
       : { data: [] };
     const stateCounts = { focused: 0, confused: 0, overloaded: 0, stressed: 0 };
     for (const s of samples ?? []) {
       if ((stateCounts as any)[s.stable_state] !== undefined) (stateCounts as any)[s.stable_state]++;
     }
+
+    const lessonById = Object.fromEntries((lessons ?? []).map((l: any) => [l.id, l]));
+    const segmentById = Object.fromEntries((segments ?? []).map((s: any) => [s.id, s]));
+    const sessionById = Object.fromEntries((realSessions ?? []).map((s: any) => [s.id, s]));
+    const segmentAgg: Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; lastAt: string | null }> = {};
+    const sessionAgg: Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; segmentCounts: Record<string, number> }> = {};
+    for (const sample of samples ?? []) {
+      if (sample.segment_id) {
+        segmentAgg[sample.segment_id] ||= { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, lastAt: null };
+        const row = segmentAgg[sample.segment_id];
+        row.total += 1;
+        if ((row as any)[sample.stable_state] !== undefined) (row as any)[sample.stable_state] += 1;
+        row.lastAt = !row.lastAt || sample.created_at > row.lastAt ? sample.created_at : row.lastAt;
+      }
+      sessionAgg[sample.session_id] ||= { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, segmentCounts: {} };
+      const sess = sessionAgg[sample.session_id];
+      sess.total += 1;
+      if ((sess as any)[sample.stable_state] !== undefined) (sess as any)[sample.stable_state] += 1;
+      if (sample.segment_id) sess.segmentCounts[sample.segment_id] = (sess.segmentCounts[sample.segment_id] ?? 0) + 1;
+    }
+
+    const weakSegments = Object.entries(segmentAgg)
+      .map(([segmentId, agg]) => {
+        const seg = segmentById[segmentId];
+        const lesson = lessonById[seg?.lesson_id];
+        const trouble = agg.total ? (agg.confused + agg.overloaded + agg.stressed) / agg.total : 0;
+        return {
+          segmentId,
+          lessonId: seg?.lesson_id ?? null,
+          lessonTitle: lesson?.title ?? "Lesson",
+          orderIndex: seg?.order_index ?? 0,
+          label: segmentLabel(seg),
+          preview: (seg?.text ?? "").slice(0, 220),
+          samples: agg.total,
+          focusPct: agg.total ? Math.round((agg.focused / agg.total) * 100) : 0,
+          confusedPct: agg.total ? Math.round((agg.confused / agg.total) * 100) : 0,
+          overloadedPct: agg.total ? Math.round((agg.overloaded / agg.total) * 100) : 0,
+          stressedPct: agg.total ? Math.round((agg.stressed / agg.total) * 100) : 0,
+          troublePct: Math.round(trouble * 100),
+          lastAt: agg.lastAt,
+        };
+      })
+      .filter((row) => row.samples >= 2 && row.troublePct >= 25)
+      .sort((a, b) => b.troublePct - a.troublePct || b.samples - a.samples)
+      .slice(0, 8);
+
+    const sessionReports = (realSessions ?? []).map((s: any) => {
+      const agg = sessionAgg[s.id] ?? { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, segmentCounts: {} };
+      const topSegmentId = Object.entries(agg.segmentCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+      const topSegment = topSegmentId ? segmentById[topSegmentId] : null;
+      return {
+        id: s.id,
+        lessonId: s.lesson_id,
+        lessonTitle: lessonById[s.lesson_id]?.title ?? "Lesson",
+        startedAt: s.started_at,
+        endedAt: s.ended_at,
+        sampleCount: agg.total,
+        focusPct: agg.total ? Math.round((agg.focused / agg.total) * 100) : 0,
+        confusedPct: agg.total ? Math.round((agg.confused / agg.total) * 100) : 0,
+        overloadedPct: agg.total ? Math.round((agg.overloaded / agg.total) * 100) : 0,
+        stressedPct: agg.total ? Math.round((agg.stressed / agg.total) * 100) : 0,
+        mainSegment: topSegment ? { id: topSegment.id, label: segmentLabel(topSegment), preview: (topSegment.text ?? "").slice(0, 140) } : null,
+      };
+    });
 
     return {
       student: {
@@ -405,10 +470,19 @@ export const getStudentProgress = createServerFn({ method: "GET" })
         startedAt: s.started_at,
         endedAt: s.ended_at,
       })),
+      sessionReports,
+      weakSegments,
       stateDistribution: stateCounts,
       notes: notes ?? [],
     };
   });
+
+function segmentLabel(seg: any) {
+  if (!seg) return "Segment";
+  if (seg.start_sec != null) return `${fmt(seg.start_sec)}–${fmt(seg.end_sec)}`;
+  if (seg.page_number != null) return `Page ${seg.page_number}`;
+  return `Segment ${(seg.order_index ?? 0) + 1}`;
+}
 
 // ==================== 5. LIVE CLASSROOM SNAPSHOT (for /teacher/live/$courseId) ====================
 
@@ -435,15 +509,20 @@ export const getLiveClassroom = createServerFn({ method: "GET" })
 
     const { data: samples } = await supabase
       .from("attention_samples")
-      .select("session_id, stable_state, created_at")
+      .select("session_id, segment_id, stable_state, created_at")
       .in("session_id", sessIds)
       .gte("created_at", cutoff)
       .order("created_at", { ascending: false });
 
-    const latestBySession = new Map<string, { state: string; at: string }>();
+    const latestBySession = new Map<string, { state: string; at: string; segmentId: string | null }>();
     for (const s of samples ?? []) {
-      if (!latestBySession.has(s.session_id)) latestBySession.set(s.session_id, { state: s.stable_state, at: s.created_at });
+      if (!latestBySession.has(s.session_id)) latestBySession.set(s.session_id, { state: s.stable_state, at: s.created_at, segmentId: s.segment_id ?? null });
     }
+    const segmentIds = Array.from(new Set((samples ?? []).map((s: any) => s.segment_id).filter(Boolean)));
+    const { data: segments } = segmentIds.length
+      ? await supabase.from("segments").select("id, order_index, text, start_sec, end_sec, page_number").in("id", segmentIds)
+      : { data: [] };
+    const segmentById = Object.fromEntries((segments ?? []).map((s: any) => [s.id, s]));
     const studentIds = Array.from(new Set((openSess ?? []).map((s: any) => s.student_id)));
     const { data: profs } = await supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", studentIds);
     const nameById = Object.fromEntries((profs ?? []).map((p: any) => [p.user_id, p]));
@@ -458,6 +537,12 @@ export const getLiveClassroom = createServerFn({ method: "GET" })
         avatarUrl: nameById[s.student_id]?.avatar_url ?? null,
         state: latestBySession.get(s.id)!.state,
         lastSampleAt: latestBySession.get(s.id)!.at,
+        currentSegment: latestBySession.get(s.id)!.segmentId ? {
+          id: latestBySession.get(s.id)!.segmentId,
+          label: segmentLabel(segmentById[latestBySession.get(s.id)!.segmentId!]),
+          orderIndex: segmentById[latestBySession.get(s.id)!.segmentId!]?.order_index ?? null,
+          preview: (segmentById[latestBySession.get(s.id)!.segmentId!]?.text ?? "").slice(0, 140),
+        } : null,
         lessonId: s.lesson_id,
         lessonTitle: lessonById[s.lesson_id]?.title ?? "Lesson",
         startedAt: s.started_at,

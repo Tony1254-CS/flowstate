@@ -56,7 +56,7 @@ function LiveClassroom() {
             <div className="text-xs uppercase tracking-widest text-emerald-300">Live classroom</div>
           </div>
           <h1 className="text-3xl font-semibold mt-1">{snap.students.length} student{snap.students.length === 1 ? "" : "s"} studying now</h1>
-          <p className="text-white/60 text-sm mt-1">Cognitive state refreshes as each student's webcam sensor emits samples.</p>
+          <p className="text-white/60 text-sm mt-1">Cognitive state and exact lesson window refresh as each student's sensor emits samples.</p>
         </div>
         <div className="flex gap-2">
           <Chip label="focused" count={counts.focused} color="emerald" />
@@ -89,6 +89,16 @@ function LiveClassroom() {
                     Started {new Date(s.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                   </div>
                 </div>
+              </div>
+              <div className="mt-4 rounded-lg border border-white/10 bg-black/25 p-3">
+                <div className="text-[10px] uppercase tracking-widest text-white/40">Current auto-detected window</div>
+                <div className="mt-1 text-sm text-white/85">{s.currentSegment?.label ?? "Waiting for segment"}</div>
+                {s.currentSegment?.preview && (
+                  <div className="mt-1 text-xs text-white/45 line-clamp-2">{s.currentSegment.preview}</div>
+                )}
+              </div>
+              <div className="mt-3 text-[11px] text-white/35">
+                Last sample {new Date(s.lastSampleAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
               </div>
             </div>
           ))}

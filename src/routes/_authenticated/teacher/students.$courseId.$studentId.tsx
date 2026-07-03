@@ -76,6 +76,45 @@ function StudentDrilldown() {
         </div>
       </section>
 
+      {/* Automatic report */}
+      <section className="mt-6 rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.035] p-5">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h3 className="font-semibold">Automatic attention report</h3>
+            <p className="text-xs text-white/50">Generated from synced video windows and cognitive sensor samples.</p>
+          </div>
+          <div className="text-right text-xs text-white/45">
+            {total} sample{total === 1 ? "" : "s"} captured
+          </div>
+        </div>
+        {data.weakSegments.length === 0 ? (
+          <p className="mt-4 text-sm text-white/55">No weak segments yet. Reports appear after the learner studies with the camera sensor active.</p>
+        ) : (
+          <div className="mt-4 grid gap-3">
+            {data.weakSegments.map((seg: any) => (
+              <div key={seg.segmentId} className="rounded-lg border border-white/10 bg-black/25 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[11px] uppercase tracking-widest text-cyan-200">{seg.lessonTitle} · {seg.label}</div>
+                    <div className="mt-1 text-sm text-white/80 line-clamp-2">{seg.preview || "Untitled segment"}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-xl font-semibold text-red-300">{seg.troublePct}%</div>
+                    <div className="text-[10px] text-white/45">attention drop</div>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-4 gap-2 text-[11px]">
+                  <ReportMetric label="focus" value={`${seg.focusPct}%`} tone="text-emerald-300" />
+                  <ReportMetric label="confused" value={`${seg.confusedPct}%`} tone="text-red-300" />
+                  <ReportMetric label="overload" value={`${seg.overloadedPct}%`} tone="text-amber-300" />
+                  <ReportMetric label="stress" value={`${seg.stressedPct}%`} tone="text-violet-300" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Per-lesson progress */}
       <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <h3 className="font-semibold">Per-lesson progress</h3>
@@ -118,13 +157,26 @@ function StudentDrilldown() {
           <p className="mt-3 text-sm text-white/50">No sessions yet.</p>
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
-            {data.sessions.slice(0, 10).map((s: any) => {
-              const lesson = data.lessons.find((l: any) => l.id === s.lessonId);
+            {data.sessionReports.slice(0, 10).map((s: any) => {
               const durMs = s.endedAt ? new Date(s.endedAt).getTime() - new Date(s.startedAt).getTime() : 0;
               return (
-                <li key={s.id} className="flex justify-between text-white/70 border-b border-white/5 py-1.5">
-                  <span>{lesson?.title ?? "Lesson"}</span>
-                  <span className="text-white/40">{new Date(s.startedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · {durMs ? `${Math.round(durMs / 60000)}m` : "live"}</span>
+                <li key={s.id} className="rounded-lg border border-white/10 bg-black/25 p-3 text-white/70">
+                  <div className="flex justify-between gap-3">
+                    <span className="font-medium text-white/85">{s.lessonTitle}</span>
+                    <span className="text-white/40">{new Date(s.startedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · {durMs ? `${Math.round(durMs / 60000)}m` : "live"}</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-3 text-xs text-white/45">
+                    <span className="text-emerald-300">{s.focusPct}% focus</span>
+                    <span>{s.sampleCount} samples</span>
+                    <span>{s.confusedPct}% confused</span>
+                    <span>{s.overloadedPct}% overloaded</span>
+                    <span>{s.stressedPct}% stressed</span>
+                  </div>
+                  {s.mainSegment && (
+                    <div className="mt-2 text-xs text-white/45">
+                      Most watched: <span className="text-white/70">{s.mainSegment.label}</span> · {s.mainSegment.preview}
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -167,6 +219,15 @@ function StatePill({ label, pct, color }: { label: string; pct: number; color: s
     <div className="rounded-lg bg-black/30 border border-white/10 p-2 text-center">
       <div className={`text-lg font-semibold ${color}`}>{pct}%</div>
       <div className="text-[10px] text-white/50 uppercase tracking-widest">{label}</div>
+    </div>
+  );
+}
+
+function ReportMetric({ label, value, tone }: { label: string; value: string; tone: string }) {
+  return (
+    <div className="rounded-md bg-white/[0.04] border border-white/10 p-2 text-center">
+      <div className={`font-semibold ${tone}`}>{value}</div>
+      <div className="mt-0.5 uppercase tracking-widest text-white/35">{label}</div>
     </div>
   );
 }

@@ -369,17 +369,51 @@ export const listClassroomStudents = createServerFn({ method: "GET" })
     const { supabase } = context;
     const { data: enrolls, error } = await supabase
       .from("enrollments")
-      .select("student_id, created_at, profiles:student_id(display_name, avatar_url)")
+      .select("student_id, created_at")
       .eq("course_id", data.courseId)
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
+
+    const studentIds = (enrolls ?? []).map((e: any) => e.student_id);
+    const [{ data: profiles }, { data: progress }] = await Promise.all([
+      studentIds.length
+        ? supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", studentIds)
+        : Promise.resolve({ data: [] }),
+      studentIds.length
+        ? supabase.from("lesson_progress")
+            .select("student_id, focus_rate, total_seconds, completed_at, updated_at")
+            .eq("course_id", data.courseId)
+            .in("student_id", studentIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const profileById = Object.fromEntries((profiles ?? []).map((p: any) => [p.user_id, p]));
+    const progressByStudent = new Map<string, any[]>();
+    for (const p of progress ?? []) {
+      const rows = progressByStudent.get(p.student_id) ?? [];
+      rows.push(p);
+      progressByStudent.set(p.student_id, rows);
+    }
+
     return (enrolls ?? []).map((e: any) => ({
       studentId: e.student_id,
       joinedAt: e.created_at,
-      displayName: e.profiles?.display_name ?? "Student",
-      avatarUrl: e.profiles?.avatar_url ?? null,
+      displayName: profileById[e.student_id]?.display_name ?? "Student",
+      avatarUrl: profileById[e.student_id]?.avatar_url ?? null,
+      avgFocus: average((progressByStudent.get(e.student_id) ?? []).map((p: any) => p.focus_rate)),
+      totalMinutes: Math.round((progressByStudent.get(e.student_id) ?? []).reduce((sum: number, p: any) => sum + (p.total_seconds || 0), 0) / 60),
+      completedLessons: (progressByStudent.get(e.student_id) ?? []).filter((p: any) => p.completed_at).length,
+      lastActive: (progressByStudent.get(e.student_id) ?? [])
+        .map((p: any) => p.updated_at)
+        .sort()
+        .reverse()[0] ?? null,
     }));
   });
+
+function average(values: Array<number | null | undefined>) {
+  const nums = values.filter((v): v is number => typeof v === "number");
+  return nums.length ? nums.reduce((sum, v) => sum + v, 0) / nums.length : null;
+}
 
 export const removeStudent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

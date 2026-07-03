@@ -385,7 +385,15 @@ function StudentsTab({ courseId }: { courseId: string }) {
               </div>
               <div>
                 <div className="font-medium">{s.displayName}</div>
-                <div className="text-xs text-white/40">Joined {new Date(s.joinedAt).toLocaleDateString()}</div>
+                <div className="text-xs text-white/40">
+                  Joined {new Date(s.joinedAt).toLocaleDateString()}
+                  {s.lastActive && ` · active ${new Date(s.lastActive).toLocaleDateString()}`}
+                </div>
+                <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-white/45">
+                  <span>🎯 {s.avgFocus == null ? "—" : `${Math.round(s.avgFocus * 100)}%`} focus</span>
+                  <span>⏱ {s.totalMinutes ?? 0}m</span>
+                  <span>✅ {s.completedLessons ?? 0} completed</span>
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-3">
