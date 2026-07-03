@@ -26,6 +26,8 @@ declare global {
 
 let youtubeApiPromise: Promise<void> | null = null;
 
+type YouTubePlayer = InstanceType<NonNullable<Window["YT"]>["Player"]>;
+
 function loadYouTubeApi() {
   if (typeof window === "undefined") return Promise.resolve();
   if (window.YT?.Player) return Promise.resolve();
@@ -380,7 +382,7 @@ function TextView({ segments, onSegment }: { segments: any[]; onSegment: (id: st
 
 function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[]; onSegment: (id: string) => void }) {
   const playerHostId = useRef(`yt-player-${Math.random().toString(36).slice(2)}`);
-  const playerRef = useRef<ReturnType<NonNullable<typeof window.YT>["Player"]> | null>(null);
+  const playerRef = useRef<YouTubePlayer | null>(null);
   const videoId = useMemo(() => {
     try {
       const u = new URL(url);

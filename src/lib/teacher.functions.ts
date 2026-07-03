@@ -394,7 +394,6 @@ export const getStudentProgress = createServerFn({ method: "GET" })
 
     const lessonById = Object.fromEntries((lessons ?? []).map((l: any) => [l.id, l]));
     const segmentById = Object.fromEntries((segments ?? []).map((s: any) => [s.id, s]));
-    const sessionById = Object.fromEntries((realSessions ?? []).map((s: any) => [s.id, s]));
     const segmentAgg: Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; lastAt: string | null }> = {};
     const sessionAgg: Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; segmentCounts: Record<string, number> }> = {};
     for (const sample of samples ?? []) {
@@ -482,6 +481,12 @@ function segmentLabel(seg: any) {
   if (seg.start_sec != null) return `${fmt(seg.start_sec)}–${fmt(seg.end_sec)}`;
   if (seg.page_number != null) return `Page ${seg.page_number}`;
   return `Segment ${(seg.order_index ?? 0) + 1}`;
+}
+
+function fmt(n: number | null | undefined) {
+  if (n == null) return "";
+  const m = Math.floor(n / 60), s = n % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 // ==================== 5. LIVE CLASSROOM SNAPSHOT (for /teacher/live/$courseId) ====================
