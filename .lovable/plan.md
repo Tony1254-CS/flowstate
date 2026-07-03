@@ -1,100 +1,56 @@
-## 1. Hide the "Solo demo" from signed-in users
+## Goal
+Make the student lesson player automatically know which video segment is being watched, continuously log cognitive state samples against that exact segment, and surface useful automatic reports in the teacher profile/dashboard.
 
-Landing header (`src/routes/index.tsx`) currently shows a permanent `Solo demo` link. Change:
-- Only render the `Solo demo` link when `!session`.
-- When signed in, replace it with a subtle "Open workspace" chip (role-aware) and a small avatar/menu with Sign out.
-- Keep the entire marketing landing accessible to signed-in users, but the pre-login "demo" affordances (the two big Student/Teacher CTA cards and the "Solo demo" nav) collapse into a single "Back to your workspace" banner at the top.
+## What I’ll fix
 
-## 2. Teacher Dashboard v2 — the sellable surface
+1. **Remove manual segment selection for videos**
+   - Replace the current “click the window you’re watching” YouTube controls with automatic playback-time tracking.
+   - Use the YouTube iframe API to read the current playback time and map it to the matching `segments.start_sec/end_sec` row.
+   - Uploaded videos already have `onTimeUpdate`; I’ll harden it so segment detection works consistently and falls back to the nearest segment when needed.
 
-Turn `/teacher` and `/teacher/courses/$courseId` from a plain list into a control room a school would pay for.
+2. **Make attention samples trustworthy**
+   - Every second, log: current segment, second index, stable cognitive state, confidence, and raw scores when available.
+   - Keep flushing samples automatically while video plays/study session is active.
+   - Ensure the current segment updates without user clicks, so teacher reports are tied to the correct video moment.
 
-### 2a. `/teacher` home — Command center
-Replace the flat list with:
+3. **Auto-generate teacher-facing reports**
+   - On session end, summarize focus rate, total study time, segments seen, and hard moments.
+   - Teacher views will show which lesson segments caused confusion/overload/stress, not just generic percentages.
+   - Add per-student session report details: recent sessions, weak segments, state breakdown, and lesson progress.
 
-```text
-┌─ Hero KPIs ────────────────────────────────────────────────┐
-│  Active students (7d)  ·  Study minutes  ·  Avg focus %    │
-│  Confusion hotspots    ·  Lessons published                │
-└────────────────────────────────────────────────────────────┘
-┌─ Live now ─────────────────────────────────────────────────┐
-│  N students studying right now (last 60s of samples)       │
-│  → click a student card → jump to their live state stream  │
-└────────────────────────────────────────────────────────────┘
-┌─ Needs your attention ─────────────────────────────────────┐
-│  • 3 segments in "Photosynthesis" flagged as confusing     │
-│  • 2 students haven't opened Lesson 4                      │
-│  • 1 lesson still in Draft                                 │
-└────────────────────────────────────────────────────────────┘
-┌─ Your classrooms (existing card grid, upgraded) ───────────┐
-│  Each card: cover, join code, student count, avg focus,    │
-│  last activity, tiny 7d sparkline                          │
-└────────────────────────────────────────────────────────────┘
-```
+4. **Improve live teacher visibility**
+   - Live classroom cards will show the student’s current lesson segment/time window, current state, and latest activity.
+   - This makes it obvious whether cognitive detection is syncing to the teacher view while the student is studying.
 
-### 2b. Classroom page — new/upgraded tabs
+5. **Fix existing teacher data issues found in the code**
+   - The student drilldown currently has a broken dummy `.in("lesson_id", [])` query before fetching real sessions. I’ll remove that bad query path.
+   - Check teacher dashboard queries for relationship/schema-cache assumptions and avoid nested relationship selects where they have already caused errors.
 
-Existing tabs: Lessons · Students · Insights · Settings. Upgrades:
+## Technical implementation
 
-- **Overview (new default tab)**: KPIs for this classroom, top-3 confusing segments with one-click "Rewrite with AI" (uses `tutorReply`-style call to suggest a clearer rewrite), engagement heatmap (students × lessons grid colored by focus).
-- **Lessons**: add per-lesson stats inline (views, avg focus %, completion %, "hotspot" badge if any segment > 35% trouble). Drag to reorder. Duplicate lesson.
-- **Students**: add per-student row stats — last active, minutes this week, avg focus, completed lessons, review-queue size, and a `View progress` link opening a per-student drill-down (session history, state timeline, hardest segments). Add "Message student" (in-app note) — persists to a `student_notes` table.
-- **Insights**: keep aggregate segment view, add:
-  - Class-wide 7-day focus trend chart.
-  - "Attention hotspot" report exportable as CSV/PDF.
-  - Per-lesson state distribution donut (focused/confused/overloaded/stressed/away).
-- **Settings**: add cover-image upload, visibility (public/unlisted/invite-only), allow-late-join toggle, delete classroom.
+- Edit `src/routes/_authenticated/learn/lessons.$lessonId.tsx`:
+  - add a YouTube iframe API-backed player component;
+  - poll player time during playback;
+  - set `currentSegmentId` automatically;
+  - remove the manual segment grid requirement.
 
-### 2c. Verifying the pipeline (upload → student → detection → teacher)
-Run a checklist inside the plan step and fix any gap surfaced:
-1. Teacher uploads lesson (PDF/image/video/text/YouTube) via `LessonUploadModal` → segments created.
-2. Student joins by code → sees lesson in `/learn/classrooms/$courseId` → opens lesson.
-3. On the study surface, webcam sampler emits `attention_samples` tagged with `lesson_id`, `segment_id`, `student_id`.
-4. `endStudySession` writes `lesson_progress`, `review_items`, `achievements`.
-5. Teacher's `getCourseInsights` and new `getTeacherDashboard` aggregate those rows into the KPIs above.
+- Edit `src/lib/samples.functions.ts`:
+  - preserve existing session rollup behavior;
+  - strengthen session-end aggregation so teacher reports are generated from real samples.
 
-Any broken link (missing `segment_id` on samples, missing enrollment check, aggregation off) is fixed in the same pass.
+- Edit `src/lib/teacher.functions.ts`:
+  - return segment/time-window details in `getLiveClassroom`;
+  - return weak-segment/session report data in `getStudentProgress`;
+  - remove the broken empty `lesson_id` query.
 
-## 3. New "wow" features (differentiators)
+- Edit teacher UI routes:
+  - `src/routes/_authenticated/teacher/live.$courseId.tsx` for live segment/state cards;
+  - `src/routes/_authenticated/teacher/students.$courseId.$studentId.tsx` for automatic student reports;
+  - possibly `src/routes/_authenticated/teacher/courses.$courseId.tsx` for clearer hotspot/report summaries.
 
-Prioritised for demo impact:
+## Validation
 
-1. **AI Rewrite Assistant** — on any confusing segment, one click asks the tutor model to produce a clearer, shorter rewrite. Teacher accepts → updates `segments.text`.
-2. **Live Classroom mode** — teacher opens a "Live" page during a lesson: real-time grid of student cognitive states (anonymised avatars, colored by state). Uses Supabase Realtime on `attention_samples`.
-3. **AI Lesson Coach (weekly digest)** — server function summarises the week's insights per classroom into a short markdown briefing ("2 sections are consistently losing your class; try X"). Shown on Teacher home, emailable later.
-4. **Auto-generated quiz per lesson** — from segments, generate 5 MCQs (via Lovable AI). Student answers feed into `review_items` difficulty.
-5. **Share invite link + QR** — beside the join code, generate a QR image for classroom onboarding.
-6. **Public classroom pages (SEO)** — a top-level `/c/$joinCode` public landing page (title, teacher name, description, cover) so teachers can share a real URL — huge growth loop.
-
-Only 1, 2, 3, 5 land in this iteration. 4 and 6 stay in the plan as follow-ups.
-
-## 4. Data + server work
-
-Migration:
-- `student_notes` (course_id, student_id, teacher_id, body, created_at) with RLS.
-- `courses.cover_url text`, `courses.visibility text default 'invite'`.
-- Add Realtime publication for `attention_samples`.
-
-New/updated server functions in `src/lib/teacher.functions.ts`:
-- `getTeacherDashboard()` → KPIs, live-now students, needs-attention items, per-classroom summaries.
-- `getClassroomOverview(courseId)` → KPIs, top hotspots, engagement grid.
-- `getLessonStats(courseId)`, `getStudentProgress(courseId, studentId)`.
-- `rewriteSegmentWithAI(segmentId)` → returns suggested rewrite; `applySegmentRewrite`.
-- `getWeeklyDigest(courseId)`.
-- `upsertStudentNote`, `listStudentNotes`.
-
-Reuse existing `endStudySession`, `getCourseInsights`, `tutorReply` where possible.
-
-## 5. Build order
-
-1. Migration (student_notes, cover_url, visibility, realtime publication).
-2. `teacher.functions.ts` (dashboard, overview, lesson/student stats, AI rewrite, weekly digest, notes).
-3. Rewrite `src/routes/index.tsx` header for auth-aware nav.
-4. Rewrite `src/routes/_authenticated/teacher/index.tsx` into the command center.
-5. Add Overview tab and upgrade Lessons/Students/Insights/Settings tabs in `courses.$courseId.tsx`.
-6. New `/teacher/courses/$courseId/students/$studentId` drill-down route.
-7. New `/teacher/courses/$courseId/live` Live Classroom route (Realtime).
-8. Verify upload → detection → teacher-side sync end-to-end and patch any gap.
-
-## Out of scope this pass
-Auto-graded quizzes, public `/c/$joinCode` SEO pages, mobile app, email delivery of digests, payments/billing.
+- Verify the lesson page no longer asks students to manually pick a YouTube time window.
+- Verify current segment changes as video playback time changes.
+- Verify samples insert with segment IDs.
+- Verify teacher live view and student drilldown can display synced cognitive/report data without schema-cache relationship errors.
