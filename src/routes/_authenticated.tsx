@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, useNavigate, Link, useLocation } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/use-auth";
+import { setMyRole, type AppRole } from "@/lib/auth.functions";
 
 export const Route = createFileRoute("/_authenticated")({
   component: AuthGate,
@@ -9,7 +10,8 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthGate() {
   const nav = useNavigate();
   const loc = useLocation();
-  const { session, role, loading, displayName, signOut } = useAuth();
+  const { session, role, loading, displayName, signOut, refreshRole } = useAuth();
+  const applyingRef = useRef(false);
 
   useEffect(() => {
     if (loading) return;
@@ -17,10 +19,29 @@ function AuthGate() {
       nav({ to: "/auth" });
       return;
     }
-    if (!role && !loc.pathname.startsWith("/onboarding")) {
-      nav({ to: "/onboarding" });
+    if (!role && !applyingRef.current) {
+      const pending = typeof window !== "undefined"
+        ? (sessionStorage.getItem("flowstate.pendingRole") as AppRole | null)
+        : null;
+      if (pending === "student" || pending === "teacher") {
+        applyingRef.current = true;
+        setMyRole({ data: { role: pending } })
+          .then(async () => {
+            sessionStorage.removeItem("flowstate.pendingRole");
+            const r = await refreshRole();
+            const target = r.role === "teacher" ? "/teacher" : "/learn";
+            nav({ to: target });
+          })
+          .catch(() => {
+            applyingRef.current = false;
+            if (!loc.pathname.startsWith("/onboarding")) nav({ to: "/onboarding" });
+          });
+        return;
+      }
+      if (!loc.pathname.startsWith("/onboarding")) nav({ to: "/onboarding" });
     }
-  }, [session, role, loading, loc.pathname, nav]);
+  }, [session, role, loading, loc.pathname, nav, refreshRole]);
+
 
   if (loading || !session) {
     return (
