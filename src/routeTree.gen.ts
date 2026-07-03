@@ -17,6 +17,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedTeacherIndexRouteImport } from './routes/_authenticated/teacher/index'
 import { Route as AuthenticatedLearnIndexRouteImport } from './routes/_authenticated/learn/index'
+import { Route as AuthenticatedLearnReviewRouteImport } from './routes/_authenticated/learn/review'
 import { Route as AuthenticatedTeacherCoursesCourseIdRouteImport } from './routes/_authenticated/teacher/courses.$courseId'
 import { Route as AuthenticatedLearnLessonsLessonIdRouteImport } from './routes/_authenticated/learn/lessons.$lessonId'
 import { Route as AuthenticatedLearnClassroomsCourseIdRouteImport } from './routes/_authenticated/learn/classrooms.$courseId'
@@ -61,6 +62,12 @@ const AuthenticatedLearnIndexRoute = AuthenticatedLearnIndexRouteImport.update({
   path: '/learn/',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedLearnReviewRoute =
+  AuthenticatedLearnReviewRouteImport.update({
+    id: '/learn/review',
+    path: '/learn/review',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedTeacherCoursesCourseIdRoute =
   AuthenticatedTeacherCoursesCourseIdRouteImport.update({
     id: '/teacher/courses/$courseId',
@@ -86,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/stats': typeof StatsRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/learn/review': typeof AuthenticatedLearnReviewRoute
   '/learn/': typeof AuthenticatedLearnIndexRoute
   '/teacher/': typeof AuthenticatedTeacherIndexRoute
   '/learn/classrooms/$courseId': typeof AuthenticatedLearnClassroomsCourseIdRoute
@@ -98,6 +106,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/stats': typeof StatsRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/learn/review': typeof AuthenticatedLearnReviewRoute
   '/learn': typeof AuthenticatedLearnIndexRoute
   '/teacher': typeof AuthenticatedTeacherIndexRoute
   '/learn/classrooms/$courseId': typeof AuthenticatedLearnClassroomsCourseIdRoute
@@ -112,6 +121,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/stats': typeof StatsRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
+  '/_authenticated/learn/review': typeof AuthenticatedLearnReviewRoute
   '/_authenticated/learn/': typeof AuthenticatedLearnIndexRoute
   '/_authenticated/teacher/': typeof AuthenticatedTeacherIndexRoute
   '/_authenticated/learn/classrooms/$courseId': typeof AuthenticatedLearnClassroomsCourseIdRoute
@@ -126,6 +136,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/stats'
     | '/onboarding'
+    | '/learn/review'
     | '/learn/'
     | '/teacher/'
     | '/learn/classrooms/$courseId'
@@ -138,6 +149,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/stats'
     | '/onboarding'
+    | '/learn/review'
     | '/learn'
     | '/teacher'
     | '/learn/classrooms/$courseId'
@@ -151,6 +163,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/stats'
     | '/_authenticated/onboarding'
+    | '/_authenticated/learn/review'
     | '/_authenticated/learn/'
     | '/_authenticated/teacher/'
     | '/_authenticated/learn/classrooms/$courseId'
@@ -224,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLearnIndexRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/learn/review': {
+      id: '/_authenticated/learn/review'
+      path: '/learn/review'
+      fullPath: '/learn/review'
+      preLoaderRoute: typeof AuthenticatedLearnReviewRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/teacher/courses/$courseId': {
       id: '/_authenticated/teacher/courses/$courseId'
       path: '/teacher/courses/$courseId'
@@ -250,6 +270,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
+  AuthenticatedLearnReviewRoute: typeof AuthenticatedLearnReviewRoute
   AuthenticatedLearnIndexRoute: typeof AuthenticatedLearnIndexRoute
   AuthenticatedTeacherIndexRoute: typeof AuthenticatedTeacherIndexRoute
   AuthenticatedLearnClassroomsCourseIdRoute: typeof AuthenticatedLearnClassroomsCourseIdRoute
@@ -259,6 +280,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
+  AuthenticatedLearnReviewRoute: AuthenticatedLearnReviewRoute,
   AuthenticatedLearnIndexRoute: AuthenticatedLearnIndexRoute,
   AuthenticatedTeacherIndexRoute: AuthenticatedTeacherIndexRoute,
   AuthenticatedLearnClassroomsCourseIdRoute:
