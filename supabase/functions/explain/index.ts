@@ -21,8 +21,8 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
+    if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
 
     const { content, state, question, mode, prefs, history, kind } = await req.json();
     const safeContent = String(content ?? "").slice(0, 12000);
@@ -85,7 +85,6 @@ Rules:
         ? `Explain the following content the learner uploaded, adapted to their current cognitive state:\n"""\n${safeContent}\n"""`
         : `The learner hasn't uploaded anything yet. Give a short, useful starting explanation about ${safeTopic || "their chosen topic"}${safeGoal ? ` so they can ${safeGoal}` : ""}.`;
 
-    // Build messages — for chat, use prior history; for explain, single-shot.
     const messages = safeKind === "chat"
       ? [
           { role: "system", content: systemPrompt + "\n\nYou are in CHAT mode. Keep replies focused, conversational, and shaped by the learner's CURRENT STATE. Use short paragraphs. Use markdown when helpful." },
@@ -97,18 +96,21 @@ Rules:
           { role: "user", content: userPrompt },
         ];
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${GEMINI_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "gemini-2.5-flash",
+          messages,
+          stream: true,
+        }),
       },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages,
-        stream: true,
-      }),
-    });
+    );
 
     if (!response.ok) {
       if (response.status === 429) {
@@ -117,15 +119,9 @@ Rules:
           { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "AI credits exhausted — add funds in Settings → Workspace → Usage." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-        );
-      }
       const t = await response.text();
-      console.error("AI gateway error:", response.status, t);
-      return new Response(JSON.stringify({ error: "AI gateway error" }), {
+      console.error("Gemini error:", response.status, t);
+      return new Response(JSON.stringify({ error: "Gemini API error" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

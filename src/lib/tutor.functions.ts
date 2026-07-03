@@ -73,28 +73,11 @@ Adaptation hint: ${stateHint[data.liveState]}
 Course material:
 ${contextText}`;
 
-    const key = process.env.LOVABLE_API_KEY;
-    if (!key) throw new Error("AI not configured");
-
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: system },
-          ...data.history.map((m) => ({ role: m.role, content: m.content })),
-        ],
-      }),
-    });
-    if (!res.ok) {
-      const t = await res.text();
-      if (res.status === 429) throw new Error("Rate limited — please wait a moment.");
-      if (res.status === 402) throw new Error("AI credits exhausted.");
-      throw new Error(`Tutor failed: ${res.status} ${t.slice(0, 200)}`);
-    }
-    const json = await res.json();
-    const content = json.choices?.[0]?.message?.content ?? "";
+    const { geminiChat } = await import("./gemini.server");
+    const content = await geminiChat([
+      { role: "system", content: system },
+      ...data.history.map((m) => ({ role: m.role, content: m.content })),
+    ]);
     return { content, citationsUsed: contextChunks.length };
   });
 
