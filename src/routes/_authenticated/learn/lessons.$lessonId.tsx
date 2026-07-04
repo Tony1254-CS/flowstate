@@ -58,7 +58,7 @@ interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boo
 
 function LessonPage() {
   const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
-  const { session, ingestScores, cameraOn, setCameraOn, demoMode, setDemoMode, sensingPaused, setSensingPaused, fpsCap, setPerf } = useSession();
+  const { session, ingestScores, cameraOn, setCameraOn, demoMode, setDemoMode, sensingPaused, setSensingPaused, fpsCap, perf, setPerf } = useSession();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -144,7 +144,7 @@ function LessonPage() {
     const tick = window.setInterval(() => {
       if (!currentSegmentId || sensingPaused) return;
       if (isVideoLesson && !playback.playing) return;
-      if (!cameraOn && !demoMode) return;
+      if (!demoMode && (!cameraOn || !perf.faceFound)) return;
       bufferRef.current.push({
         segment_id: currentSegmentId,
         second_index: secondRef.current++,
@@ -160,7 +160,7 @@ function LessonPage() {
       await flushPendingSamples(sessionId);
     }, 5000);
     return () => { clearInterval(tick); clearInterval(flush); };
-  }, [sessionId, currentSegmentId, stableState, session.confidence, session.scoresEMA, sensingPaused, data?.lesson?.kind, playback.playing, cameraOn, demoMode, flushPendingSamples]);
+  }, [sessionId, currentSegmentId, stableState, session.confidence, session.scoresEMA, sensingPaused, data?.lesson?.kind, playback.playing, cameraOn, demoMode, perf.faceFound, flushPendingSamples]);
 
   useEffect(() => {
     const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
@@ -334,7 +334,7 @@ function LessonPage() {
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
               <SensorMetric label="Video" value={kind.startsWith("video") ? playback.playing ? "playing" : playback.ended ? "ended" : "paused" : "reading"} tone={playback.playing ? "text-emerald-300" : "text-white/60"} />
-              <SensorMetric label="Face" value={demoMode ? "demo" : session.metrics.framesIngested > 0 ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || session.metrics.framesIngested > 0 ? "text-emerald-300" : "text-amber-300"} />
+              <SensorMetric label="Face" value={demoMode ? "demo" : perf.faceFound ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || perf.faceFound ? "text-emerald-300" : "text-amber-300"} />
               <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-white/60"} />
               <SensorMetric label="Synced" value={currentSegmentId ? "yes" : "waiting"} tone={currentSegmentId ? "text-cyan-300" : "text-amber-300"} />
             </div>
