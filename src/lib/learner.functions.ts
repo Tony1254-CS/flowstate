@@ -152,7 +152,7 @@ export const getClassroomDetail = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: course } = await supabase.from("courses")
-      .select("id, title, description, subject, level, cover_url, teacher_id, join_code")
+      .select("id, title, description, subject, level, cover_url, teacher_id")
       .eq("id", data.courseId).maybeSingle();
     if (!course) throw new Error("Course not found");
     const { data: profile } = await supabase.from("profiles")

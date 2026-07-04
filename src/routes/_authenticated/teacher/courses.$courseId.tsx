@@ -400,7 +400,7 @@ function StudentsTab({ courseId }: { courseId: string }) {
       {!rows && <div className="text-white/50">Loading…</div>}
       {rows?.length === 0 && (
         <div className="rounded-xl border border-dashed border-white/10 p-8 text-center text-white/50">
-          No students yet. Share your join code to invite them.
+          No students yet. Add transaction IDs in Payments / Requests so students can request access.
         </div>
       )}
       <ul className="grid gap-2">

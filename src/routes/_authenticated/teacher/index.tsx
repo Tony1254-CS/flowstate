@@ -157,9 +157,6 @@ function TeacherHome() {
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-mono text-[11px] bg-black/40 border border-white/10 px-2 py-0.5 rounded tracking-widest">
-                    {c.join_code}
-                  </div>
                   <div className="text-[10px] mt-1">
                     {c.is_published
                       ? <span className="text-emerald-300">● Published</span>
