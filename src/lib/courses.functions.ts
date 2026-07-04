@@ -469,16 +469,6 @@ export const joinByCode = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     throw new Error("Classrooms now require a transaction-verified access request. Search for the classroom and submit your transaction ID.");
-    const code = data.code.toUpperCase().replace(/\s+/g, "");
-    const { data: course, error: ce } = await context.supabase
-      .from("courses").select("id, title").eq("join_code", code).maybeSingle();
-    if (ce) throw new Error(ce.message);
-    if (!course) throw new Error("No classroom found with that code.");
-    const { error } = await context.supabase
-      .from("enrollments")
-      .insert({ student_id: context.userId, course_id: course.id });
-    if (error && !/duplicate|already exists/i.test(error.message)) throw new Error(error.message);
-    return { courseId: course.id, title: course.title };
   });
 
 export const enrollInCourse = createServerFn({ method: "POST" })
@@ -486,10 +476,6 @@ export const enrollInCourse = createServerFn({ method: "POST" })
   .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     throw new Error("Classroom access requires a teacher-approved transaction ID request.");
-    const { error } = await context.supabase
-      .from("enrollments").insert({ student_id: context.userId, course_id: data.courseId });
-    if (error && !/duplicate|already exists/i.test(error.message)) throw new Error(error.message);
-    return { ok: true };
   });
 
 export const searchClassrooms = createServerFn({ method: "GET" })
@@ -574,6 +560,7 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
       requestId = (created as any).id;
     }
+    if (!requestId) throw new Error("Could not create enrollment request.");
 
     const { data: matches, error: matchError } = await supabaseAdmin
       .from("course_transaction_ids")
