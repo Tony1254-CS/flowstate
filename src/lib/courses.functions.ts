@@ -29,6 +29,24 @@ function chunkText(text: string, target = 800): string[] {
   return out;
 }
 
+function normalizeTransactionId(value: string) {
+  return value.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+function cleanSearch(value: string) {
+  return value.trim().replace(/[%,()]/g, "").slice(0, 80);
+}
+
+async function assertOwnsCourse(supabase: any, userId: string, courseId: string) {
+  const { data, error } = await supabase
+    .from("courses")
+    .select("id, teacher_id")
+    .eq("id", courseId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || data.teacher_id !== userId) throw new Error("Not your classroom");
+}
+
 // ==================== Teacher: classroom CRUD ====================
 
 export const listMyCourses = createServerFn({ method: "GET" })
