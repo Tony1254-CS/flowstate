@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
-  getCourseForTeacher, publishCourse, updateCourse, regenerateJoinCode,
+  getCourseForTeacher, publishCourse, updateCourse,
   listClassroomStudents, removeStudent, deleteLesson, listCourseAccess,
   addCourseTransactionId, deleteCourseTransactionId,
 } from "@/lib/courses.functions";
@@ -515,12 +515,6 @@ function SettingsTab({ course, onChange }: { course: any; onChange: () => void }
       await updateCourse({ data: { courseId: course.id, title, description, subject, level } });
       setMsg("Saved."); onChange();
     } catch (e: any) { setErr(e?.message ?? String(e)); }
-  }
-
-  async function regen() {
-    if (!confirm("Regenerate the join code? The old code will stop working.")) return;
-    await regenerateJoinCode({ data: { courseId: course.id } });
-    onChange();
   }
 
   return (
