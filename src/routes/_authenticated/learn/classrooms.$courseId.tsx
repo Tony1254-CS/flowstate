@@ -35,11 +35,10 @@ function ClassroomDetail() {
         <h1 className="text-2xl font-semibold mt-1">{course.title}</h1>
         <div className="text-sm text-white/60">by {course.teacher_name}</div>
         {course.description && <p className="mt-2 text-white/70 max-w-2xl">{course.description}</p>}
-        <div className="mt-4 grid grid-cols-4 gap-3 max-w-md">
+        <div className="mt-4 grid grid-cols-3 gap-3 max-w-md">
           <Metric label="Lessons" value={`${completed}/${lessons.length}`} />
           <Metric label="Minutes" value={`${totalMin}`} />
           <Metric label="Avg focus" value={avgFocus != null ? `${Math.round(avgFocus * 100)}%` : "—"} />
-          <Metric label="Code" value={course.join_code ?? "—"} mono />
         </div>
       </div>
 
