@@ -303,10 +303,10 @@ function LessonPage() {
         <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-6 leading-relaxed"
           style={{ borderColor: currentSegmentId ? meta.color + "55" : undefined, transition: "border-color 600ms" }}>
           {kind === "video_youtube" && data.lesson.source_url && (
-            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} />
+            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
           )}
           {kind === "video_upload" && data.lesson.source_storage_path && (
-            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
+            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
           )}
           {kind === "pdf" && data.lesson.source_storage_path && (
             <PdfView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
@@ -332,6 +332,13 @@ function LessonPage() {
               <WebcamModule enabled={cameraOn || demoMode} demoMode={demoMode} paused={sensingPaused} fpsCap={fpsCap}
                 onScores={ingestScores} onMetrics={(m) => setPerf(m)} />
             </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
+              <SensorMetric label="Video" value={kind.startsWith("video") ? playback.playing ? "playing" : playback.ended ? "ended" : "paused" : "reading"} tone={playback.playing ? "text-emerald-300" : "text-white/60"} />
+              <SensorMetric label="Face" value={demoMode ? "demo" : session.metrics.framesIngested > 0 ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || session.metrics.framesIngested > 0 ? "text-emerald-300" : "text-amber-300"} />
+              <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-white/60"} />
+              <SensorMetric label="Synced" value={currentSegmentId ? "yes" : "waiting"} tone={currentSegmentId ? "text-cyan-300" : "text-amber-300"} />
+            </div>
+            {lastFlushAt && <div className="mt-2 text-[11px] text-white/35">Last report sync {new Date(lastFlushAt).toLocaleTimeString()}</div>}
             <div className="mt-2 flex gap-2 text-xs">
               <button onClick={() => setCameraOn(!cameraOn)} className="px-2 py-1 rounded bg-white/10 hover:bg-white/15">
                 {cameraOn ? "Stop camera" : "Start camera"}
