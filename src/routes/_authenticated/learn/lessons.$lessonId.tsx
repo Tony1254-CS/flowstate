@@ -410,7 +410,16 @@ function TextView({ segments, onSegment }: { segments: any[]; onSegment: (id: st
   );
 }
 
-function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[]; onSegment: (id: string) => void }) {
+function SensorMetric({ label, value, tone }: { label: string; value: string; tone: string }) {
+  return (
+    <div className="rounded-md border border-white/10 bg-black/25 px-2 py-1.5">
+      <div className="uppercase tracking-widest text-white/35">{label}</div>
+      <div className={`font-semibold ${tone}`}>{value}</div>
+    </div>
+  );
+}
+
+function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void }) {
   const playerHostId = useRef(`yt-player-${Math.random().toString(36).slice(2)}`);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const videoId = useMemo(() => {
@@ -462,14 +471,18 @@ function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[
             poll = window.setInterval(() => {
               const player = playerRef.current;
               const seconds = Math.max(0, Math.floor(player?.getCurrentTime?.() ?? 0));
+              const state = player?.getPlayerState?.();
               setCurrentTime(seconds);
+              onPlayback({ playing: state === window.YT?.PlayerState?.PLAYING, currentTime: seconds, ended: state === window.YT?.PlayerState?.ENDED });
               updateSegmentForTime(seconds);
             }, 750);
           },
           onStateChange: () => {
             const player = playerRef.current;
             const seconds = Math.max(0, Math.floor(player?.getCurrentTime?.() ?? 0));
+            const state = player?.getPlayerState?.();
             setCurrentTime(seconds);
+            onPlayback({ playing: state === window.YT?.PlayerState?.PLAYING, currentTime: seconds, ended: state === window.YT?.PlayerState?.ENDED });
             updateSegmentForTime(seconds);
           },
         },
@@ -478,6 +491,7 @@ function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[
     return () => {
       cancelled = true;
       if (poll) window.clearInterval(poll);
+      onPlayback({ playing: false, currentTime: 0 });
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
@@ -510,7 +524,7 @@ function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[
   );
 }
 
-function VideoUploadView({ storagePath, segments, onSegment }: { storagePath: string; segments: any[]; onSegment: (id: string) => void }) {
+function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { storagePath: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -521,6 +535,7 @@ function VideoUploadView({ storagePath, segments, onSegment }: { storagePath: st
 
   function onTime(e: React.SyntheticEvent<HTMLVideoElement>) {
     const t = Math.floor(e.currentTarget.currentTime);
+    onPlayback({ playing: !e.currentTarget.paused && !e.currentTarget.ended, currentTime: t, ended: e.currentTarget.ended });
     const seg = findSegmentAtTime(segments, t);
     if (seg && seg.id !== active) { setActive(seg.id); onSegment(seg.id); }
   }
@@ -529,7 +544,7 @@ function VideoUploadView({ storagePath, segments, onSegment }: { storagePath: st
   if (!url) return <div className="text-white/50 text-sm">Loading video…</div>;
   return (
     <div>
-      <video src={url} controls onTimeUpdate={onTime} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
+      <video src={url} controls onTimeUpdate={onTime} onPlay={onTime} onPause={onTime} onEnded={onTime} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
       <div className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3 text-xs text-white/60">
         Auto-synced window: {active ? segments.find((s) => s.id === active)?.text.slice(0, 120) : "waiting for playback"}
       </div>
