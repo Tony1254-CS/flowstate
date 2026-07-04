@@ -177,6 +177,22 @@ function StudentDrilldown() {
                       Most watched: <span className="text-white/70">{s.mainSegment.label}</span> · {s.mainSegment.preview}
                     </div>
                   )}
+                  {s.windows?.length > 0 && (
+                    <div className="mt-3">
+                      <div className="mb-1 text-[10px] uppercase tracking-widest text-white/35">Window heatmap</div>
+                      <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.min(s.windows.length, 24)}, minmax(16px, 1fr))` }}>
+                        {s.windows.map((w: any) => {
+                          const bg = w.troublePct >= 50 ? "bg-red-500" : w.troublePct >= 30 ? "bg-orange-400" : w.troublePct >= 15 ? "bg-amber-300" : "bg-emerald-400";
+                          return (
+                            <div key={w.segmentId}
+                              title={`${w.label}: ${w.troublePct}% trouble, ${w.samples} samples`}
+                              className={`h-6 rounded-sm ${bg}`}
+                              style={{ opacity: Math.max(0.35, w.troublePct / 100) }} />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </li>
               );
             })}
