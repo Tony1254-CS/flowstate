@@ -2,7 +2,8 @@ import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   getCourseForTeacher, publishCourse, updateCourse, regenerateJoinCode,
-  listClassroomStudents, removeStudent, deleteLesson,
+  listClassroomStudents, removeStudent, deleteLesson, listCourseAccess,
+  addCourseTransactionId, deleteCourseTransactionId,
 } from "@/lib/courses.functions";
 import { getCourseInsights } from "@/lib/insights.functions";
 import {
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/teacher/courses/$courseId"
   component: CoursePage,
 });
 
-type Tab = "overview" | "lessons" | "students" | "insights" | "settings";
+type Tab = "overview" | "lessons" | "students" | "access" | "insights" | "settings";
 
 function CoursePage() {
   const { courseId } = useParams({ from: "/_authenticated/teacher/courses/$courseId" });
@@ -32,10 +33,6 @@ function CoursePage() {
 
   if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
-
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const shareUrl = `${origin}/learn?join=${data.course.join_code}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(shareUrl)}`;
 
   async function togglePublish() {
     await publishCourse({ data: { courseId, isPublished: !data.course.is_published } });
@@ -54,15 +51,8 @@ function CoursePage() {
           <p className="text-white/60 mt-1">{data.course.description}</p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] p-2">
-            <div className="text-xs text-white/50 pl-1">Join code</div>
-            <code className="px-2 py-1 rounded bg-black/40 font-mono tracking-widest text-cyan-300">
-              {data.course.join_code}
-            </code>
-            <button onClick={() => navigator.clipboard.writeText(data.course.join_code)}
-              className="text-xs text-white/60 hover:text-white px-2">Copy</button>
-            <button onClick={() => navigator.clipboard.writeText(shareUrl)}
-              className="text-xs text-white/60 hover:text-white px-2 border-l border-white/10">Copy link</button>
+          <div className="rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] px-3 py-2 text-xs text-cyan-100">
+            Access is transaction-verified from the Payments tab.
           </div>
           <div className="flex gap-2">
             <Link to="/teacher/live/$courseId" params={{ courseId }}
@@ -78,7 +68,7 @@ function CoursePage() {
       </div>
 
       <div className="mt-6 flex gap-2 border-b border-white/10 overflow-x-auto">
-        {(["overview", "lessons", "students", "insights", "settings"] as Tab[]).map((t) => (
+        {(["overview", "lessons", "students", "access", "insights", "settings"] as Tab[]).map((t) => (
           <button key={t} onClick={() => setTab(t)}
             className={`px-4 py-2 text-sm border-b-2 -mb-px whitespace-nowrap ${tab === t ? "border-cyan-300 text-white" : "border-transparent text-white/50 hover:text-white/80"}`}>
             {tabLabel(t)}
@@ -91,8 +81,9 @@ function CoursePage() {
         <LessonsTab courseId={courseId} lessons={data.lessons} onAdd={() => setShowUpload(true)} onChange={() => setRefreshKey((k) => k + 1)} />
       )}
       {tab === "students" && <StudentsTab courseId={courseId} />}
+      {tab === "access" && <AccessTab courseId={courseId} />}
       {tab === "insights" && <InsightsTab courseId={courseId} />}
-      {tab === "settings" && <SettingsTab course={data.course} shareUrl={shareUrl} qrUrl={qrUrl} onChange={() => setRefreshKey((k) => k + 1)} />}
+      {tab === "settings" && <SettingsTab course={data.course} onChange={() => setRefreshKey((k) => k + 1)} />}
 
       {showUpload && user && (
         <LessonUploadModal
@@ -110,6 +101,7 @@ function tabLabel(t: Tab) {
   return t === "overview" ? "Overview"
     : t === "lessons" ? "Lessons"
     : t === "students" ? "Students"
+    : t === "access" ? "Payments / Requests"
     : t === "insights" ? "Attention insights"
     : "Settings";
 }
