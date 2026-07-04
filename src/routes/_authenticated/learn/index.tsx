@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { joinByCode, enrollInCourse } from "@/lib/courses.functions";
+import { searchClassrooms, submitEnrollmentRequest } from "@/lib/courses.functions";
 import { getStudentDashboard } from "@/lib/learner.functions";
 import { useAuth } from "@/lib/use-auth";
 
@@ -19,8 +19,12 @@ function LearnHome() {
   const { displayName } = useAuth();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [code, setCode] = useState("");
-  const [joining, setJoining] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<any[]>([]);
+  const [selected, setSelected] = useState<any | null>(null);
+  const [transactionId, setTransactionId] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const [joinMsg, setJoinMsg] = useState<string | null>(null);
 
   async function load() {
@@ -31,24 +35,41 @@ function LearnHome() {
 
   useEffect(() => {
     if (search.join) {
-      setCode(search.join.toUpperCase());
-      joinByCode({ data: { code: search.join } })
-        .then((r) => { setJoinMsg(`Joined "${r.title}"`); void load(); nav({ to: "/learn", replace: true }); })
-        .catch((e) => setErr(e.message));
+      setJoinMsg("Classrooms now require a transaction ID. Search for the classroom and submit a request.");
+      nav({ to: "/learn", replace: true });
     } else if (search.course) {
-      enrollInCourse({ data: { courseId: search.course! } }).then(() => load()).catch(() => {});
+      setJoinMsg("Open access is disabled. Search for the classroom and submit your transaction ID.");
+      nav({ to: "/learn", replace: true });
     }
   }, [search.join, search.course]);
 
-  async function submitJoin(e: React.FormEvent) {
+  async function submitSearch(e: React.FormEvent) {
     e.preventDefault();
-    setJoining(true); setJoinMsg(null); setErr(null);
+    if (query.trim().length < 2) return;
+    setSearching(true); setJoinMsg(null); setErr(null);
     try {
-      const r = await joinByCode({ data: { code } });
-      setJoinMsg(`Joined "${r.title}"`); setCode("");
-      void load();
+      const rows = await searchClassrooms({ data: { query } });
+      setResults(rows as any[]);
+      if ((rows as any[]).length === 0) setJoinMsg("No matching classroom found.");
     } catch (e: any) { setErr(e?.message ?? String(e)); }
-    finally { setJoining(false); }
+    finally { setSearching(false); }
+  }
+
+  async function submitRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selected || transactionId.trim().length < 3) return;
+    setRequesting(true); setJoinMsg(null); setErr(null);
+    try {
+      const r = await submitEnrollmentRequest({ data: { courseId: selected.id, transactionId } });
+      setJoinMsg(r.message ?? "Request submitted.");
+      setTransactionId("");
+      if (r.status === "approved") {
+        setSelected(null);
+        setResults([]);
+        await load();
+      }
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
+    finally { setRequesting(false); }
   }
 
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
@@ -117,19 +138,44 @@ function LearnHome() {
       {/* Review + join */}
       <div className="grid md:grid-cols-[1fr_1fr] gap-4">
         <ReviewCard count={reviewCount} />
-        <form onSubmit={submitJoin} className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-          <div className="text-[10px] uppercase tracking-widest text-white/40">Join a classroom</div>
-          <div className="mt-3 flex gap-2">
-            <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="X7K9QP" maxLength={12}
-              className="flex-1 h-11 px-3 rounded-lg bg-black/40 border border-white/10 font-mono tracking-widest text-lg text-center" />
-            <button disabled={joining || code.length < 4}
+        <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+          <div className="text-[10px] uppercase tracking-widest text-white/40">Request classroom access</div>
+          <form onSubmit={submitSearch} className="mt-3 flex gap-2">
+            <input value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search teacher or classroom" maxLength={80}
+              className="flex-1 h-11 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+            <button disabled={searching || query.trim().length < 2}
               className="h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50">
-              {joining ? "…" : "Join"}
+              {searching ? "…" : "Search"}
             </button>
-          </div>
+          </form>
+          {results.length > 0 && (
+            <div className="mt-3 grid gap-2">
+              {results.map((r) => (
+                <button key={r.id} type="button" onClick={() => setSelected(r)}
+                  className={`text-left rounded-lg border p-3 transition-colors ${selected?.id === r.id ? "border-cyan-300/60 bg-cyan-300/[0.08]" : "border-white/10 bg-black/20 hover:border-cyan-300/30"}`}>
+                  <div className="font-medium">{r.title}</div>
+                  <div className="text-xs text-white/50">by {r.teacher_name ?? "Instructor"}{r.subject && ` · ${r.subject}`}</div>
+                </button>
+              ))}
+            </div>
+          )}
+          {selected && (
+            <form onSubmit={submitRequest} className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3">
+              <div className="text-xs text-cyan-200">Transaction ID for {selected.title}</div>
+              <div className="mt-2 flex gap-2">
+                <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)}
+                  placeholder="Payment transaction ID" maxLength={160}
+                  className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+                <button disabled={requesting || transactionId.trim().length < 3}
+                  className="h-10 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+                  {requesting ? "…" : "Request"}
+                </button>
+              </div>
+            </form>
+          )}
           {joinMsg && <div className="mt-2 text-xs text-emerald-300">{joinMsg}</div>}
-        </form>
+        </section>
       </div>
 
       {/* Classrooms */}
@@ -137,7 +183,7 @@ function LearnHome() {
         <h2 className="text-lg font-semibold mb-3">Your classrooms</h2>
         {classrooms.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/10 p-8 text-center text-white/50">
-            No classrooms yet. Ask your teacher for a join code.
+            No classrooms yet. Search for your teacher or classroom and submit your transaction ID.
           </div>
         ) : (
           <div className="grid md:grid-cols-2 gap-3">
