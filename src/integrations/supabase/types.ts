@@ -93,6 +93,57 @@ export type Database = {
           },
         ]
       }
+      course_transaction_ids: {
+        Row: {
+          course_id: string
+          created_at: string
+          id: string
+          normalized_transaction_id: string
+          teacher_id: string
+          transaction_id: string
+          updated_at: string
+          used_at: string | null
+          used_by: string | null
+        }
+        Insert: {
+          course_id: string
+          created_at?: string
+          id?: string
+          normalized_transaction_id: string
+          teacher_id: string
+          transaction_id: string
+          updated_at?: string
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          id?: string
+          normalized_transaction_id?: string
+          teacher_id?: string
+          transaction_id?: string
+          updated_at?: string
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_transaction_ids_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_transaction_ids_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       courses: {
         Row: {
           cover_url: string | null
@@ -141,6 +192,67 @@ export type Database = {
         }
         Relationships: []
       }
+      enrollment_requests: {
+        Row: {
+          course_id: string
+          created_at: string
+          id: string
+          matched_transaction_id: string | null
+          normalized_transaction_id: string
+          reviewed_at: string | null
+          status: string
+          student_id: string
+          transaction_id: string
+          updated_at: string
+        }
+        Insert: {
+          course_id: string
+          created_at?: string
+          id?: string
+          matched_transaction_id?: string | null
+          normalized_transaction_id: string
+          reviewed_at?: string | null
+          status?: string
+          student_id: string
+          transaction_id: string
+          updated_at?: string
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          id?: string
+          matched_transaction_id?: string | null
+          normalized_transaction_id?: string
+          reviewed_at?: string | null
+          status?: string
+          student_id?: string
+          transaction_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "enrollment_requests_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "enrollment_requests_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "enrollment_requests_matched_transaction_id_fkey"
+            columns: ["matched_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "course_transaction_ids"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       enrollments: {
         Row: {
           course_id: string
@@ -161,6 +273,13 @@ export type Database = {
           student_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "enrollments_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "enrollments_course_id_fkey"
             columns: ["course_id"]
@@ -267,6 +386,13 @@ export type Database = {
             foreignKeyName: "lesson_progress_course_id_fkey"
             columns: ["course_id"]
             isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_progress_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
             referencedRelation: "courses"
             referencedColumns: ["id"]
           },
@@ -317,6 +443,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "lessons_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "lessons_course_id_fkey"
             columns: ["course_id"]
@@ -397,6 +530,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "review_items_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "review_items_course_id_fkey"
             columns: ["course_id"]
@@ -589,6 +729,13 @@ export type Database = {
             foreignKeyName: "student_notes_course_id_fkey"
             columns: ["course_id"]
             isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_notes_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
             referencedRelation: "courses"
             referencedColumns: ["id"]
           },
@@ -649,6 +796,20 @@ export type Database = {
       }
     }
     Views: {
+      classroom_search: {
+        Row: {
+          cover_url: string | null
+          created_at: string | null
+          description: string | null
+          id: string | null
+          level: string | null
+          subject: string | null
+          teacher_id: string | null
+          teacher_name: string | null
+          title: string | null
+        }
+        Relationships: []
+      }
       segment_attention_stats: {
         Row: {
           confused_ratio: number | null
@@ -668,6 +829,13 @@ export type Database = {
           text: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "lessons_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "lessons_course_id_fkey"
             columns: ["course_id"]
