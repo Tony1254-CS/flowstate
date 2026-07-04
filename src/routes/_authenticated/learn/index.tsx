@@ -75,7 +75,7 @@ function LearnHome() {
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading your dashboard…</div>;
 
-  const { classrooms, continueCard, week, sparkline, streak, reviewCount, achievements } = data;
+  const { classrooms, continueCard, week, sparkline, streak, reviewCount, achievements, accessRequests } = data;
   const maxMin = Math.max(1, ...sparkline.map((d: any) => d.minutes));
 
   return (
@@ -209,6 +209,24 @@ function LearnHome() {
         )}
       </section>
 
+      {accessRequests?.length > 0 && (
+        <section>
+          <h2 className="text-lg font-semibold mb-3">Access requests</h2>
+          <div className="grid gap-2">
+            {accessRequests.map((r: any) => (
+              <div key={r.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-4 flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-medium">{r.course?.title ?? "Classroom"}</div>
+                  <div className="text-xs text-white/45">by {r.course?.teacher_name ?? "Instructor"} · requested {new Date(r.createdAt).toLocaleDateString()}</div>
+                  <div className="mt-1 font-mono text-[11px] text-white/35 break-all">{r.transactionId}</div>
+                </div>
+                <RequestStatus status={r.status} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Achievements */}
       <section>
         <h2 className="text-lg font-semibold mb-3">Achievements</h2>
@@ -264,6 +282,13 @@ function ReviewCard({ count }: { count: number }) {
       {count > 0 && <div className="mt-3 text-sm text-fuchsia-200">Start review →</div>}
     </Link>
   );
+}
+
+function RequestStatus({ status }: { status: string }) {
+  const cls = status === "approved" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+    : status === "pending" ? "border-amber-400/30 bg-amber-400/10 text-amber-200"
+    : "border-red-400/30 bg-red-400/10 text-red-200";
+  return <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-widest ${cls}`}>{status.replace(/_/g, " ")}</span>;
 }
 
 const BADGE_LABEL: Record<string, { label: string; emoji: string }> = {
