@@ -425,6 +425,7 @@ export const getStudentProgress = createServerFn({ method: "GET" })
     const segmentById = Object.fromEntries((segments ?? []).map((s: any) => [s.id, s]));
     const segmentAgg: Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; lastAt: string | null }> = {};
     const sessionAgg: Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; segmentCounts: Record<string, number> }> = {};
+    const sessionSegmentAgg: Record<string, Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number }>> = {};
     for (const sample of samples ?? []) {
       if (sample.segment_id) {
         segmentAgg[sample.segment_id] ||= { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, lastAt: null };
@@ -438,6 +439,13 @@ export const getStudentProgress = createServerFn({ method: "GET" })
       sess.total += 1;
       if ((sess as any)[sample.stable_state] !== undefined) (sess as any)[sample.stable_state] += 1;
       if (sample.segment_id) sess.segmentCounts[sample.segment_id] = (sess.segmentCounts[sample.segment_id] ?? 0) + 1;
+      if (sample.segment_id) {
+        sessionSegmentAgg[sample.session_id] ||= {};
+        sessionSegmentAgg[sample.session_id][sample.segment_id] ||= { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0 };
+        const windowRow = sessionSegmentAgg[sample.session_id][sample.segment_id];
+        windowRow.total += 1;
+        if ((windowRow as any)[sample.stable_state] !== undefined) (windowRow as any)[sample.stable_state] += 1;
+      }
     }
 
     const weakSegments = Object.entries(segmentAgg)
@@ -469,6 +477,24 @@ export const getStudentProgress = createServerFn({ method: "GET" })
       const agg = sessionAgg[s.id] ?? { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, segmentCounts: {} };
       const topSegmentId = Object.entries(agg.segmentCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
       const topSegment = topSegmentId ? segmentById[topSegmentId] : null;
+      const windows = Object.entries(sessionSegmentAgg[s.id] ?? {})
+        .map(([segmentId, row]) => {
+          const seg = segmentById[segmentId];
+          const trouble = row.total ? (row.confused + row.overloaded + row.stressed) / row.total : 0;
+          return {
+            segmentId,
+            label: segmentLabel(seg),
+            orderIndex: seg?.order_index ?? 0,
+            samples: row.total,
+            troublePct: Math.round(trouble * 100),
+            focusPct: row.total ? Math.round((row.focused / row.total) * 100) : 0,
+            confusedPct: row.total ? Math.round((row.confused / row.total) * 100) : 0,
+            overloadedPct: row.total ? Math.round((row.overloaded / row.total) * 100) : 0,
+            stressedPct: row.total ? Math.round((row.stressed / row.total) * 100) : 0,
+            preview: (seg?.text ?? "").slice(0, 120),
+          };
+        })
+        .sort((a, b) => a.orderIndex - b.orderIndex);
       return {
         id: s.id,
         lessonId: s.lesson_id,
@@ -480,6 +506,7 @@ export const getStudentProgress = createServerFn({ method: "GET" })
         confusedPct: agg.total ? Math.round((agg.confused / agg.total) * 100) : 0,
         overloadedPct: agg.total ? Math.round((agg.overloaded / agg.total) * 100) : 0,
         stressedPct: agg.total ? Math.round((agg.stressed / agg.total) * 100) : 0,
+        windows,
         mainSegment: topSegment ? { id: topSegment.id, label: segmentLabel(topSegment), preview: (topSegment.text ?? "").slice(0, 140) } : null,
       };
     });
