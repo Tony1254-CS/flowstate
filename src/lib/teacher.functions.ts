@@ -247,6 +247,34 @@ export const getClassroomOverview = createServerFn({ method: "GET" })
         };
       });
 
+    const heatmap = (lessons ?? [])
+      .filter((lesson: any) => lesson.kind === "video_youtube" || lesson.kind === "video_upload")
+      .map((lesson: any) => ({
+        lessonId: lesson.id,
+        title: lesson.title,
+        windows: (segments ?? [])
+          .filter((seg: any) => seg.lesson_id === lesson.id)
+          .sort((a: any, b: any) => (a.start_sec ?? a.order_index ?? 0) - (b.start_sec ?? b.order_index ?? 0))
+          .map((seg: any) => {
+            const stat = (stats ?? []).find((s: any) => s.segment_id === seg.id);
+            const confused = stat?.confused_ratio ?? 0;
+            const overloaded = stat?.overloaded_ratio ?? 0;
+            const stressed = stat?.stressed_ratio ?? 0;
+            const trouble = confused + overloaded + stressed;
+            return {
+              segmentId: seg.id,
+              label: segmentLabel(seg),
+              troublePct: Math.round(trouble * 100),
+              confusedPct: Math.round(confused * 100),
+              overloadedPct: Math.round(overloaded * 100),
+              stressedPct: Math.round(stressed * 100),
+              studentCount: stat?.student_count ?? 0,
+              preview: (seg.text ?? "").slice(0, 140),
+            };
+          }),
+      }))
+      .filter((lesson: any) => lesson.windows.length > 0);
+
     // 7-day focus sparkline
     const now = new Date();
     const buckets = Array.from({ length: 7 }, (_, i) => {
@@ -297,6 +325,7 @@ export const getClassroomOverview = createServerFn({ method: "GET" })
         ? Math.round(((progress ?? []).reduce((s: number, p: any) => s + (p.focus_rate || 0), 0) / (progress ?? []).length) * 100)
         : 0,
       hotspots: rankedHotspots,
+      heatmap,
       sparkline,
       grid: { lessons: lessons ?? [], rows: grid },
     };
