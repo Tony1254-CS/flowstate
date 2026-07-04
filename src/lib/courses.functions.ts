@@ -684,6 +684,23 @@ export const addCourseTransactionId = createServerFn({ method: "POST" })
       if (/duplicate|unique/i.test(error.message)) throw new Error("That transaction ID is already added for this classroom.");
       throw new Error(error.message);
     }
+    const created = row as any;
+    const { data: pending } = await supabase
+      .from("enrollment_requests" as any)
+      .select("id, student_id")
+      .eq("course_id", data.courseId)
+      .eq("normalized_transaction_id", normalizeTransactionId(transactionId))
+      .eq("status", "rejected")
+      .order("created_at", { ascending: true })
+      .limit(1);
+    const match = (pending as any[])?.[0];
+    if (match) {
+      const now = new Date().toISOString();
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.from("course_transaction_ids").update({ used_by: match.student_id, used_at: now }).eq("id", created.id);
+      await supabaseAdmin.from("enrollments").upsert({ student_id: match.student_id, course_id: data.courseId }, { onConflict: "student_id,course_id", ignoreDuplicates: true });
+      await supabaseAdmin.from("enrollment_requests").update({ status: "approved", matched_transaction_id: created.id, reviewed_at: now }).eq("id", match.id);
+    }
     return row;
   });
 
