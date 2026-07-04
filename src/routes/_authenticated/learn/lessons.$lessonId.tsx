@@ -54,6 +54,7 @@ export const Route = createFileRoute("/_authenticated/learn/lessons/$lessonId")(
 
 
 interface ChatMsg { role: "user" | "assistant"; content: string; }
+interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boolean; }
 
 function LessonPage() {
   const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
@@ -61,8 +62,34 @@ function LessonPage() {
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [currentSegmentId, setCurrentSegmentId] = useState<string | null>(null);
+  const [playback, setPlayback] = useState<PlaybackTelemetry>({ playing: false, currentTime: 0 });
+  const [samplesCaptured, setSamplesCaptured] = useState(0);
+  const [lastFlushAt, setLastFlushAt] = useState<number | null>(null);
 
-  const stableState = useStableState(session.state, 12000);
+  const bufferRef = useRef<Array<{
+    segment_id: string;
+    second_index: number;
+    stable_state: CognitiveState;
+    confidence: number;
+    raw_scores?: Record<string, number>;
+  }>>([]);
+  const secondRef = useRef(0);
+
+  const flushPendingSamples = useCallback(async (sid = sessionId) => {
+    if (!sid || bufferRef.current.length === 0) return 0;
+    const batch = bufferRef.current.splice(0, bufferRef.current.length);
+    try {
+      const r = await flushSamples({ data: { sessionId: sid, batch } });
+      setLastFlushAt(Date.now());
+      return r.inserted ?? batch.length;
+    } catch {
+      bufferRef.current.unshift(...batch);
+      return 0;
+    }
+  }, [sessionId]);
+
+  const stableState = useStableState(session.state, 4000);
 
   useEffect(() => { getLessonForStudent({ data: { lessonId } }).then(setData).catch((e) => setErr(e.message)); }, [lessonId]);
 
@@ -76,9 +103,10 @@ function LessonPage() {
   const endSessionOnce = useCallback(async (sid: string) => {
     if (endedRef.current) return;
     endedRef.current = true;
+    await flushPendingSamples(sid);
     try { await endStudySession({ data: { sessionId: sid } }); } catch { /* noop */ }
     setEndedSessionId(sid);
-  }, []);
+  }, [flushPendingSamples]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -109,23 +137,14 @@ function LessonPage() {
     return () => clearInterval(t);
   }, [stableState]);
 
-
-  // Current segment — driven either by scroll (text/pdf/images) or video time (video)
-  const [currentSegmentId, setCurrentSegmentId] = useState<string | null>(null);
-
   // Attention sample buffer
-  const bufferRef = useRef<Array<{
-    segment_id: string;
-    second_index: number;
-    stable_state: CognitiveState;
-    confidence: number;
-    raw_scores?: Record<string, number>;
-  }>>([]);
-  const secondRef = useRef(0);
   useEffect(() => {
     if (!sessionId) return;
+    const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
     const tick = window.setInterval(() => {
       if (!currentSegmentId || sensingPaused) return;
+      if (isVideoLesson && !playback.playing) return;
+      if (!cameraOn && !demoMode) return;
       bufferRef.current.push({
         segment_id: currentSegmentId,
         second_index: secondRef.current++,
@@ -135,14 +154,18 @@ function LessonPage() {
           Object.entries(session.scoresEMA ?? {}).filter(([, value]) => typeof value === "number"),
         ) as Record<string, number>,
       });
+      setSamplesCaptured((n) => n + 1);
     }, 1000);
     const flush = window.setInterval(async () => {
-      if (bufferRef.current.length === 0) return;
-      const batch = bufferRef.current.splice(0, bufferRef.current.length);
-      try { await flushSamples({ data: { sessionId, batch } }); } catch { /* keep going */ }
+      await flushPendingSamples(sessionId);
     }, 5000);
     return () => { clearInterval(tick); clearInterval(flush); };
-  }, [sessionId, currentSegmentId, stableState, session.confidence, session.scoresEMA, sensingPaused]);
+  }, [sessionId, currentSegmentId, stableState, session.confidence, session.scoresEMA, sensingPaused, data?.lesson?.kind, playback.playing, cameraOn, demoMode, flushPendingSamples]);
+
+  useEffect(() => {
+    const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
+    if (isVideoLesson && playback.playing && !cameraOn && !demoMode) setCameraOn(true);
+  }, [data?.lesson?.kind, playback.playing, cameraOn, demoMode, setCameraOn]);
 
   // AI tutor
   const [chat, setChat] = useState<ChatMsg[]>([]);
