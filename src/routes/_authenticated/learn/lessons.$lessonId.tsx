@@ -54,15 +54,42 @@ export const Route = createFileRoute("/_authenticated/learn/lessons/$lessonId")(
 
 
 interface ChatMsg { role: "user" | "assistant"; content: string; }
+interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boolean; }
 
 function LessonPage() {
   const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
-  const { session, ingestScores, cameraOn, setCameraOn, demoMode, setDemoMode, sensingPaused, setSensingPaused, fpsCap, setPerf } = useSession();
+  const { session, ingestScores, cameraOn, setCameraOn, demoMode, setDemoMode, sensingPaused, setSensingPaused, fpsCap, perf, setPerf } = useSession();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [currentSegmentId, setCurrentSegmentId] = useState<string | null>(null);
+  const [playback, setPlayback] = useState<PlaybackTelemetry>({ playing: false, currentTime: 0 });
+  const [samplesCaptured, setSamplesCaptured] = useState(0);
+  const [lastFlushAt, setLastFlushAt] = useState<number | null>(null);
 
-  const stableState = useStableState(session.state, 12000);
+  const bufferRef = useRef<Array<{
+    segment_id: string;
+    second_index: number;
+    stable_state: CognitiveState;
+    confidence: number;
+    raw_scores?: Record<string, number>;
+  }>>([]);
+  const secondRef = useRef(0);
+
+  const flushPendingSamples = useCallback(async (sid = sessionId) => {
+    if (!sid || bufferRef.current.length === 0) return 0;
+    const batch = bufferRef.current.splice(0, bufferRef.current.length);
+    try {
+      const r = await flushSamples({ data: { sessionId: sid, batch } });
+      setLastFlushAt(Date.now());
+      return r.inserted ?? batch.length;
+    } catch {
+      bufferRef.current.unshift(...batch);
+      return 0;
+    }
+  }, [sessionId]);
+
+  const stableState = useStableState(session.state, 4000);
 
   useEffect(() => { getLessonForStudent({ data: { lessonId } }).then(setData).catch((e) => setErr(e.message)); }, [lessonId]);
 
@@ -76,9 +103,10 @@ function LessonPage() {
   const endSessionOnce = useCallback(async (sid: string) => {
     if (endedRef.current) return;
     endedRef.current = true;
+    await flushPendingSamples(sid);
     try { await endStudySession({ data: { sessionId: sid } }); } catch { /* noop */ }
     setEndedSessionId(sid);
-  }, []);
+  }, [flushPendingSamples]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -109,23 +137,14 @@ function LessonPage() {
     return () => clearInterval(t);
   }, [stableState]);
 
-
-  // Current segment — driven either by scroll (text/pdf/images) or video time (video)
-  const [currentSegmentId, setCurrentSegmentId] = useState<string | null>(null);
-
   // Attention sample buffer
-  const bufferRef = useRef<Array<{
-    segment_id: string;
-    second_index: number;
-    stable_state: CognitiveState;
-    confidence: number;
-    raw_scores?: Record<string, number>;
-  }>>([]);
-  const secondRef = useRef(0);
   useEffect(() => {
     if (!sessionId) return;
+    const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
     const tick = window.setInterval(() => {
       if (!currentSegmentId || sensingPaused) return;
+      if (isVideoLesson && !playback.playing) return;
+      if (!demoMode && (!cameraOn || !perf.faceFound)) return;
       bufferRef.current.push({
         segment_id: currentSegmentId,
         second_index: secondRef.current++,
@@ -135,14 +154,18 @@ function LessonPage() {
           Object.entries(session.scoresEMA ?? {}).filter(([, value]) => typeof value === "number"),
         ) as Record<string, number>,
       });
+      setSamplesCaptured((n) => n + 1);
     }, 1000);
     const flush = window.setInterval(async () => {
-      if (bufferRef.current.length === 0) return;
-      const batch = bufferRef.current.splice(0, bufferRef.current.length);
-      try { await flushSamples({ data: { sessionId, batch } }); } catch { /* keep going */ }
+      await flushPendingSamples(sessionId);
     }, 5000);
     return () => { clearInterval(tick); clearInterval(flush); };
-  }, [sessionId, currentSegmentId, stableState, session.confidence, session.scoresEMA, sensingPaused]);
+  }, [sessionId, currentSegmentId, stableState, session.confidence, session.scoresEMA, sensingPaused, data?.lesson?.kind, playback.playing, cameraOn, demoMode, perf.faceFound, flushPendingSamples]);
+
+  useEffect(() => {
+    const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
+    if (isVideoLesson && playback.playing && !cameraOn && !demoMode) setCameraOn(true);
+  }, [data?.lesson?.kind, playback.playing, cameraOn, demoMode, setCameraOn]);
 
   // AI tutor
   const [chat, setChat] = useState<ChatMsg[]>([]);
@@ -280,10 +303,10 @@ function LessonPage() {
         <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-6 leading-relaxed"
           style={{ borderColor: currentSegmentId ? meta.color + "55" : undefined, transition: "border-color 600ms" }}>
           {kind === "video_youtube" && data.lesson.source_url && (
-            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} />
+            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
           )}
           {kind === "video_upload" && data.lesson.source_storage_path && (
-            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
+            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
           )}
           {kind === "pdf" && data.lesson.source_storage_path && (
             <PdfView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
@@ -309,6 +332,13 @@ function LessonPage() {
               <WebcamModule enabled={cameraOn || demoMode} demoMode={demoMode} paused={sensingPaused} fpsCap={fpsCap}
                 onScores={ingestScores} onMetrics={(m) => setPerf(m)} />
             </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
+              <SensorMetric label="Video" value={kind.startsWith("video") ? playback.playing ? "playing" : playback.ended ? "ended" : "paused" : "reading"} tone={playback.playing ? "text-emerald-300" : "text-white/60"} />
+              <SensorMetric label="Face" value={demoMode ? "demo" : perf.faceFound ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || perf.faceFound ? "text-emerald-300" : "text-amber-300"} />
+              <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-white/60"} />
+              <SensorMetric label="Synced" value={currentSegmentId ? "yes" : "waiting"} tone={currentSegmentId ? "text-cyan-300" : "text-amber-300"} />
+            </div>
+            {lastFlushAt && <div className="mt-2 text-[11px] text-white/35">Last report sync {new Date(lastFlushAt).toLocaleTimeString()}</div>}
             <div className="mt-2 flex gap-2 text-xs">
               <button onClick={() => setCameraOn(!cameraOn)} className="px-2 py-1 rounded bg-white/10 hover:bg-white/15">
                 {cameraOn ? "Stop camera" : "Start camera"}
@@ -380,7 +410,16 @@ function TextView({ segments, onSegment }: { segments: any[]; onSegment: (id: st
   );
 }
 
-function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[]; onSegment: (id: string) => void }) {
+function SensorMetric({ label, value, tone }: { label: string; value: string; tone: string }) {
+  return (
+    <div className="rounded-md border border-white/10 bg-black/25 px-2 py-1.5">
+      <div className="uppercase tracking-widest text-white/35">{label}</div>
+      <div className={`font-semibold ${tone}`}>{value}</div>
+    </div>
+  );
+}
+
+function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void }) {
   const playerHostId = useRef(`yt-player-${Math.random().toString(36).slice(2)}`);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const videoId = useMemo(() => {
@@ -432,14 +471,18 @@ function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[
             poll = window.setInterval(() => {
               const player = playerRef.current;
               const seconds = Math.max(0, Math.floor(player?.getCurrentTime?.() ?? 0));
+              const state = player?.getPlayerState?.();
               setCurrentTime(seconds);
+              onPlayback({ playing: state === window.YT?.PlayerState?.PLAYING, currentTime: seconds, ended: state === window.YT?.PlayerState?.ENDED });
               updateSegmentForTime(seconds);
             }, 750);
           },
           onStateChange: () => {
             const player = playerRef.current;
             const seconds = Math.max(0, Math.floor(player?.getCurrentTime?.() ?? 0));
+            const state = player?.getPlayerState?.();
             setCurrentTime(seconds);
+            onPlayback({ playing: state === window.YT?.PlayerState?.PLAYING, currentTime: seconds, ended: state === window.YT?.PlayerState?.ENDED });
             updateSegmentForTime(seconds);
           },
         },
@@ -448,6 +491,7 @@ function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[
     return () => {
       cancelled = true;
       if (poll) window.clearInterval(poll);
+      onPlayback({ playing: false, currentTime: 0 });
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
@@ -480,7 +524,7 @@ function YouTubeView({ url, segments, onSegment }: { url: string; segments: any[
   );
 }
 
-function VideoUploadView({ storagePath, segments, onSegment }: { storagePath: string; segments: any[]; onSegment: (id: string) => void }) {
+function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { storagePath: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -491,6 +535,7 @@ function VideoUploadView({ storagePath, segments, onSegment }: { storagePath: st
 
   function onTime(e: React.SyntheticEvent<HTMLVideoElement>) {
     const t = Math.floor(e.currentTarget.currentTime);
+    onPlayback({ playing: !e.currentTarget.paused && !e.currentTarget.ended, currentTime: t, ended: e.currentTarget.ended });
     const seg = findSegmentAtTime(segments, t);
     if (seg && seg.id !== active) { setActive(seg.id); onSegment(seg.id); }
   }
@@ -499,7 +544,7 @@ function VideoUploadView({ storagePath, segments, onSegment }: { storagePath: st
   if (!url) return <div className="text-white/50 text-sm">Loading video…</div>;
   return (
     <div>
-      <video src={url} controls onTimeUpdate={onTime} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
+      <video src={url} controls onTimeUpdate={onTime} onPlay={onTime} onPause={onTime} onEnded={onTime} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
       <div className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3 text-xs text-white/60">
         Auto-synced window: {active ? segments.find((s) => s.id === active)?.text.slice(0, 120) : "waiting for playback"}
       </div>

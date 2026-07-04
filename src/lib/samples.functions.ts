@@ -63,13 +63,13 @@ export const endStudySession = createServerFn({ method: "POST" })
       completed_at: completedAt,
     }, { onConflict: "student_id,lesson_id" });
 
-    // Seed review items for hard segments (confused+overloaded >= 30% of samples in that segment, min 3 samples)
+    // Seed review items for hard segments (confused+overloaded+stressed >= 30% of samples in that segment, min 3 samples)
     const perSeg: Record<string, { total: number; hard: number }> = {};
     for (const r of rows as any[]) {
       const k = r.segment_id as string;
       perSeg[k] ||= { total: 0, hard: 0 };
       perSeg[k].total++;
-      if (r.stable_state === "confused" || r.stable_state === "overloaded") perSeg[k].hard++;
+      if (r.stable_state === "confused" || r.stable_state === "overloaded" || r.stable_state === "stressed") perSeg[k].hard++;
     }
     const hardSegs = Object.entries(perSeg)
       .filter(([, v]) => v.total >= 3 && v.hard / v.total >= 0.3)

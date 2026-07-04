@@ -25,6 +25,19 @@ export const getStudentDashboard = createServerFn({ method: "GET" })
 
     const courseIds = enrolments.map((e) => e.course_id);
 
+    const { data: requestRows } = await supabase
+      .from("enrollment_requests" as any)
+      .select("id, course_id, transaction_id, status, reviewed_at, created_at")
+      .order("created_at", { ascending: false })
+      .limit(20);
+    const requestCourseIds = Array.from(new Set(((requestRows ?? []) as any[]).map((r) => r.course_id)));
+    const { data: requestCourses } = requestCourseIds.length
+      ? await supabase.from("classroom_search" as any)
+          .select("id, title, teacher_name, subject, level")
+          .in("id", requestCourseIds)
+      : { data: [] };
+    const requestCourseById = Object.fromEntries(((requestCourses ?? []) as any[]).map((c) => [c.id, c]));
+
     // Lessons for enrolled courses
     let lessonsByCourse: Record<string, any[]> = {};
     if (courseIds.length) {
@@ -142,6 +155,15 @@ export const getStudentDashboard = createServerFn({ method: "GET" })
       classrooms, continueCard, sparkline,
       week: { minutes: weekMinutes, sessions: (recentSessions ?? []).length, focusRate: weekFocusRate },
       streak, reviewCount, achievements: achievements ?? [],
+      accessRequests: ((requestRows ?? []) as any[]).map((r) => ({
+        id: r.id,
+        courseId: r.course_id,
+        transactionId: r.transaction_id,
+        status: r.status,
+        reviewedAt: r.reviewed_at,
+        createdAt: r.created_at,
+        course: requestCourseById[r.course_id] ?? null,
+      })),
     };
   });
 
@@ -152,7 +174,7 @@ export const getClassroomDetail = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: course } = await supabase.from("courses")
-      .select("id, title, description, subject, level, cover_url, teacher_id, join_code")
+      .select("id, title, description, subject, level, cover_url, teacher_id")
       .eq("id", data.courseId).maybeSingle();
     if (!course) throw new Error("Course not found");
     const { data: profile } = await supabase.from("profiles")

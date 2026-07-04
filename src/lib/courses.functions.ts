@@ -29,6 +29,24 @@ function chunkText(text: string, target = 800): string[] {
   return out;
 }
 
+function normalizeTransactionId(value: string) {
+  return value.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+function cleanSearch(value: string) {
+  return value.trim().replace(/[%,()]/g, "").slice(0, 80);
+}
+
+async function assertOwnsCourse(supabase: any, userId: string, courseId: string) {
+  const { data, error } = await supabase
+    .from("courses")
+    .select("id, teacher_id")
+    .eq("id", courseId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || data.teacher_id !== userId) throw new Error("Not your classroom");
+}
+
 // ==================== Teacher: classroom CRUD ====================
 
 export const listMyCourses = createServerFn({ method: "GET" })
@@ -450,25 +468,257 @@ export const joinByCode = createServerFn({ method: "POST" })
     z.object({ code: z.string().trim().min(4).max(12) }).parse(data),
   )
   .handler(async ({ data, context }) => {
-    const code = data.code.toUpperCase().replace(/\s+/g, "");
-    const { data: course, error: ce } = await context.supabase
-      .from("courses").select("id, title").eq("join_code", code).maybeSingle();
-    if (ce) throw new Error(ce.message);
-    if (!course) throw new Error("No classroom found with that code.");
-    const { error } = await context.supabase
-      .from("enrollments")
-      .insert({ student_id: context.userId, course_id: course.id });
-    if (error && !/duplicate|already exists/i.test(error.message)) throw new Error(error.message);
-    return { courseId: course.id, title: course.title };
+    throw new Error("Classrooms now require a transaction-verified access request. Search for the classroom and submit your transaction ID.");
   });
 
 export const enrollInCourse = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
-      .from("enrollments").insert({ student_id: context.userId, course_id: data.courseId });
-    if (error && !/duplicate|already exists/i.test(error.message)) throw new Error(error.message);
+    throw new Error("Classroom access requires a teacher-approved transaction ID request.");
+  });
+
+export const searchClassrooms = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { query: string }) =>
+    z.object({ query: z.string().trim().min(2).max(80) }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const q = cleanSearch(data.query);
+    if (q.length < 2) return [];
+    const pattern = `%${q}%`;
+    const { data: rows, error } = await context.supabase
+      .from("classroom_search" as any)
+      .select("id, title, description, subject, level, teacher_name, cover_url, created_at")
+      .or(`title.ilike.${pattern},subject.ilike.${pattern},level.ilike.${pattern},teacher_name.ilike.${pattern}`)
+      .order("created_at", { ascending: false })
+      .limit(12);
+    if (error) throw new Error(error.message);
+    return rows ?? [];
+  });
+
+export const submitEnrollmentRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string; transactionId: string }) =>
+    z.object({
+      courseId: z.string().uuid(),
+      transactionId: z.string().trim().min(3).max(160),
+    }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const normalized = normalizeTransactionId(data.transactionId);
+    const tx = data.transactionId.trim();
+
+    const { data: course, error: courseError } = await supabase
+      .from("courses")
+      .select("id, title, is_published")
+      .eq("id", data.courseId)
+      .maybeSingle();
+    if (courseError) throw new Error(courseError.message);
+    if (!course || !course.is_published) throw new Error("Classroom not available for requests.");
+
+    const { data: existingEnrollment } = await supabase
+      .from("enrollments")
+      .select("id")
+      .eq("student_id", userId)
+      .eq("course_id", data.courseId)
+      .maybeSingle();
+    if (existingEnrollment) return { status: "approved", courseId: data.courseId, title: course.title, message: "You are already in this classroom." };
+
+    const { data: ownRequest } = await supabase
+      .from("enrollment_requests" as any)
+      .select("id, status")
+      .eq("course_id", data.courseId)
+      .eq("student_id", userId)
+      .maybeSingle();
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const requestPatch = {
+      course_id: data.courseId,
+      student_id: userId,
+      transaction_id: tx,
+      normalized_transaction_id: normalized,
+      status: "pending",
+      matched_transaction_id: null,
+      reviewed_at: null,
+    };
+    let requestId = (ownRequest as any)?.id as string | undefined;
+    if (requestId) {
+      const { error } = await (supabaseAdmin as any)
+        .from("enrollment_requests")
+        .update(requestPatch)
+        .eq("id", requestId)
+        .eq("student_id", userId);
+      if (error) throw new Error(error.message);
+    } else {
+      const { data: created, error } = await supabase
+        .from("enrollment_requests" as any)
+        .insert(requestPatch)
+        .select("id")
+        .single();
+      if (error) throw new Error(error.message);
+      requestId = (created as any).id;
+    }
+    if (!requestId) throw new Error("Could not create enrollment request.");
+
+    const { data: matches, error: matchError } = await (supabaseAdmin as any)
+      .from("course_transaction_ids")
+      .select("id, used_by")
+      .eq("course_id", data.courseId)
+      .eq("normalized_transaction_id", normalized)
+      .limit(1);
+    if (matchError) throw new Error(matchError.message);
+    const match = matches?.[0] as { id: string; used_by: string | null } | undefined;
+
+    if (!match) {
+      await (supabaseAdmin as any)
+        .from("enrollment_requests")
+        .update({ status: "rejected", reviewed_at: new Date().toISOString() })
+        .eq("id", requestId);
+      return { status: "rejected", courseId: data.courseId, title: course.title, message: "That transaction ID does not match this classroom yet." };
+    }
+
+    if (match.used_by && match.used_by !== userId) {
+      await (supabaseAdmin as any)
+        .from("enrollment_requests")
+        .update({ status: "already_used", matched_transaction_id: match.id, reviewed_at: new Date().toISOString() })
+        .eq("id", requestId);
+      return { status: "already_used", courseId: data.courseId, title: course.title, message: "That transaction ID has already been used." };
+    }
+
+    const now = new Date().toISOString();
+    await (supabaseAdmin as any)
+      .from("course_transaction_ids")
+      .update({ used_by: userId, used_at: now })
+      .eq("id", match.id);
+    const { error: enrollError } = await supabaseAdmin
+      .from("enrollments")
+      .upsert({ student_id: userId, course_id: data.courseId }, { onConflict: "student_id,course_id", ignoreDuplicates: true });
+    if (enrollError) throw new Error(enrollError.message);
+    await (supabaseAdmin as any)
+      .from("enrollment_requests")
+      .update({ status: "approved", matched_transaction_id: match.id, reviewed_at: now })
+      .eq("id", requestId);
+
+    return { status: "approved", courseId: data.courseId, title: course.title, message: `Joined ${course.title}.` };
+  });
+
+export const listCourseAccess = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const [{ data: ids, error: idsError }, { data: requests, error: reqError }] = await Promise.all([
+      supabase
+        .from("course_transaction_ids" as any)
+        .select("id, transaction_id, used_by, used_at, created_at")
+        .eq("course_id", data.courseId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("enrollment_requests" as any)
+        .select("id, student_id, transaction_id, status, reviewed_at, created_at")
+        .eq("course_id", data.courseId)
+        .order("created_at", { ascending: false }),
+    ]);
+    if (idsError) throw new Error(idsError.message);
+    if (reqError) throw new Error(reqError.message);
+
+    const studentIds = Array.from(new Set([
+      ...((requests ?? []) as any[]).map((r) => r.student_id),
+      ...((ids ?? []) as any[]).map((r) => r.used_by).filter(Boolean),
+    ]));
+    const { data: profiles } = studentIds.length
+      ? await supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", studentIds)
+      : { data: [] };
+    const profileById = Object.fromEntries((profiles ?? []).map((p: any) => [p.user_id, p]));
+
+    return {
+      transactionIds: ((ids ?? []) as any[]).map((row) => ({
+        id: row.id,
+        transactionId: row.transaction_id,
+        usedAt: row.used_at,
+        createdAt: row.created_at,
+        usedBy: row.used_by ? {
+          id: row.used_by,
+          displayName: profileById[row.used_by]?.display_name ?? "Student",
+          avatarUrl: profileById[row.used_by]?.avatar_url ?? null,
+        } : null,
+      })),
+      requests: ((requests ?? []) as any[]).map((row) => ({
+        id: row.id,
+        transactionId: row.transaction_id,
+        status: row.status,
+        reviewedAt: row.reviewed_at,
+        createdAt: row.created_at,
+        student: {
+          id: row.student_id,
+          displayName: profileById[row.student_id]?.display_name ?? "Student",
+          avatarUrl: profileById[row.student_id]?.avatar_url ?? null,
+        },
+      })),
+    };
+  });
+
+export const addCourseTransactionId = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string; transactionId: string }) =>
+    z.object({ courseId: z.string().uuid(), transactionId: z.string().trim().min(3).max(160) }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const transactionId = data.transactionId.trim();
+    const { data: row, error } = await supabase
+      .from("course_transaction_ids" as any)
+      .insert({
+        course_id: data.courseId,
+        teacher_id: userId,
+        transaction_id: transactionId,
+        normalized_transaction_id: normalizeTransactionId(transactionId),
+      })
+      .select("id, transaction_id, created_at")
+      .single();
+    if (error) {
+      if (/duplicate|unique/i.test(error.message)) throw new Error("That transaction ID is already added for this classroom.");
+      throw new Error(error.message);
+    }
+    const created = row as any;
+    const { data: pending } = await supabase
+      .from("enrollment_requests" as any)
+      .select("id, student_id")
+      .eq("course_id", data.courseId)
+      .eq("normalized_transaction_id", normalizeTransactionId(transactionId))
+      .eq("status", "rejected")
+      .order("created_at", { ascending: true })
+      .limit(1);
+    const match = (pending as any[])?.[0];
+    if (match) {
+      const now = new Date().toISOString();
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await (supabaseAdmin as any).from("course_transaction_ids").update({ used_by: match.student_id, used_at: now }).eq("id", created.id);
+      await supabaseAdmin.from("enrollments").upsert({ student_id: match.student_id, course_id: data.courseId }, { onConflict: "student_id,course_id", ignoreDuplicates: true });
+      await (supabaseAdmin as any).from("enrollment_requests").update({ status: "approved", matched_transaction_id: created.id, reviewed_at: now }).eq("id", match.id);
+    }
+    return row;
+  });
+
+export const deleteCourseTransactionId = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string; transactionIdId: string }) =>
+    z.object({ courseId: z.string().uuid(), transactionIdId: z.string().uuid() }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const { error } = await supabase
+      .from("course_transaction_ids" as any)
+      .delete()
+      .eq("id", data.transactionIdId)
+      .eq("course_id", data.courseId)
+      .is("used_by", null);
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
