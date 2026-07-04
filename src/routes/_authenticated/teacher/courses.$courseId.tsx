@@ -205,6 +205,41 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
         )}
       </section>
 
+      {ov.heatmap?.length > 0 && (
+        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <h3 className="font-semibold">Video attention heatmap</h3>
+            <span className="text-xs text-white/40">Red windows = confused + overloaded + stressed</span>
+          </div>
+          <div className="mt-4 space-y-5">
+            {ov.heatmap.map((lesson: any) => (
+              <div key={lesson.lessonId}>
+                <div className="text-sm font-medium text-white/85">{lesson.title}</div>
+                <div className="mt-2 grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.min(lesson.windows.length, 24)}, minmax(18px, 1fr))` }}>
+                  {lesson.windows.map((w: any) => {
+                    const trouble = Math.min(100, w.troublePct);
+                    const bg = trouble >= 50 ? "bg-red-500" : trouble >= 30 ? "bg-orange-400" : trouble >= 15 ? "bg-amber-300" : w.studentCount > 0 ? "bg-emerald-400" : "bg-white/10";
+                    return (
+                      <div key={w.segmentId}
+                        title={`${w.label}: ${w.troublePct}% trouble, ${w.studentCount} students`}
+                        className={`h-8 rounded-sm border border-black/20 ${bg}`}
+                        style={{ opacity: w.studentCount > 0 ? Math.max(0.35, trouble / 100) : 0.35 }} />
+                    );
+                  })}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-white/45">
+                  {lesson.windows.filter((w: any) => w.troublePct >= 25).slice(0, 4).map((w: any) => (
+                    <span key={w.segmentId} className="rounded border border-red-400/20 bg-red-400/10 px-2 py-1">
+                      {w.label} · {w.troublePct}%
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Engagement grid */}
       {ov.grid.rows.length > 0 && (
         <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 overflow-x-auto">
