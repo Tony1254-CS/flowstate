@@ -400,9 +400,107 @@ function StudentsTab({ courseId }: { courseId: string }) {
   );
 }
 
+// ==================== ACCESS / REQUESTS ====================
+
+function AccessTab({ courseId }: { courseId: string }) {
+  const [data, setData] = useState<any | null>(null);
+  const [transactionId, setTransactionId] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function load() {
+    try { setData(await listCourseAccess({ data: { courseId } })); }
+    catch (e: any) { setErr(e?.message ?? String(e)); }
+  }
+  useEffect(() => { void load(); }, [courseId]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (transactionId.trim().length < 3) return;
+    setSaving(true); setErr(null); setMsg(null);
+    try {
+      await addCourseTransactionId({ data: { courseId, transactionId } });
+      setTransactionId("");
+      setMsg("Transaction ID added.");
+      await load();
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
+    finally { setSaving(false); }
+  }
+
+  async function remove(id: string) {
+    if (!confirm("Remove this unused transaction ID?")) return;
+    await deleteCourseTransactionId({ data: { courseId, transactionIdId: id } });
+    await load();
+  }
+
+  if (!data && !err) return <div className="mt-6 text-white/50">Loading access requests…</div>;
+
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <h3 className="font-semibold">Approved transaction IDs</h3>
+        <p className="mt-1 text-xs text-white/50">Students join automatically only when their submitted transaction ID matches one of these IDs.</p>
+        <form onSubmit={add} className="mt-4 flex gap-2">
+          <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)}
+            placeholder="Paste transaction ID" maxLength={160}
+            className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+          <button disabled={saving || transactionId.trim().length < 3}
+            className="h-10 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+            {saving ? "Adding…" : "Add"}
+          </button>
+        </form>
+        {msg && <div className="mt-2 text-xs text-emerald-300">{msg}</div>}
+        {err && <div className="mt-2 text-xs text-red-400">{err}</div>}
+        <div className="mt-4 space-y-2">
+          {data?.transactionIds.length === 0 && <div className="text-sm text-white/40">No transaction IDs added yet.</div>}
+          {data?.transactionIds.map((tx: any) => (
+            <div key={tx.id} className="rounded-lg border border-white/10 bg-black/25 p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-mono text-sm text-white/80 truncate">{tx.transactionId}</div>
+                <div className="text-xs text-white/40">
+                  {tx.usedBy ? `Used by ${tx.usedBy.displayName}` : "Available"}
+                </div>
+              </div>
+              {!tx.usedBy && <button onClick={() => remove(tx.id)} className="text-xs text-white/40 hover:text-red-300">Remove</button>}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <h3 className="font-semibold">Student requests</h3>
+        <p className="mt-1 text-xs text-white/50">Approved requests are enrolled automatically after a matching transaction ID is found.</p>
+        <div className="mt-4 space-y-2">
+          {data?.requests.length === 0 && <div className="text-sm text-white/40">No requests yet.</div>}
+          {data?.requests.map((r: any) => (
+            <div key={r.id} className="rounded-lg border border-white/10 bg-black/25 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-medium">{r.student.displayName}</div>
+                  <div className="text-xs text-white/40">Requested {new Date(r.createdAt).toLocaleString()}</div>
+                </div>
+                <StatusBadge status={r.status} />
+              </div>
+              <div className="mt-2 font-mono text-xs text-white/55 break-all">{r.transactionId}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const cls = status === "approved" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+    : status === "pending" ? "border-amber-400/30 bg-amber-400/10 text-amber-200"
+    : "border-red-400/30 bg-red-400/10 text-red-200";
+  return <span className={`rounded-full border px-2 py-1 text-[10px] uppercase tracking-widest ${cls}`}>{status.replace(/_/g, " ")}</span>;
+}
+
 // ==================== SETTINGS ====================
 
-function SettingsTab({ course, shareUrl, qrUrl, onChange }: { course: any; shareUrl: string; qrUrl: string; onChange: () => void }) {
+function SettingsTab({ course, onChange }: { course: any; onChange: () => void }) {
   const [title, setTitle] = useState(course.title);
   const [description, setDescription] = useState(course.description ?? "");
   const [subject, setSubject] = useState(course.subject ?? "");
@@ -426,7 +524,7 @@ function SettingsTab({ course, shareUrl, qrUrl, onChange }: { course: any; share
   }
 
   return (
-    <div className="mt-6 grid gap-6 md:grid-cols-[1fr_260px]">
+    <div className="mt-6 grid gap-6">
       <form onSubmit={save} className="grid gap-3">
         <label className="text-xs text-white/60">Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} required
@@ -446,17 +544,11 @@ function SettingsTab({ course, shareUrl, qrUrl, onChange }: { course: any; share
         </label>
         <div className="flex gap-3 items-center">
           <button className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">Save changes</button>
-          <button type="button" onClick={regen} className="h-10 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-sm">Regenerate join code</button>
         </div>
         {msg && <div className="text-sm text-emerald-300">{msg}</div>}
         {err && <div className="text-sm text-red-400">{err}</div>}
       </form>
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-center">
-        <div className="text-xs uppercase tracking-widest text-white/50">Invite via QR</div>
-        <img src={qrUrl} alt="Classroom QR" className="mx-auto mt-3 rounded-lg bg-white p-2" />
-        <div className="mt-3 text-[11px] text-white/50 break-all">{shareUrl}</div>
-      </div>
     </div>
   );
 }
