@@ -545,7 +545,7 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
     };
     let requestId = (ownRequest as any)?.id as string | undefined;
     if (requestId) {
-      const { error } = await supabaseAdmin
+      const { error } = await (supabaseAdmin as any)
         .from("enrollment_requests")
         .update(requestPatch)
         .eq("id", requestId)
@@ -562,7 +562,7 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
     }
     if (!requestId) throw new Error("Could not create enrollment request.");
 
-    const { data: matches, error: matchError } = await supabaseAdmin
+    const { data: matches, error: matchError } = await (supabaseAdmin as any)
       .from("course_transaction_ids")
       .select("id, used_by")
       .eq("course_id", data.courseId)
@@ -572,7 +572,7 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
     const match = matches?.[0] as { id: string; used_by: string | null } | undefined;
 
     if (!match) {
-      await supabaseAdmin
+      await (supabaseAdmin as any)
         .from("enrollment_requests")
         .update({ status: "rejected", reviewed_at: new Date().toISOString() })
         .eq("id", requestId);
@@ -580,7 +580,7 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
     }
 
     if (match.used_by && match.used_by !== userId) {
-      await supabaseAdmin
+      await (supabaseAdmin as any)
         .from("enrollment_requests")
         .update({ status: "already_used", matched_transaction_id: match.id, reviewed_at: new Date().toISOString() })
         .eq("id", requestId);
@@ -588,7 +588,7 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
     }
 
     const now = new Date().toISOString();
-    await supabaseAdmin
+    await (supabaseAdmin as any)
       .from("course_transaction_ids")
       .update({ used_by: userId, used_at: now })
       .eq("id", match.id);
@@ -596,7 +596,7 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
       .from("enrollments")
       .upsert({ student_id: userId, course_id: data.courseId }, { onConflict: "student_id,course_id", ignoreDuplicates: true });
     if (enrollError) throw new Error(enrollError.message);
-    await supabaseAdmin
+    await (supabaseAdmin as any)
       .from("enrollment_requests")
       .update({ status: "approved", matched_transaction_id: match.id, reviewed_at: now })
       .eq("id", requestId);
@@ -697,9 +697,9 @@ export const addCourseTransactionId = createServerFn({ method: "POST" })
     if (match) {
       const now = new Date().toISOString();
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await supabaseAdmin.from("course_transaction_ids").update({ used_by: match.student_id, used_at: now }).eq("id", created.id);
+      await (supabaseAdmin as any).from("course_transaction_ids").update({ used_by: match.student_id, used_at: now }).eq("id", created.id);
       await supabaseAdmin.from("enrollments").upsert({ student_id: match.student_id, course_id: data.courseId }, { onConflict: "student_id,course_id", ignoreDuplicates: true });
-      await supabaseAdmin.from("enrollment_requests").update({ status: "approved", matched_transaction_id: created.id, reviewed_at: now }).eq("id", match.id);
+      await (supabaseAdmin as any).from("enrollment_requests").update({ status: "approved", matched_transaction_id: created.id, reviewed_at: now }).eq("id", match.id);
     }
     return row;
   });
