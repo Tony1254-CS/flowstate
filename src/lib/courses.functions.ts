@@ -758,8 +758,16 @@ export const getLessonForStudent = createServerFn({ method: "GET" })
     const { data: lesson, error } = await supabase
       .from("lessons")
       .select("id, title, kind, source_url, source_storage_path, course_id, courses:course_id(id, title)")
-      .eq("id", data.lessonId).single();
+      .eq("id", data.lessonId)
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (!lesson) {
+      return {
+        lesson: null,
+        segments: [],
+        unavailableReason: "Lesson not found or you do not have access to it.",
+      };
+    }
     const { data: segments } = await supabase
       .from("segments")
       .select("id, order_index, kind, text, page_number, start_sec, end_sec, thumbnail_url")
