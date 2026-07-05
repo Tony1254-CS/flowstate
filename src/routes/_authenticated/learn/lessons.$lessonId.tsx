@@ -119,11 +119,16 @@ function LessonPage() {
     scoresEMA: session.scoresEMA,
   };
 
-  useEffect(() => { getLessonForStudent({ data: { lessonId } }).then(setData).catch((e) => setErr(e.message)); }, [lessonId]);
+  useEffect(() => {
+    setErr(null);
+    setData(null);
+    getLessonForStudent({ data: { lessonId } }).then(setData).catch((e) => setErr(e.message));
+  }, [lessonId]);
 
   useEffect(() => {
+    if (data?.lesson === null) return;
     startStudySession({ data: { lessonId } }).then((r) => setSessionId(r.sessionId)).catch(() => {});
-  }, [lessonId]);
+  }, [lessonId, data?.lesson]);
 
   // Session summary modal state
   const [endedSessionId, setEndedSessionId] = useState<string | null>(null);
@@ -253,6 +258,17 @@ function LessonPage() {
 
   if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
+  if (!data.lesson) {
+    return (
+      <div className="max-w-4xl mx-auto p-8">
+        <Link to="/learn" className="text-sm text-white/50 hover:text-white">← Back to dashboard</Link>
+        <div className="mt-6 rounded-2xl border border-amber-300/25 bg-amber-300/5 p-6 text-amber-50">
+          <h1 className="text-xl font-semibold">Lesson unavailable</h1>
+          <p className="mt-2 text-sm text-amber-100/75">{data.unavailableReason ?? "This lesson is not available for your account."}</p>
+        </div>
+      </div>
+    );
+  }
 
   const meta = STATE_META[stableState];
   const kind = data.lesson.kind as string;
