@@ -54,7 +54,8 @@ export const Route = createFileRoute("/_authenticated/learn/lessons/$lessonId")(
 
 
 interface ChatMsg { role: "user" | "assistant"; content: string; }
-interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boolean; }
+type VideoStatus = "loading" | "ready" | "playing" | "paused" | "ended" | "error";
+interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boolean; status?: VideoStatus; }
 
 function LessonPage() {
   const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
@@ -189,8 +190,8 @@ function LessonPage() {
 
   useEffect(() => {
     const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
-    if (isVideoLesson && playback.playing && !cameraOn && !demoMode) setCameraOn(true);
-  }, [data?.lesson?.kind, playback.playing, cameraOn, demoMode, setCameraOn]);
+    if (isVideoLesson && currentSegmentId && !cameraOn && !demoMode) setCameraOn(true);
+  }, [data?.lesson?.kind, currentSegmentId, cameraOn, demoMode, setCameraOn]);
 
   // AI tutor
   const [chat, setChat] = useState<ChatMsg[]>([]);
@@ -260,6 +261,14 @@ function LessonPage() {
     ? Math.max(1, data.segments.findIndex((s: any) => s.id === currentSegmentId) + 1) : 0;
   const percent = totalSegs > 0 ? Math.round((seenCount / totalSegs) * 100) : 0;
   const mm = Math.floor(elapsedSec / 60), ss = elapsedSec % 60;
+  const videoStatus = kind.startsWith("video")
+    ? playback.status ?? (playback.playing ? "playing" : playback.ended ? "ended" : currentSegmentId ? "ready" : "loading")
+    : "reading";
+  const videoTone = videoStatus === "playing" ? "text-emerald-300"
+    : videoStatus === "ready" ? "text-cyan-300"
+    : videoStatus === "error" ? "text-red-300"
+    : videoStatus === "loading" ? "text-amber-300"
+    : "text-white/60";
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
@@ -358,7 +367,7 @@ function LessonPage() {
                 onScores={ingestScores} onMetrics={handleSensorMetrics} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
-              <SensorMetric label="Video" value={kind.startsWith("video") ? playback.playing ? "playing" : playback.ended ? "ended" : "paused" : "reading"} tone={playback.playing ? "text-emerald-300" : "text-white/60"} />
+              <SensorMetric label="Video" value={videoStatus} tone={videoTone} />
               <SensorMetric label="Face" value={demoMode ? "demo" : perf.faceFound ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || perf.faceFound ? "text-emerald-300" : "text-amber-300"} />
               <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-white/60"} />
               <SensorMetric label="Synced" value={currentSegmentId ? "yes" : "waiting"} tone={currentSegmentId ? "text-cyan-300" : "text-amber-300"} />
@@ -451,6 +460,8 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
   const videoId = useMemo(() => parseYouTubeVideoId(url), [url]);
   const [active, setActive] = useState<string | null>(segments[0]?.id ?? null);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const [fallbackMode, setFallbackMode] = useState(true);
+  const [status, setStatus] = useState<VideoStatus>("loading");
   const activeRef = useRef<string | null>(segments[0]?.id ?? null);
   const [currentTime, setCurrentTime] = useState(0);
 
@@ -469,65 +480,100 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
       activeRef.current = segments[0].id;
       setActive(segments[0].id);
       onSegment(segments[0].id);
+      onPlayback({ playing: false, currentTime: 0, status: videoId ? "loading" : "error" });
     }
-  }, [segments, onSegment]);
+  }, [segments, onSegment, onPlayback, videoId]);
 
   useEffect(() => {
     if (!videoId) {
       setPlayerError("This YouTube link is invalid or unsupported.");
-      onPlayback({ playing: false, currentTime: 0 });
+      setStatus("error");
+      onPlayback({ playing: false, currentTime: 0, status: "error" });
       return;
     }
     setPlayerError(null);
+    setFallbackMode(true);
+    setStatus("loading");
+    onPlayback({ playing: false, currentTime: 0, status: "loading" });
     let cancelled = false;
     let poll: number | null = null;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled && !playerRef.current) {
+        setFallbackMode(true);
+        setStatus("ready");
+        onPlayback({ playing: false, currentTime: 0, status: "ready" });
+      }
+    }, 2200);
     loadYouTubeApi().then(() => {
       if (cancelled || !window.YT?.Player) return;
+      window.clearTimeout(fallbackTimer);
       const mountPlayer = () => {
         const host = document.getElementById(playerHostId);
         if (cancelled || !host || !window.YT?.Player) return;
         playerRef.current?.destroy?.();
-        playerRef.current = new window.YT.Player(playerHostId, {
-        videoId,
-        playerVars: {
-          rel: 0,
-          modestbranding: 1,
-          playsinline: 1,
-          origin: window.location.origin,
-        },
-        events: {
-          onReady: () => {
-            poll = window.setInterval(() => {
+        try {
+          playerRef.current = new window.YT.Player(playerHostId, {
+          videoId,
+          playerVars: {
+            rel: 0,
+            modestbranding: 1,
+            playsinline: 1,
+            origin: window.location.origin,
+          },
+          events: {
+            onReady: () => {
+              setFallbackMode(false);
+              setStatus("ready");
+              onPlayback({ playing: false, currentTime: 0, status: "ready" });
+              updateSegmentForTime(0);
+              poll = window.setInterval(() => {
+                const player = playerRef.current;
+                const seconds = Math.max(0, Math.floor(player?.getCurrentTime?.() ?? 0));
+                const state = player?.getPlayerState?.();
+                const nextStatus = state === window.YT?.PlayerState?.PLAYING ? "playing"
+                  : state === window.YT?.PlayerState?.ENDED ? "ended"
+                  : state === window.YT?.PlayerState?.PAUSED ? "paused"
+                  : "ready";
+                setCurrentTime(seconds);
+                setStatus(nextStatus);
+                onPlayback({ playing: nextStatus === "playing", currentTime: seconds, ended: nextStatus === "ended", status: nextStatus });
+                updateSegmentForTime(seconds);
+              }, 750);
+            },
+            onStateChange: () => {
               const player = playerRef.current;
               const seconds = Math.max(0, Math.floor(player?.getCurrentTime?.() ?? 0));
               const state = player?.getPlayerState?.();
+              const nextStatus = state === window.YT?.PlayerState?.PLAYING ? "playing"
+                : state === window.YT?.PlayerState?.ENDED ? "ended"
+                : state === window.YT?.PlayerState?.PAUSED ? "paused"
+                : "ready";
               setCurrentTime(seconds);
-              onPlayback({ playing: state === window.YT?.PlayerState?.PLAYING, currentTime: seconds, ended: state === window.YT?.PlayerState?.ENDED });
+              setStatus(nextStatus);
+              onPlayback({ playing: nextStatus === "playing", currentTime: seconds, ended: nextStatus === "ended", status: nextStatus });
               updateSegmentForTime(seconds);
-            }, 750);
+            },
+            onError: () => {
+              setStatus("error");
+              setPlayerError("This YouTube video cannot be embedded here. Check the link or use a public embeddable video.");
+              onPlayback({ playing: false, currentTime: 0, status: "error" });
+            },
           },
-          onStateChange: () => {
-            const player = playerRef.current;
-            const seconds = Math.max(0, Math.floor(player?.getCurrentTime?.() ?? 0));
-            const state = player?.getPlayerState?.();
-            setCurrentTime(seconds);
-            onPlayback({ playing: state === window.YT?.PlayerState?.PLAYING, currentTime: seconds, ended: state === window.YT?.PlayerState?.ENDED });
-            updateSegmentForTime(seconds);
-          },
-          onError: () => {
-            setPlayerError("This YouTube video cannot be embedded here. Check the link or use a public embeddable video.");
-            onPlayback({ playing: false, currentTime: 0 });
-          },
-        },
-      });
+          });
+        } catch {
+          setFallbackMode(true);
+          setStatus("ready");
+          onPlayback({ playing: false, currentTime: 0, status: "ready" });
+        }
       };
       if (document.getElementById(playerHostId)) mountPlayer();
       else window.requestAnimationFrame(mountPlayer);
     });
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
       if (poll) window.clearInterval(poll);
-      onPlayback({ playing: false, currentTime: 0 });
+      onPlayback({ playing: false, currentTime: 0, status: "paused" });
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
@@ -538,10 +584,25 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
   return (
     <div>
       {videoId && (
-        <div className="aspect-video mb-4 rounded-lg overflow-hidden border border-white/10">
-          <div id={playerHostId} className="w-full h-full" />
+        <div className="relative aspect-video mb-4 rounded-lg overflow-hidden border border-white/10 bg-black">
+          <div id={playerHostId} className={fallbackMode ? "absolute inset-0 h-full w-full opacity-0 pointer-events-none" : "h-full w-full"} />
+          {fallbackMode && (
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`}
+              title="Lesson video"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+              className="absolute inset-0 h-full w-full"
+              onLoad={() => {
+                setStatus("ready");
+                onPlayback({ playing: false, currentTime: 0, status: "ready" });
+                updateSegmentForTime(0);
+              }}
+            />
+          )}
         </div>
       )}
+      <VideoStatusStrip status={status} detail={fallbackMode ? "fallback player" : "time synced"} />
       {playerError && (
         <div className="mb-4 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">
           {playerError}
@@ -570,21 +631,34 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
   const [err, setErr] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
+  const [status, setStatus] = useState<VideoStatus>("loading");
   useEffect(() => {
+    setUrl(null);
+    setErr(null);
+    setStatus("loading");
+    onPlayback({ playing: false, currentTime: 0, status: "loading" });
     getMediaSignedUrl({ data: { storagePath, expiresIn: 60 * 60 * 2 } })
-      .then((r) => setUrl(r.url)).catch((e) => setErr(e.message));
-  }, [storagePath]);
+      .then((r) => setUrl(r.url)).catch((e) => {
+        setStatus("error");
+        setErr(e.message);
+        onPlayback({ playing: false, currentTime: 0, status: "error" });
+      });
+  }, [storagePath, onPlayback]);
 
   function onTime(e: React.SyntheticEvent<HTMLVideoElement>) {
     const t = Math.floor(e.currentTarget.currentTime);
+    const nextStatus: VideoStatus = e.currentTarget.ended ? "ended" : e.currentTarget.paused ? "paused" : "playing";
     setCurrentTime(t);
-    onPlayback({ playing: !e.currentTarget.paused && !e.currentTarget.ended, currentTime: t, ended: e.currentTarget.ended });
+    setStatus(nextStatus);
+    onPlayback({ playing: nextStatus === "playing", currentTime: t, ended: nextStatus === "ended", status: nextStatus });
     const seg = findSegmentAtTime(segments, t);
     if (seg && seg.id !== active) { setActive(seg.id); onSegment(seg.id); }
   }
 
   function onLoaded(e: React.SyntheticEvent<HTMLVideoElement>) {
-    onTime(e);
+    setStatus("ready");
+    setCurrentTime(0);
+    onPlayback({ playing: false, currentTime: 0, status: "ready" });
     const first = segments[0];
     if (first && !active) { setActive(first.id); onSegment(first.id); }
   }
@@ -593,7 +667,12 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
   if (!url) return <div className="text-white/50 text-sm">Loading video…</div>;
   return (
     <div>
-      <video src={url} controls onLoadedMetadata={onLoaded} onTimeUpdate={onTime} onPlay={onTime} onPause={onTime} onSeeked={onTime} onEnded={onTime} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
+      <video src={url} controls onLoadedMetadata={onLoaded} onTimeUpdate={onTime} onPlay={onTime} onPause={onTime} onSeeked={onTime} onEnded={onTime} onError={() => {
+        setStatus("error");
+        setErr("The uploaded video file could not be played. Try re-uploading it in a browser-supported format like MP4/H.264.");
+        onPlayback({ playing: false, currentTime, status: "error" });
+      }} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
+      <VideoStatusStrip status={status} detail="time synced" />
       <div className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3 text-xs text-white/60">
         <div className="flex items-center justify-between gap-3">
           <span className="uppercase tracking-widest text-cyan-200">Auto-synced window</span>
@@ -607,15 +686,30 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
   );
 }
 
+function VideoStatusStrip({ status, detail }: { status: VideoStatus; detail: string }) {
+  const tone = status === "playing" ? "bg-emerald-400 text-black"
+    : status === "ready" ? "bg-cyan-300 text-black"
+    : status === "error" ? "bg-red-400 text-black"
+    : status === "loading" ? "bg-amber-300 text-black"
+    : "bg-white/15 text-white/75";
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs">
+      <span className={`rounded px-2 py-1 font-semibold uppercase tracking-widest ${tone}`}>{status}</span>
+      <span className="text-white/45">{detail}</span>
+    </div>
+  );
+}
+
 function parseYouTubeVideoId(rawUrl: string) {
   try {
     const u = new URL(rawUrl.trim());
     const host = u.hostname.replace(/^www\./, "");
-    if (host === "youtu.be") return u.pathname.split("/").filter(Boolean)[0] ?? "";
+    const cleanId = (value: string | null | undefined) => (value ?? "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+    if (host === "youtu.be") return cleanId(u.pathname.split("/").filter(Boolean)[0]);
     if (!host.includes("youtube.com")) return "";
-    if (u.pathname.startsWith("/embed/")) return u.pathname.split("/").filter(Boolean)[1] ?? "";
-    if (u.pathname.startsWith("/shorts/")) return u.pathname.split("/").filter(Boolean)[1] ?? "";
-    return u.searchParams.get("v") ?? "";
+    if (u.pathname.startsWith("/embed/")) return cleanId(u.pathname.split("/").filter(Boolean)[1]);
+    if (u.pathname.startsWith("/shorts/")) return cleanId(u.pathname.split("/").filter(Boolean)[1]);
+    return cleanId(u.searchParams.get("v"));
   } catch {
     return "";
   }

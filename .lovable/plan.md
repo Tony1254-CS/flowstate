@@ -1,119 +1,47 @@
-## Correct target
+## Plan: make the student lesson video drive real synchronization
 
-This fix is for the **student lesson watch page**: `/learn/lessons/:lessonId`.
+I will fix the **student lesson watch page** at `/learn/lessons/:lessonId`, because that is where students watch YouTube/uploaded videos and where attention samples must be generated.
 
-Students watch uploaded videos or YouTube lessons there. The teacher dashboard only receives data after the student page successfully renders the video, tracks the current video window, captures cognitive samples, and flushes them to the backend.
+### 1. Make the video always visibly render
+- Replace the fragile YouTube API-only mount with a safer player flow:
+  - keep the SSR-safe `useId()` container
+  - add a **direct YouTube iframe fallback** so the lesson does not stay as an empty black box if the YouTube JS API fails
+  - support `watch`, `youtu.be`, `embed`, and `shorts` links
+  - show a clear error if the link is invalid/private/not embeddable
+- For uploaded videos:
+  - keep signed URL loading
+  - show loading/error/ready state clearly
+  - handle video source load failures instead of silently leaving the panel blank
 
-## Problem to fix
+### 2. Keep synchronization tied to real playback time
+- YouTube: poll the player time when the API is available; if fallback iframe is used, still initialize the first 15-second window so the system can start tracking immediately.
+- Uploaded video: update playback telemetry on `loadedmetadata`, `play`, `pause`, `seeked`, `timeupdate`, and `ended`.
+- Always set Window 1 immediately when a video is ready so the synced segment card is not stuck.
 
-On the student page, the video area can render as a blank black box, so:
-
-- YouTube lessons do not visibly appear.
-- Uploaded video lessons may not produce reliable telemetry.
-- `playback.playing` stays false.
-- Cognitive samples are not buffered.
-- Teacher live dashboard has nothing meaningful to show.
-
-The biggest code issue is in the YouTube player container:
-
-```tsx
-const playerHostId = useRef(`yt-player-${Math.random().toString(36).slice(2)}`);
-```
-
-That random id is not SSR-safe. The server and browser can generate different ids, which causes hydration mismatch and makes the YouTube API mount into a missing element.
-
-## Implementation plan
-
-### 1. Fix YouTube rendering on the student page
-File: `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
-
-- Import and use React `useId()` instead of `Math.random()` for the YouTube host element id.
-- Make the DOM id safe for YouTube player creation.
-- Add a guard that confirms the host element exists before `new window.YT.Player(...)` runs.
-- Add YouTube `onError` handling so a bad/private/unembeddable link shows a clear message instead of a silent black box.
-- Improve YouTube URL parsing to support:
-  - `youtube.com/watch?v=...`
-  - `youtu.be/...`
-  - `youtube.com/embed/...`
-  - `youtube.com/shorts/...`
-
-### 2. Fix uploaded video telemetry on the student page
-File: `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
-
-- Keep the signed URL loading path.
-- Add clearer error UI if the signed media URL fails.
-- Ensure `onPlayback` updates on play, pause, seek, time update, and ended.
-- Set the first segment immediately when the uploaded video loads, so sync starts at window 1 before the first timeupdate event.
-
-### 3. Make cognitive sampling run during student video lessons
-File: `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
-
-- Remove the hard requirement that video must be actively playing before samples are captured.
-- Keep the important gates:
-  - study session exists
-  - current segment exists
+### 3. Ensure cognitive samples actually flow
+- Keep sampling on the student page even when the video is paused, because a paused/confused student is still meaningful.
+- Keep important gates only:
+  - active study session exists
+  - current synced window exists
   - sensing is not paused
-  - camera/demo mode is available
-  - face is detected unless demo mode is on
-- This means if a student pauses because they are confused or overloaded, the system still captures that state and syncs it.
+  - demo mode is on, or camera is on and face is detected
+- Keep sample flush at about every 2 seconds so the teacher dashboard receives updates quickly.
 
-### 4. Make synchronization smoother
-File: `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
+### 4. Make live teacher sync respond faster
+- Keep the teacher live page as receiver-only.
+- Refresh on new attention samples/study sessions with a light debounce and keep polling fallback.
+- Do not change classroom ownership or student/teacher access rules.
 
-- Reduce sample flush interval from 5 seconds to about 2 seconds.
-- Keep batching so it does not spam the backend.
-- Continue ending/flushing the session when the student leaves.
-
-### 5. Improve the student UI feedback
-File: `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
-
-- Show a clear status in the video panel:
-  - video loading
+### 5. Improve the visible student feedback
+- Add a compact status strip in the video panel:
+  - loading
   - ready
   - playing
   - paused
   - ended
-  - YouTube link invalid/unavailable
-- Keep the auto-synced segment card visible so the student sees which 15-second window is being tracked.
+  - error
+- Keep the auto-synced segment card visible directly below the video.
+- Make the sensor panel clearly show video state, face/camera state, samples captured, and last sync time.
 
-### 6. Tighten teacher live updates from student samples
-File: `src/routes/_authenticated/teacher/live.$courseId.tsx`
-
-- Keep the teacher page as a receiver only.
-- Reduce realtime debounce so newly flushed student samples update faster.
-- Keep the existing polling fallback.
-- Do not change classroom ownership rules; the `Not your classroom` error only happens when a student account opens a teacher-only course URL, and that is separate from the student video page.
-
-## Technical details
-
-Files to edit:
-
-- `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
-- `src/routes/_authenticated/teacher/live.$courseId.tsx`
-
-No database migration is needed.
-
-The key fix is replacing this unstable id:
-
-```tsx
-Math.random()
-```
-
-with an SSR-safe id:
-
-```tsx
-useId()
-```
-
-Then the YouTube API can reliably find the actual mounted div and render the iframe.
-
-## Validation
-
-After implementation:
-
-1. Open a student lesson with a YouTube URL.
-2. Confirm the YouTube player appears instead of a blank black box.
-3. Press play and confirm the synced segment time changes.
-4. Pause the video and confirm cognitive samples can still increase when a face is detected.
-5. Open the teacher live classroom page and confirm the student's current state/window updates within a few seconds.
-6. Test an uploaded video lesson and confirm it renders with the same synced segment behavior.
+### Better fallback alternative I recommend
+If YouTube’s player API fails or is blocked, render the video through a standard YouTube `iframe` immediately instead of showing a blank box. This guarantees students can watch the lesson. The tradeoff is that exact playback-time tracking is limited in fallback mode, but the first segment and camera sampling still work instead of the whole system failing.
