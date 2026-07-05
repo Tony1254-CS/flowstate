@@ -195,6 +195,7 @@ function PdfUploadForm(props: Common & { userId: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     if (!file) { props.setErr("Pick a PDF file"); return; }
     if (!pageCount) { props.setErr("Set the page count manually"); return; }
     props.setBusy(true); props.setErr(null); props.setProgress(`Uploading PDF…`);
