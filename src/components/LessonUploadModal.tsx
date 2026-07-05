@@ -104,9 +104,10 @@ function YoutubeForm(props: Common) {
   const [duration, setDuration] = useState(600);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     props.setBusy(true); props.setErr(null); props.setProgress("Creating lesson…");
     try {
-      const r = await addYoutubeLesson({ data: { courseId: props.courseId, title: props.title, url, durationSec: duration } });
+      const r = await addYoutubeLesson({ data: { courseId: props.courseId, title: props.title.trim(), url, durationSec: duration } });
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
     } catch (e: any) { props.setErr(e?.message ?? String(e)); }
