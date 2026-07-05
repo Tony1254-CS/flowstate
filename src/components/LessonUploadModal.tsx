@@ -154,7 +154,7 @@ function VideoUploadForm(props: Common & { userId: string }) {
       const { error } = await supabase.storage.from("lesson-media").upload(path, file, { upsert: false, contentType: file.type });
       if (error) throw new Error(error.message);
       props.setProgress("Creating lesson…");
-      const r = await addUploadedVideoLesson({ data: { courseId: props.courseId, title: props.title, storagePath: path, durationSec: duration } });
+      const r = await addUploadedVideoLesson({ data: { courseId: props.courseId, title: props.title.trim(), storagePath: path, durationSec: duration } });
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
     } catch (e: any) { props.setErr(e?.message ?? String(e)); }
