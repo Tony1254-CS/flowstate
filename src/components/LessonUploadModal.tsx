@@ -77,9 +77,10 @@ function TextForm(props: Common) {
   const [body, setBody] = useState("");
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     props.setBusy(true); props.setErr(null); props.setProgress("Creating lesson…");
     try {
-      const r = await addTextLesson({ data: { courseId: props.courseId, title: props.title, body } });
+      const r = await addTextLesson({ data: { courseId: props.courseId, title: props.title.trim(), body } });
       props.setProgress("Indexing for AI tutor…");
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
