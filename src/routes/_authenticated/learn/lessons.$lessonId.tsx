@@ -54,7 +54,8 @@ export const Route = createFileRoute("/_authenticated/learn/lessons/$lessonId")(
 
 
 interface ChatMsg { role: "user" | "assistant"; content: string; }
-interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boolean; }
+type VideoStatus = "loading" | "ready" | "playing" | "paused" | "ended" | "error";
+interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boolean; status?: VideoStatus; }
 
 function LessonPage() {
   const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
@@ -189,8 +190,8 @@ function LessonPage() {
 
   useEffect(() => {
     const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
-    if (isVideoLesson && playback.playing && !cameraOn && !demoMode) setCameraOn(true);
-  }, [data?.lesson?.kind, playback.playing, cameraOn, demoMode, setCameraOn]);
+    if (isVideoLesson && currentSegmentId && !cameraOn && !demoMode) setCameraOn(true);
+  }, [data?.lesson?.kind, currentSegmentId, cameraOn, demoMode, setCameraOn]);
 
   // AI tutor
   const [chat, setChat] = useState<ChatMsg[]>([]);
@@ -260,6 +261,14 @@ function LessonPage() {
     ? Math.max(1, data.segments.findIndex((s: any) => s.id === currentSegmentId) + 1) : 0;
   const percent = totalSegs > 0 ? Math.round((seenCount / totalSegs) * 100) : 0;
   const mm = Math.floor(elapsedSec / 60), ss = elapsedSec % 60;
+  const videoStatus = kind.startsWith("video")
+    ? playback.status ?? (playback.playing ? "playing" : playback.ended ? "ended" : currentSegmentId ? "ready" : "loading")
+    : "reading";
+  const videoTone = videoStatus === "playing" ? "text-emerald-300"
+    : videoStatus === "ready" ? "text-cyan-300"
+    : videoStatus === "error" ? "text-red-300"
+    : videoStatus === "loading" ? "text-amber-300"
+    : "text-white/60";
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
@@ -358,7 +367,7 @@ function LessonPage() {
                 onScores={ingestScores} onMetrics={handleSensorMetrics} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
-              <SensorMetric label="Video" value={kind.startsWith("video") ? playback.playing ? "playing" : playback.ended ? "ended" : "paused" : "reading"} tone={playback.playing ? "text-emerald-300" : "text-white/60"} />
+              <SensorMetric label="Video" value={videoStatus} tone={videoTone} />
               <SensorMetric label="Face" value={demoMode ? "demo" : perf.faceFound ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || perf.faceFound ? "text-emerald-300" : "text-amber-300"} />
               <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-white/60"} />
               <SensorMetric label="Synced" value={currentSegmentId ? "yes" : "waiting"} tone={currentSegmentId ? "text-cyan-300" : "text-amber-300"} />
