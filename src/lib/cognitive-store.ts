@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import type { CognitiveState } from "./cognitive";
+import type { CognitiveState, AttentionSignals } from "./cognitive";
 import { smoothStates, emotionToState, type Emotion } from "./cognitive";
 
 export interface TimelineEntry {
@@ -11,7 +11,8 @@ export interface TimelineEntry {
 
 export interface CognitiveSession {
   startedAt: number;
-  state: CognitiveState;
+  state: CognitiveState;         // smoothed (short window, ~1s)
+  instantState: CognitiveState;  // raw latest frame
   confidence: number;
   sensitivity: number;
   streakSeconds: number;
@@ -19,6 +20,7 @@ export interface CognitiveSession {
   timeline: TimelineEntry[];
   history: CognitiveState[];
   scoresEMA: Partial<Record<Emotion, number>>;
+  attention: AttentionSignals | null;
   metrics: {
     focusedTime: number;
     confusedTime: number;
@@ -35,6 +37,7 @@ export interface CognitiveSession {
 const initial = (): CognitiveSession => ({
   startedAt: Date.now(),
   state: "focused",
+  instantState: "focused",
   confidence: 0,
   sensitivity: 1.8,
   streakSeconds: 0,
@@ -42,6 +45,7 @@ const initial = (): CognitiveSession => ({
   timeline: [],
   history: [],
   scoresEMA: {},
+  attention: null,
   metrics: {
     focusedTime: 0,
     confusedTime: 0,
@@ -55,12 +59,13 @@ const initial = (): CognitiveSession => ({
   },
 });
 
-const EMA_ALPHA = 0.7; // very reactive — favors latest frame
+const EMA_ALPHA = 0.8; // very reactive
 
 export function useCognitiveSession() {
   const [session, setSession] = useState<CognitiveSession>(initial);
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const attentionRef = useRef<AttentionSignals | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -84,9 +89,13 @@ export function useCognitiveSession() {
     return () => clearInterval(id);
   }, []);
 
+  const ingestAttention = useCallback((a: AttentionSignals | null) => {
+    attentionRef.current = a;
+    setSession((s) => ({ ...s, attention: a }));
+  }, []);
+
   const ingestScores = useCallback((scores: Partial<Record<Emotion, number>>) => {
     setSession((s) => {
-      // EMA over raw scores → reduces jitter without lag
       const ema: Record<string, number> = { ...(s.scoresEMA as Record<string, number>) };
       const keys: Emotion[] = ["neutral", "happy", "sad", "angry", "fearful", "disgusted", "surprised"];
       for (const k of keys) {
@@ -94,8 +103,8 @@ export function useCognitiveSession() {
         ema[k] = (ema[k] ?? cur) * (1 - EMA_ALPHA) + cur * EMA_ALPHA;
       }
       const filled = ema as Record<Emotion, number>;
-      const { state: raw, confidence } = emotionToState(filled, s.sensitivity);
-      const history = [...s.history, raw].slice(-4);
+      const { state: raw, confidence } = emotionToState(filled, s.sensitivity, attentionRef.current);
+      const history = [...s.history, raw].slice(-3);
       const smoothed = smoothStates(history);
       const transitioned = smoothed !== s.state;
       const metrics = { ...s.metrics, framesIngested: s.metrics.framesIngested + 1 };
@@ -108,7 +117,7 @@ export function useCognitiveSession() {
         ...s.timeline,
         { t: s.totalSeconds, state: smoothed, scores: { ...ema } as Partial<Record<Emotion, number>>, confidence },
       ].slice(-300);
-      return { ...s, state: smoothed, confidence, history, timeline, metrics, scoresEMA: ema };
+      return { ...s, state: smoothed, instantState: raw, confidence, history, timeline, metrics, scoresEMA: ema };
     });
   }, []);
 
@@ -116,8 +125,9 @@ export function useCognitiveSession() {
     setSession((s) => ({
       ...s,
       state,
+      instantState: state,
       confidence: 1,
-      history: [state, state, state, state],
+      history: [state, state, state],
       timeline: [...s.timeline, { t: s.totalSeconds, state, scores: {}, confidence: 1 }].slice(-300),
     }));
   }, []);
@@ -128,7 +138,6 @@ export function useCognitiveSession() {
 
   const reset = useCallback(() => setSession(initial()), []);
 
-  /** Wipe analytics + history but keep current sensitivity preference. */
   const wipeData = useCallback(() => {
     setSession((s) => {
       const fresh = initial();
@@ -137,5 +146,5 @@ export function useCognitiveSession() {
     });
   }, []);
 
-  return { session, ingestScores, setStateDirect, setSensitivity, reset, wipeData };
+  return { session, ingestScores, ingestAttention, setStateDirect, setSensitivity, reset, wipeData };
 }
