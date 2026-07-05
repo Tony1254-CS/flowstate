@@ -54,7 +54,7 @@ export const listMyCourses = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("courses")
-      .select("id, title, slug, description, is_published, join_code, subject, level, cover_url, created_at")
+      .select("id, title, slug, description, is_published, subject, level, cover_url, created_at")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return data ?? [];
