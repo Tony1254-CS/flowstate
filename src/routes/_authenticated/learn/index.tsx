@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { searchClassrooms, submitEnrollmentRequest } from "@/lib/courses.functions";
+import { searchClassrooms, submitEnrollmentRequest, getCoursePaymentInfo } from "@/lib/courses.functions";
 import { getStudentDashboard } from "@/lib/learner.functions";
 import { useAuth } from "@/lib/use-auth";
 
@@ -13,18 +13,14 @@ export const Route = createFileRoute("/_authenticated/learn/")({
   component: LearnHome,
 });
 
+
 function LearnHome() {
   const search = useSearch({ from: "/_authenticated/learn/" });
   const nav = useNavigate();
   const { displayName } = useAuth();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<any[]>([]);
-  const [selected, setSelected] = useState<any | null>(null);
-  const [transactionId, setTransactionId] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [requesting, setRequesting] = useState(false);
+  const [joinOpen, setJoinOpen] = useState(false);
   const [joinMsg, setJoinMsg] = useState<string | null>(null);
 
   async function load() {
@@ -35,48 +31,20 @@ function LearnHome() {
 
   useEffect(() => {
     if (search.join) {
-      setJoinMsg("Classrooms now require a transaction ID. Search for the classroom and submit a request.");
+      setJoinMsg("Classrooms now require a transaction ID. Use 'Join classroom' to submit a request.");
       nav({ to: "/learn", replace: true });
     } else if (search.course) {
-      setJoinMsg("Open access is disabled. Search for the classroom and submit your transaction ID.");
+      setJoinMsg("Open access is disabled. Use 'Join classroom' to submit your transaction ID.");
       nav({ to: "/learn", replace: true });
     }
   }, [search.join, search.course]);
-
-  async function submitSearch(e: React.FormEvent) {
-    e.preventDefault();
-    if (query.trim().length < 2) return;
-    setSearching(true); setJoinMsg(null); setErr(null);
-    try {
-      const rows = await searchClassrooms({ data: { query } });
-      setResults(rows as any[]);
-      if ((rows as any[]).length === 0) setJoinMsg("No matching classroom found.");
-    } catch (e: any) { setErr(e?.message ?? String(e)); }
-    finally { setSearching(false); }
-  }
-
-  async function submitRequest(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selected || transactionId.trim().length < 3) return;
-    setRequesting(true); setJoinMsg(null); setErr(null);
-    try {
-      const r = await submitEnrollmentRequest({ data: { courseId: selected.id, transactionId } });
-      setJoinMsg(r.message ?? "Request submitted.");
-      setTransactionId("");
-      if (r.status === "approved") {
-        setSelected(null);
-        setResults([]);
-        await load();
-      }
-    } catch (e: any) { setErr(e?.message ?? String(e)); }
-    finally { setRequesting(false); }
-  }
 
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading your dashboard…</div>;
 
   const { classrooms, continueCard, week, sparkline, streak, reviewCount, achievements, accessRequests } = data;
   const maxMin = Math.max(1, ...sparkline.map((d: any) => d.minutes));
+
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
@@ -138,45 +106,22 @@ function LearnHome() {
       {/* Review + join */}
       <div className="grid md:grid-cols-[1fr_1fr] gap-4">
         <ReviewCard count={reviewCount} />
-        <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-          <div className="text-[10px] uppercase tracking-widest text-white/40">Request classroom access</div>
-          <form onSubmit={submitSearch} className="mt-3 flex gap-2">
-            <input value={query} onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search teacher or classroom" maxLength={80}
-              className="flex-1 h-11 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
-            <button disabled={searching || query.trim().length < 2}
-              className="h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50">
-              {searching ? "…" : "Search"}
-            </button>
-          </form>
-          {results.length > 0 && (
-            <div className="mt-3 grid gap-2">
-              {results.map((r) => (
-                <button key={r.id} type="button" onClick={() => setSelected(r)}
-                  className={`text-left rounded-lg border p-3 transition-colors ${selected?.id === r.id ? "border-cyan-300/60 bg-cyan-300/[0.08]" : "border-white/10 bg-black/20 hover:border-cyan-300/30"}`}>
-                  <div className="font-medium">{r.title}</div>
-                  <div className="text-xs text-white/50">by {r.teacher_name ?? "Instructor"}{r.subject && ` · ${r.subject}`}</div>
-                </button>
-              ))}
-            </div>
-          )}
-          {selected && (
-            <form onSubmit={submitRequest} className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3">
-              <div className="text-xs text-cyan-200">Transaction ID for {selected.title}</div>
-              <div className="mt-2 flex gap-2">
-                <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)}
-                  placeholder="Payment transaction ID" maxLength={160}
-                  className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
-                <button disabled={requesting || transactionId.trim().length < 3}
-                  className="h-10 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
-                  {requesting ? "…" : "Request"}
-                </button>
-              </div>
-            </form>
-          )}
-          {joinMsg && <div className="mt-2 text-xs text-emerald-300">{joinMsg}</div>}
+        <section className="rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/[0.06] to-transparent p-5 flex flex-col justify-between">
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">Join a classroom</div>
+            <div className="mt-2 text-lg font-semibold">Enroll with a payment transaction ID</div>
+            <p className="text-xs text-white/55 mt-1">
+              Search your teacher, then either paste your transaction ID or see the teacher's payment numbers if you haven't paid yet.
+            </p>
+          </div>
+          <button onClick={() => setJoinOpen(true)}
+            className="mt-4 h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 self-start">
+            Join classroom →
+          </button>
+          {joinMsg && <div className="mt-3 text-xs text-emerald-300">{joinMsg}</div>}
         </section>
       </div>
+
 
       {/* Classrooms */}
       <section>
@@ -238,9 +183,201 @@ function LearnHome() {
           </div>
         )}
       </section>
+
+      {joinOpen && (
+        <JoinClassroomModal
+          onClose={() => setJoinOpen(false)}
+          onJoined={async (msg) => { setJoinMsg(msg); setJoinOpen(false); await load(); }}
+        />
+      )}
     </div>
   );
 }
+
+// ==================== Two-step Join Modal ====================
+
+type Step = "search" | "hasTx" | "pay" | "enterTx";
+
+function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoined: (msg: string) => void }) {
+  const [step, setStep] = useState<Step>("search");
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<any[]>([]);
+  const [selected, setSelected] = useState<any | null>(null);
+  const [transactionId, setTransactionId] = useState("");
+  const [payInfo, setPayInfo] = useState<any | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  async function doSearch(e: React.FormEvent) {
+    e.preventDefault();
+    if (query.trim().length < 2) return;
+    setBusy(true); setErr(null); setStatusMsg(null);
+    try {
+      const rows = await searchClassrooms({ data: { query } });
+      setResults(rows as any[]);
+      if ((rows as any[]).length === 0) setStatusMsg("No matching classroom found.");
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
+    finally { setBusy(false); }
+  }
+
+  function pick(c: any) {
+    setSelected(c);
+    setStep("hasTx");
+  }
+
+  async function loadPay() {
+    if (!selected) return;
+    setBusy(true); setErr(null);
+    try {
+      const info = await getCoursePaymentInfo({ data: { courseId: selected.id } });
+      setPayInfo(info);
+      setStep("pay");
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
+    finally { setBusy(false); }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selected || transactionId.trim().length < 3) return;
+    setBusy(true); setErr(null);
+    try {
+      const r = await submitEnrollmentRequest({ data: { courseId: selected.id, transactionId } });
+      if (r.status === "approved") { onJoined(r.message ?? "Joined!"); }
+      else { setStatusMsg(r.message ?? "Request submitted."); }
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+      <div className="max-w-xl w-full rounded-2xl border border-cyan-400/20 bg-[#0b1116] p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">
+              {step === "search" ? "Step 1 · Find classroom" : step === "hasTx" ? "Step 2 · Payment" : step === "pay" ? "Send payment" : "Enter transaction ID"}
+            </div>
+            <h3 className="text-lg font-semibold mt-0.5">
+              {step === "search" ? "Search your classroom"
+                : step === "hasTx" ? "Do you already have a transaction ID?"
+                : step === "pay" ? `Send money to ${payInfo?.course.teacherName ?? "the teacher"}`
+                : `Paste your transaction ID`}
+            </h3>
+          </div>
+          <button onClick={onClose} className="text-white/40 hover:text-white text-xl leading-none">×</button>
+        </div>
+
+        {selected && step !== "search" && (
+          <div className="mt-3 rounded-lg border border-cyan-400/15 bg-cyan-400/[0.04] p-2 text-xs">
+            <span className="text-white/50">Classroom:</span> <span className="font-medium">{selected.title}</span>
+            <span className="text-white/40"> · by {selected.teacher_name ?? "Instructor"}</span>
+          </div>
+        )}
+
+        {step === "search" && (
+          <div className="mt-4">
+            <form onSubmit={doSearch} className="flex gap-2">
+              <input value={query} onChange={(e) => setQuery(e.target.value)} autoFocus
+                placeholder="Search teacher name or classroom" maxLength={80}
+                className="flex-1 h-11 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+              <button disabled={busy || query.trim().length < 2}
+                className="h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                {busy ? "…" : "Search"}
+              </button>
+            </form>
+            {results.length > 0 && (
+              <div className="mt-3 grid gap-2 max-h-72 overflow-auto pr-1">
+                {results.map((r) => (
+                  <button key={r.id} type="button" onClick={() => pick(r)}
+                    className="text-left rounded-lg border border-white/10 bg-black/20 hover:border-cyan-300/40 p-3">
+                    <div className="font-medium">{r.title}</div>
+                    <div className="text-xs text-white/50">by {r.teacher_name ?? "Instructor"}{r.subject && ` · ${r.subject}`}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === "hasTx" && (
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <button onClick={() => setStep("enterTx")}
+              className="rounded-xl border border-cyan-300/40 bg-cyan-400/[0.06] hover:bg-cyan-400/[0.12] p-5 text-left">
+              <div className="text-2xl">✅</div>
+              <div className="mt-2 font-semibold">Yes, I have it</div>
+              <div className="text-xs text-white/50 mt-1">Paste your transaction ID to join.</div>
+            </button>
+            <button onClick={loadPay} disabled={busy}
+              className="rounded-xl border border-white/15 bg-white/[0.03] hover:bg-white/[0.07] p-5 text-left disabled:opacity-50">
+              <div className="text-2xl">💸</div>
+              <div className="mt-2 font-semibold">No, I need to pay</div>
+              <div className="text-xs text-white/50 mt-1">See the teacher's payment numbers.</div>
+            </button>
+          </div>
+        )}
+
+        {step === "pay" && payInfo && (
+          <div className="mt-4 space-y-3">
+            {payInfo.methods.length === 0 ? (
+              <div className="rounded-lg border border-amber-400/20 bg-amber-400/[0.05] p-4 text-sm text-amber-100">
+                The teacher hasn't added any payment methods yet. Contact them directly.
+              </div>
+            ) : (
+              <div className="grid gap-2">
+                {payInfo.methods.map((m: any) => (
+                  <div key={m.id} className="rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] uppercase tracking-widest text-cyan-300/90">{m.provider}</div>
+                        <div className="font-mono text-base text-white truncate">{m.account_number}</div>
+                        {m.account_name && <div className="text-xs text-white/60">{m.account_name}</div>}
+                      </div>
+                      <button onClick={() => navigator.clipboard?.writeText(m.account_number)}
+                        className="h-8 px-3 rounded-md bg-white/10 hover:bg-white/15 text-xs shrink-0">Copy</button>
+                    </div>
+                    {m.expected_amount && (
+                      <div className="mt-2 text-sm text-amber-300">Send {m.currency ?? "BDT"} {m.expected_amount}</div>
+                    )}
+                    {m.instructions && <div className="mt-1 text-xs text-white/55">{m.instructions}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex justify-between">
+              <button onClick={() => setStep("hasTx")} className="text-xs text-white/50 hover:text-white">← Back</button>
+              <button onClick={() => setStep("enterTx")}
+                className="h-10 px-5 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300">
+                I've paid → Enter transaction ID
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === "enterTx" && (
+          <form onSubmit={submit} className="mt-4 space-y-3">
+            <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)} autoFocus
+              placeholder="Payment transaction ID" maxLength={160}
+              className="w-full h-11 px-3 rounded-lg bg-black/40 border border-white/10 text-sm font-mono" />
+            <div className="flex justify-between items-center">
+              <button type="button" onClick={() => setStep("hasTx")} className="text-xs text-white/50 hover:text-white">← Back</button>
+              <button disabled={busy || transactionId.trim().length < 3}
+                className="h-10 px-5 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                {busy ? "Submitting…" : "Submit request"}
+              </button>
+            </div>
+            <p className="text-[11px] text-white/45">
+              If your ID matches the teacher's list you'll be enrolled instantly. Otherwise it stays pending and auto-approves the moment the teacher confirms it.
+            </p>
+          </form>
+        )}
+
+        {err && <div className="mt-3 text-xs text-red-400">{err}</div>}
+        {statusMsg && <div className="mt-3 text-xs text-amber-200">{statusMsg}</div>}
+      </div>
+    </div>
+  );
+}
+
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (

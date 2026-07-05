@@ -93,12 +93,75 @@ export type Database = {
           },
         ]
       }
+      course_payment_methods: {
+        Row: {
+          account_name: string | null
+          account_number: string
+          course_id: string
+          created_at: string
+          currency: string
+          display_order: number
+          expected_amount: number | null
+          id: string
+          instructions: string | null
+          provider: string
+          teacher_id: string
+          updated_at: string
+        }
+        Insert: {
+          account_name?: string | null
+          account_number: string
+          course_id: string
+          created_at?: string
+          currency?: string
+          display_order?: number
+          expected_amount?: number | null
+          id?: string
+          instructions?: string | null
+          provider: string
+          teacher_id: string
+          updated_at?: string
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string
+          course_id?: string
+          created_at?: string
+          currency?: string
+          display_order?: number
+          expected_amount?: number | null
+          id?: string
+          instructions?: string | null
+          provider?: string
+          teacher_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_payment_methods_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_search"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_payment_methods_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       course_transaction_ids: {
         Row: {
           course_id: string
           created_at: string
+          currency: string | null
+          expected_amount: number | null
           id: string
           normalized_transaction_id: string
+          note: string | null
           teacher_id: string
           transaction_id: string
           updated_at: string
@@ -108,8 +171,11 @@ export type Database = {
         Insert: {
           course_id: string
           created_at?: string
+          currency?: string | null
+          expected_amount?: number | null
           id?: string
           normalized_transaction_id: string
+          note?: string | null
           teacher_id: string
           transaction_id: string
           updated_at?: string
@@ -119,8 +185,11 @@ export type Database = {
         Update: {
           course_id?: string
           created_at?: string
+          currency?: string | null
+          expected_amount?: number | null
           id?: string
           normalized_transaction_id?: string
+          note?: string | null
           teacher_id?: string
           transaction_id?: string
           updated_at?: string
@@ -200,6 +269,7 @@ export type Database = {
           matched_transaction_id: string | null
           normalized_transaction_id: string
           reviewed_at: string | null
+          screenshot_url: string | null
           status: string
           student_id: string
           transaction_id: string
@@ -212,6 +282,7 @@ export type Database = {
           matched_transaction_id?: string | null
           normalized_transaction_id: string
           reviewed_at?: string | null
+          screenshot_url?: string | null
           status?: string
           student_id: string
           transaction_id: string
@@ -224,6 +295,7 @@ export type Database = {
           matched_transaction_id?: string | null
           normalized_transaction_id?: string
           reviewed_at?: string | null
+          screenshot_url?: string | null
           status?: string
           student_id?: string
           transaction_id?: string
