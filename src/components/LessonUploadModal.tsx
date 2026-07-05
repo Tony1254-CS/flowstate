@@ -253,6 +253,7 @@ function ImageUploadForm(props: Common & { userId: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     if (files.length === 0) { props.setErr("Pick at least one image"); return; }
     props.setBusy(true); props.setErr(null);
     try {
