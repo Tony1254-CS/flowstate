@@ -1,9 +1,12 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import * as XLSX from "xlsx";
 import {
   getCourseForTeacher, publishCourse, updateCourse,
   listClassroomStudents, removeStudent, deleteLesson, listCourseAccess,
   addCourseTransactionId, deleteCourseTransactionId,
+  listPaymentMethodsForTeacher, upsertPaymentMethod, deletePaymentMethod,
+  bulkImportTransactionIds, importTransactionIdsFromGoogleSheet,
 } from "@/lib/courses.functions";
 import { getCourseInsights } from "@/lib/insights.functions";
 import {
@@ -11,6 +14,7 @@ import {
 } from "@/lib/teacher.functions";
 import { LessonUploadModal } from "@/components/LessonUploadModal";
 import { useAuth } from "@/lib/use-auth";
+
 
 export const Route = createFileRoute("/_authenticated/teacher/courses/$courseId")({
   component: CoursePage,
