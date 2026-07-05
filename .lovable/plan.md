@@ -1,47 +1,71 @@
-## Plan: make the student lesson video drive real synchronization
+## Plan: Instant expression + facial-landmark gaze tracking during video lessons
 
-I will fix the **student lesson watch page** at `/learn/lessons/:lessonId`, because that is where students watch YouTube/uploaded videos and where attention samples must be generated.
+Add face landmark points on top of the existing expression detector so we can tell in real time whether the student is looking at the screen, looking away, head-turned, eyes closed / drowsy — not just their emotion. This makes attention detection much stronger and the reports much more accurate.
 
-### 1. Make the video always visibly render
-- Replace the fragile YouTube API-only mount with a safer player flow:
-  - keep the SSR-safe `useId()` container
-  - add a **direct YouTube iframe fallback** so the lesson does not stay as an empty black box if the YouTube JS API fails
-  - support `watch`, `youtu.be`, `embed`, and `shorts` links
-  - show a clear error if the link is invalid/private/not embeddable
-- For uploaded videos:
-  - keep signed URL loading
-  - show loading/error/ready state clearly
-  - handle video source load failures instead of silently leaving the panel blank
+### 1. Upgrade the face pipeline (landmarks + expression)
 
-### 2. Keep synchronization tied to real playback time
-- YouTube: poll the player time when the API is available; if fallback iframe is used, still initialize the first 15-second window so the system can start tracking immediately.
-- Uploaded video: update playback telemetry on `loadedmetadata`, `play`, `pause`, `seeked`, `timeupdate`, and `ended`.
-- Always set Window 1 immediately when a video is ready so the synced segment card is not stuck.
+- In `src/components/WebcamModule.tsx`:
+  - Load `faceLandmark68Net` alongside `tinyFaceDetector` and `faceExpressionNet`.
+  - Run `.withFaceLandmarks().withFaceExpressions()` per frame.
+  - Draw the 68 landmark points as small cyan dots overlaid on the video (canvas over the video element) so the user visibly sees the tracker locked on their face.
+  - From landmarks, compute per frame:
+    - **Gaze / head yaw** (nose-tip position relative to eye midpoints) → “looking at screen” vs “looking away”.
+    - **Head pitch** (nose vs eye line) → “head down / distracted”.
+    - **Eye Aspect Ratio (EAR)** for both eyes → “eyes closed / drowsy”.
+    - **Face stability** (movement over last N frames) → “fidgeting / restless”.
+  - Emit a new `onAttention` callback with `{ lookingAway, eyesClosed, headTurned, restless, gazeScore }` in addition to the existing `onScores` emotions.
 
-### 3. Ensure cognitive samples actually flow
-- Keep sampling on the student page even when the video is paused, because a paused/confused student is still meaningful.
-- Keep important gates only:
-  - active study session exists
-  - current synced window exists
-  - sensing is not paused
-  - demo mode is on, or camera is on and face is detected
-- Keep sample flush at about every 2 seconds so the teacher dashboard receives updates quickly.
+### 2. Fuse attention signals with expression → cognitive state (instant)
 
-### 4. Make live teacher sync respond faster
-- Keep the teacher live page as receiver-only.
-- Refresh on new attention samples/study sessions with a light debounce and keep polling fallback.
-- Do not change classroom ownership or student/teacher access rules.
+- In `src/lib/cognitive.ts`:
+  - Extend `emotionToState` to also accept optional attention signals.
+  - Rules (applied instantly, no long smoothing):
+    - `lookingAway` or `headTurned` sustained > ~1s → **overloaded / distracted** (mapped to `overloaded` in current schema).
+    - `eyesClosed` sustained > ~1.5s → **stressed** (drowsy) with low confidence.
+    - `restless` + fearful/angry → **stressed**.
+    - Surprised/disgusted spike while gaze on screen → **confused**.
+    - Neutral + gaze on screen + stable head → **focused**.
+    - Sad/disgusted while on screen → **overloaded**.
+  - Reduce smoothing window to 1–2 frames so the state UI reacts in ~1 second.
 
-### 5. Improve the visible student feedback
-- Add a compact status strip in the video panel:
-  - loading
-  - ready
-  - playing
-  - paused
-  - ended
-  - error
-- Keep the auto-synced segment card visible directly below the video.
-- Make the sensor panel clearly show video state, face/camera state, samples captured, and last sync time.
+- In `src/lib/cognitive-store.ts`:
+  - Add `ingestAttention(attention)` and merge into the same reactive state pipeline as `ingestScores`.
+  - Expose `instantState` (raw current) separately from `state` (smoothed for reports).
 
-### Better fallback alternative I recommend
-If YouTube’s player API fails or is blocked, render the video through a standard YouTube `iframe` immediately instead of showing a blank box. This guarantees students can watch the lesson. The tradeoff is that exact playback-time tracking is limited in fallback mode, but the first segment and camera sampling still work instead of the whole system failing.
+### 3. Real-time student UI
+
+- In `src/routes/_authenticated/learn/lessons.$lessonId.tsx`:
+  - Use `instantState` (not the 4s stable state) to drive:
+    - the cognitive sensor label,
+    - the sample buffer written to `attention_samples`,
+    - the intervention banner trigger (shortened from 25s to ~8s of sustained trouble).
+  - Add a small live badge next to the video showing:
+    - GAZE: on screen / away
+    - EYES: open / closed
+    - HEAD: forward / turned
+    - top emotion + confidence
+  - Sample every 1s and flush every 1.5s so the teacher live board updates fast.
+
+### 4. Reports use real state including landmark-derived signals
+
+- In `src/lib/samples.functions.ts` (`endStudySession`) and `src/lib/learner.functions.ts` (`getSessionSummary`):
+  - Ensure `stressed`, `confused`, `overloaded` all count toward hard-segment detection (currently `getSessionSummary` only counts confused + overloaded — add stressed).
+  - The stored `stable_state` already comes from the fused pipeline, so “looked away / eyes closed” moments naturally show up as non-focused samples in the report and the teacher live view.
+
+### 5. Safety / no-error guarantees
+
+- Landmark model loads in parallel with the existing models; if it fails, the module falls back to expression-only detection instead of crashing.
+- Landmark overlay canvas is optional — hidden if drawing errors occur.
+- All new logic is client-side, no schema change required.
+
+### Files touched
+
+- `src/components/WebcamModule.tsx` — landmarks, overlay, attention signals.
+- `src/lib/cognitive.ts` — fused classifier + faster response.
+- `src/lib/cognitive-store.ts` — instant state + attention ingestion.
+- `src/routes/_authenticated/learn/lessons.$lessonId.tsx` — use instant state, show gaze/eye/head badges, faster sampling.
+- `src/lib/samples.functions.ts`, `src/lib/learner.functions.ts` — include stressed in hard-segment logic.
+
+### Result
+
+While the student watches the video, cyan dots track their face in real time. If they look away, turn their head, close their eyes, or their expression shifts to confusion/stress, the state changes within about 1 second, samples flow to the database every second, the teacher live view reflects it immediately, and the final report accurately shows focused/confused/overloaded/stressed segments driven by both expression and gaze.
