@@ -214,7 +214,7 @@ export const getSessionSummary = createServerFn({ method: "GET" })
       const k = r.segment_id as string;
       perSeg[k] ||= { total: 0, hard: 0 };
       perSeg[k].total++;
-      if (r.stable_state === "confused" || r.stable_state === "overloaded") perSeg[k].hard++;
+      if (r.stable_state === "confused" || r.stable_state === "overloaded" || r.stable_state === "stressed") perSeg[k].hard++;
     }
     const hardest = Object.entries(perSeg)
       .filter(([, v]) => v.total >= 3)
