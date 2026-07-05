@@ -20,12 +20,17 @@ function AuthGate() {
       return;
     }
     if (!role && !applyingRef.current) {
-      const pending = typeof window !== "undefined"
-        ? (sessionStorage.getItem("flowstate.pendingRole") as AppRole | null)
+      const storedPending = typeof window !== "undefined"
+        ? sessionStorage.getItem("flowstate.pendingRole")
         : null;
+      const metadataRole = session.user.user_metadata?.app_role;
+      const pending = normalizeRole(storedPending) ?? normalizeRole(metadataRole);
       if (pending === "student" || pending === "teacher") {
         applyingRef.current = true;
-        setMyRole({ data: { role: pending } })
+        const metadataName = typeof session.user.user_metadata?.display_name === "string"
+          ? session.user.user_metadata.display_name
+          : undefined;
+        setMyRole({ data: { role: pending, displayName: metadataName } })
           .then(async () => {
             sessionStorage.removeItem("flowstate.pendingRole");
             const r = await refreshRole();
@@ -72,4 +77,8 @@ function AuthGate() {
       <Outlet />
     </div>
   );
+}
+
+function normalizeRole(value: unknown): AppRole | null {
+  return value === "student" || value === "teacher" ? value : null;
 }

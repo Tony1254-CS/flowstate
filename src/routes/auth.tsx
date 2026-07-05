@@ -21,6 +21,10 @@ function friendlyError(msg: string): string {
   return msg;
 }
 
+function isAppRole(value: unknown): value is AppRole {
+  return value === "student" || value === "teacher";
+}
+
 function AuthPage() {
   const nav = useNavigate();
   const { session, role, loading, refreshRole } = useAuth();
@@ -32,12 +36,13 @@ function AuthPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Redirect if already signed in when landing here
+  // Redirect if already signed in when landing here. While the signup submit is
+  // still applying the chosen role, do not bounce the user to onboarding.
   useEffect(() => {
-    if (loading || !session) return;
+    if (loading || busy || !session) return;
     if (role) nav({ to: role === "teacher" ? "/teacher" : "/learn" });
     else nav({ to: "/onboarding" });
-  }, [session, role, loading, nav]);
+  }, [session, role, loading, busy, nav]);
 
   async function applyRoleAndGo(preferred: AppRole) {
     // Check DB first — existing role wins
@@ -48,7 +53,8 @@ function AuthPage() {
       finalRole = res.role;
       await refreshRole();
     }
-    nav({ to: finalRole === "teacher" ? "/teacher" : "/learn" });
+    sessionStorage.removeItem("flowstate.pendingRole");
+    window.location.replace(finalRole === "teacher" ? "/teacher" : "/learn");
   }
 
   async function submit(e: React.FormEvent) {
@@ -56,11 +62,13 @@ function AuthPage() {
     setErr(null); setBusy(true);
     try {
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
+        const name = displayName.trim() || email.split("@")[0];
+        sessionStorage.setItem("flowstate.pendingRole", selectedRole);
+        const { data, error } = await supabase.auth.signUp({
           email, password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth`,
-            data: { display_name: displayName || email.split("@")[0] },
+            data: { display_name: name, app_role: selectedRole },
           },
         });
         if (error) {
@@ -74,11 +82,17 @@ function AuthPage() {
             throw error;
           }
         }
+        if (!data.session) {
+          setErr("Account created. Please check your email to finish signing in.");
+          setBusy(false);
+          return;
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       }
-      await applyRoleAndGo(selectedRole);
+      const metadataRole = session?.user?.user_metadata?.app_role;
+      await applyRoleAndGo(isAppRole(metadataRole) ? metadataRole : selectedRole);
     } catch (e: any) {
       setErr(friendlyError(e?.message ?? String(e)));
     } finally {
