@@ -77,9 +77,10 @@ function TextForm(props: Common) {
   const [body, setBody] = useState("");
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     props.setBusy(true); props.setErr(null); props.setProgress("Creating lesson…");
     try {
-      const r = await addTextLesson({ data: { courseId: props.courseId, title: props.title, body } });
+      const r = await addTextLesson({ data: { courseId: props.courseId, title: props.title.trim(), body } });
       props.setProgress("Indexing for AI tutor…");
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
@@ -103,9 +104,10 @@ function YoutubeForm(props: Common) {
   const [duration, setDuration] = useState(600);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     props.setBusy(true); props.setErr(null); props.setProgress("Creating lesson…");
     try {
-      const r = await addYoutubeLesson({ data: { courseId: props.courseId, title: props.title, url, durationSec: duration } });
+      const r = await addYoutubeLesson({ data: { courseId: props.courseId, title: props.title.trim(), url, durationSec: duration } });
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
     } catch (e: any) { props.setErr(e?.message ?? String(e)); }
@@ -143,6 +145,7 @@ function VideoUploadForm(props: Common & { userId: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     if (!file) { props.setErr("Pick a video file"); return; }
     if (!duration) { props.setErr("Could not read video duration"); return; }
     props.setBusy(true); props.setErr(null); props.setProgress(`Uploading ${(file.size / (1024*1024)).toFixed(1)} MB…`);
@@ -151,7 +154,7 @@ function VideoUploadForm(props: Common & { userId: string }) {
       const { error } = await supabase.storage.from("lesson-media").upload(path, file, { upsert: false, contentType: file.type });
       if (error) throw new Error(error.message);
       props.setProgress("Creating lesson…");
-      const r = await addUploadedVideoLesson({ data: { courseId: props.courseId, title: props.title, storagePath: path, durationSec: duration } });
+      const r = await addUploadedVideoLesson({ data: { courseId: props.courseId, title: props.title.trim(), storagePath: path, durationSec: duration } });
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
     } catch (e: any) { props.setErr(e?.message ?? String(e)); }
@@ -192,6 +195,7 @@ function PdfUploadForm(props: Common & { userId: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     if (!file) { props.setErr("Pick a PDF file"); return; }
     if (!pageCount) { props.setErr("Set the page count manually"); return; }
     props.setBusy(true); props.setErr(null); props.setProgress(`Uploading PDF…`);
@@ -205,7 +209,7 @@ function PdfUploadForm(props: Common & { userId: string }) {
         text: perPage[i] || `Page ${i + 1}`,
       }));
       props.setProgress("Creating lesson…");
-      const r = await addPdfLesson({ data: { courseId: props.courseId, title: props.title, storagePath: path, pages } });
+      const r = await addPdfLesson({ data: { courseId: props.courseId, title: props.title.trim(), storagePath: path, pages } });
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
     } catch (e: any) { props.setErr(e?.message ?? String(e)); }
@@ -249,6 +253,7 @@ function ImageUploadForm(props: Common & { userId: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     if (files.length === 0) { props.setErr("Pick at least one image"); return; }
     props.setBusy(true); props.setErr(null);
     try {
@@ -263,7 +268,7 @@ function ImageUploadForm(props: Common & { userId: string }) {
         uploaded.push({ storagePath: path, caption: captions[i] ?? "" });
       }
       props.setProgress("Creating lesson…");
-      const r = await addImageGalleryLesson({ data: { courseId: props.courseId, title: props.title, folderPath: folder, images: uploaded } });
+      const r = await addImageGalleryLesson({ data: { courseId: props.courseId, title: props.title.trim(), folderPath: folder, images: uploaded } });
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
     } catch (e: any) { props.setErr(e?.message ?? String(e)); }
