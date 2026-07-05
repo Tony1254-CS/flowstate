@@ -94,6 +94,7 @@ export const createCourse = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     // Try up to 5 times to avoid rare join_code collisions
     for (let attempt = 0; attempt < 5; attempt++) {
+      const code = genJoinCode();
       const { data: row, error } = await supabase
         .from("courses")
         .insert({
@@ -103,11 +104,11 @@ export const createCourse = createServerFn({ method: "POST" })
           slug: slugify(data.title),
           subject: data.subject ?? null,
           level: data.level ?? null,
-          join_code: genJoinCode(),
+          join_code: code,
         })
-        .select("id, slug, join_code")
+        .select("id, slug")
         .single();
-      if (!error) return row;
+      if (!error) return { ...row, join_code: code };
       if (!/join_code/i.test(error.message)) throw new Error(error.message);
     }
     throw new Error("Could not generate a unique join code — please try again.");
