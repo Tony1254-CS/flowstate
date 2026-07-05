@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import {
@@ -24,7 +24,8 @@ type Tab = "overview" | "lessons" | "students" | "access" | "insights" | "settin
 
 function CoursePage() {
   const { courseId } = useParams({ from: "/_authenticated/teacher/courses/$courseId" });
-  const { user } = useAuth();
+  const nav = useNavigate();
+  const { user, role, loading } = useAuth();
   const [tab, setTab] = useState<Tab>("overview");
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -32,9 +33,15 @@ function CoursePage() {
   const [showUpload, setShowUpload] = useState(false);
 
   useEffect(() => {
+    if (loading) return;
+    if (role !== "teacher") {
+      nav({ to: "/learn", replace: true });
+      return;
+    }
     getCourseForTeacher({ data: { courseId } }).then(setData).catch((e) => setErr(e.message));
-  }, [courseId, refreshKey]);
+  }, [courseId, refreshKey, loading, role, nav]);
 
+  if (loading || role !== "teacher") return <div className="max-w-4xl mx-auto p-8 text-white/60">Redirecting…</div>;
   if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
 
@@ -365,7 +372,12 @@ function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; 
                   </div>
                 )}
               </div>
-              <button onClick={() => remove(l.id)} className="text-xs text-white/40 hover:text-red-400">Delete</button>
+              <div className="flex items-center gap-3 shrink-0">
+                <Link to="/learn/lessons/$lessonId" params={{ lessonId: l.id }} className="text-xs text-cyan-300 hover:text-cyan-100">
+                  Preview
+                </Link>
+                <button onClick={() => remove(l.id)} className="text-xs text-white/40 hover:text-red-400">Delete</button>
+              </div>
             </li>
           );
         })}

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react";
 import { getLessonForStudent, getMediaSignedUrl } from "@/lib/courses.functions";
 import { startStudySession, endStudySession, flushSamples, logIntervention } from "@/lib/samples.functions";
 import { tutorReply } from "@/lib/tutor.functions";
@@ -66,6 +66,13 @@ function LessonPage() {
   const [playback, setPlayback] = useState<PlaybackTelemetry>({ playing: false, currentTime: 0 });
   const [samplesCaptured, setSamplesCaptured] = useState(0);
   const [lastFlushAt, setLastFlushAt] = useState<number | null>(null);
+  const perfRef = useRef(perf);
+  perfRef.current = perf;
+
+  const handleSensorMetrics = useCallback((m: { fps: number; latency: number; faceFound: boolean }) => {
+    const prev = perfRef.current;
+    if (prev.fps !== m.fps || prev.latency !== m.latency || prev.faceFound !== m.faceFound) setPerf(m);
+  }, [setPerf]);
 
   const bufferRef = useRef<Array<{
     segment_id: string;
@@ -90,6 +97,26 @@ function LessonPage() {
   }, [sessionId]);
 
   const stableState = useStableState(session.state, 4000);
+  const captureRef = useRef({
+    currentSegmentId,
+    sensingPaused,
+    cameraOn,
+    demoMode,
+    faceFound: perf.faceFound,
+    stableState,
+    confidence: session.confidence,
+    scoresEMA: session.scoresEMA,
+  });
+  captureRef.current = {
+    currentSegmentId,
+    sensingPaused,
+    cameraOn,
+    demoMode,
+    faceFound: perf.faceFound,
+    stableState,
+    confidence: session.confidence,
+    scoresEMA: session.scoresEMA,
+  };
 
   useEffect(() => { getLessonForStudent({ data: { lessonId } }).then(setData).catch((e) => setErr(e.message)); }, [lessonId]);
 
@@ -110,13 +137,12 @@ function LessonPage() {
 
   useEffect(() => {
     if (!sessionId) return;
-    const beforeUnload = () => { void endStudySession({ data: { sessionId } }); };
-    window.addEventListener("beforeunload", beforeUnload);
+    const endSilently = () => { void flushPendingSamples(sessionId).then(() => endStudySession({ data: { sessionId } })); };
+    window.addEventListener("pagehide", endSilently);
     return () => {
-      window.removeEventListener("beforeunload", beforeUnload);
-      void endSessionOnce(sessionId);
+      window.removeEventListener("pagehide", endSilently);
     };
-  }, [sessionId, endSessionOnce]);
+  }, [sessionId, flushPendingSamples]);
 
   // Session timer + pomodoro nudge
   const [sessionStartedAt] = useState(() => Date.now());
@@ -140,27 +166,26 @@ function LessonPage() {
   // Attention sample buffer
   useEffect(() => {
     if (!sessionId) return;
-    const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
     const tick = window.setInterval(() => {
-      if (!currentSegmentId || sensingPaused) return;
-      if (isVideoLesson && !playback.playing) return;
-      if (!demoMode && (!cameraOn || !perf.faceFound)) return;
+      const latest = captureRef.current;
+      if (!latest.currentSegmentId || latest.sensingPaused) return;
+      if (!latest.demoMode && (!latest.cameraOn || !latest.faceFound)) return;
       bufferRef.current.push({
-        segment_id: currentSegmentId,
+        segment_id: latest.currentSegmentId,
         second_index: secondRef.current++,
-        stable_state: stableState,
-        confidence: session.confidence,
+        stable_state: latest.stableState,
+        confidence: latest.confidence,
         raw_scores: Object.fromEntries(
-          Object.entries(session.scoresEMA ?? {}).filter(([, value]) => typeof value === "number"),
+          Object.entries(latest.scoresEMA ?? {}).filter(([, value]) => typeof value === "number"),
         ) as Record<string, number>,
       });
       setSamplesCaptured((n) => n + 1);
     }, 1000);
     const flush = window.setInterval(async () => {
       await flushPendingSamples(sessionId);
-    }, 5000);
+    }, 2000);
     return () => { clearInterval(tick); clearInterval(flush); };
-  }, [sessionId, currentSegmentId, stableState, session.confidence, session.scoresEMA, sensingPaused, data?.lesson?.kind, playback.playing, cameraOn, demoMode, perf.faceFound, flushPendingSamples]);
+  }, [sessionId, flushPendingSamples]);
 
   useEffect(() => {
     const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
@@ -330,7 +355,7 @@ function LessonPage() {
             </div>
             <div className="mt-2">
               <WebcamModule enabled={cameraOn || demoMode} demoMode={demoMode} paused={sensingPaused} fpsCap={fpsCap}
-                onScores={ingestScores} onMetrics={(m) => setPerf(m)} />
+                onScores={ingestScores} onMetrics={handleSensorMetrics} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
               <SensorMetric label="Video" value={kind.startsWith("video") ? playback.playing ? "playing" : playback.ended ? "ended" : "paused" : "reading"} tone={playback.playing ? "text-emerald-300" : "text-white/60"} />
@@ -420,16 +445,12 @@ function SensorMetric({ label, value, tone }: { label: string; value: string; to
 }
 
 function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void }) {
-  const playerHostId = useRef(`yt-player-${Math.random().toString(36).slice(2)}`);
+  const generatedId = useId();
+  const playerHostId = useMemo(() => `yt-player-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`, [generatedId]);
   const playerRef = useRef<YouTubePlayer | null>(null);
-  const videoId = useMemo(() => {
-    try {
-      const u = new URL(url);
-      if (u.hostname.includes("youtu.be")) return u.pathname.slice(1);
-      return u.searchParams.get("v") ?? "";
-    } catch { return ""; }
-  }, [url]);
+  const videoId = useMemo(() => parseYouTubeVideoId(url), [url]);
   const [active, setActive] = useState<string | null>(segments[0]?.id ?? null);
+  const [playerError, setPlayerError] = useState<string | null>(null);
   const activeRef = useRef<string | null>(segments[0]?.id ?? null);
   const [currentTime, setCurrentTime] = useState(0);
 
@@ -452,13 +473,21 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
   }, [segments, onSegment]);
 
   useEffect(() => {
-    if (!videoId) return;
+    if (!videoId) {
+      setPlayerError("This YouTube link is invalid or unsupported.");
+      onPlayback({ playing: false, currentTime: 0 });
+      return;
+    }
+    setPlayerError(null);
     let cancelled = false;
     let poll: number | null = null;
     loadYouTubeApi().then(() => {
       if (cancelled || !window.YT?.Player) return;
-      playerRef.current?.destroy?.();
-      playerRef.current = new window.YT.Player(playerHostId.current, {
+      const mountPlayer = () => {
+        const host = document.getElementById(playerHostId);
+        if (cancelled || !host || !window.YT?.Player) return;
+        playerRef.current?.destroy?.();
+        playerRef.current = new window.YT.Player(playerHostId, {
         videoId,
         playerVars: {
           rel: 0,
@@ -485,8 +514,15 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
             onPlayback({ playing: state === window.YT?.PlayerState?.PLAYING, currentTime: seconds, ended: state === window.YT?.PlayerState?.ENDED });
             updateSegmentForTime(seconds);
           },
+          onError: () => {
+            setPlayerError("This YouTube video cannot be embedded here. Check the link or use a public embeddable video.");
+            onPlayback({ playing: false, currentTime: 0 });
+          },
         },
       });
+      };
+      if (document.getElementById(playerHostId)) mountPlayer();
+      else window.requestAnimationFrame(mountPlayer);
     });
     return () => {
       cancelled = true;
@@ -495,7 +531,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
-  }, [videoId, updateSegmentForTime]);
+  }, [videoId, playerHostId, updateSegmentForTime, onPlayback]);
 
   const activeSegment = segments.find((s) => s.id === active);
 
@@ -503,7 +539,12 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
     <div>
       {videoId && (
         <div className="aspect-video mb-4 rounded-lg overflow-hidden border border-white/10">
-          <div id={playerHostId.current} className="w-full h-full" />
+          <div id={playerHostId} className="w-full h-full" />
+        </div>
+      )}
+      {playerError && (
+        <div className="mb-4 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">
+          {playerError}
         </div>
       )}
       <div className="rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3">
@@ -528,6 +569,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
   useEffect(() => {
     getMediaSignedUrl({ data: { storagePath, expiresIn: 60 * 60 * 2 } })
       .then((r) => setUrl(r.url)).catch((e) => setErr(e.message));
@@ -535,21 +577,48 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
 
   function onTime(e: React.SyntheticEvent<HTMLVideoElement>) {
     const t = Math.floor(e.currentTarget.currentTime);
+    setCurrentTime(t);
     onPlayback({ playing: !e.currentTarget.paused && !e.currentTarget.ended, currentTime: t, ended: e.currentTarget.ended });
     const seg = findSegmentAtTime(segments, t);
     if (seg && seg.id !== active) { setActive(seg.id); onSegment(seg.id); }
   }
 
-  if (err) return <div className="text-red-400 text-sm">{err}</div>;
+  function onLoaded(e: React.SyntheticEvent<HTMLVideoElement>) {
+    onTime(e);
+    const first = segments[0];
+    if (first && !active) { setActive(first.id); onSegment(first.id); }
+  }
+
+  if (err) return <div className="rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">Could not load video: {err}</div>;
   if (!url) return <div className="text-white/50 text-sm">Loading video…</div>;
   return (
     <div>
-      <video src={url} controls onTimeUpdate={onTime} onPlay={onTime} onPause={onTime} onEnded={onTime} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
+      <video src={url} controls onLoadedMetadata={onLoaded} onTimeUpdate={onTime} onPlay={onTime} onPause={onTime} onSeeked={onTime} onEnded={onTime} className="w-full rounded-lg border border-white/10 aspect-video bg-black" />
       <div className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3 text-xs text-white/60">
-        Auto-synced window: {active ? segments.find((s) => s.id === active)?.text.slice(0, 120) : "waiting for playback"}
+        <div className="flex items-center justify-between gap-3">
+          <span className="uppercase tracking-widest text-cyan-200">Auto-synced window</span>
+          <span className="font-mono text-white/60">{fmt(currentTime)}</span>
+        </div>
+        <div className="mt-2">
+          {active ? segments.find((s) => s.id === active)?.text.slice(0, 120) : "waiting for video"}
+        </div>
       </div>
     </div>
   );
+}
+
+function parseYouTubeVideoId(rawUrl: string) {
+  try {
+    const u = new URL(rawUrl.trim());
+    const host = u.hostname.replace(/^www\./, "");
+    if (host === "youtu.be") return u.pathname.split("/").filter(Boolean)[0] ?? "";
+    if (!host.includes("youtube.com")) return "";
+    if (u.pathname.startsWith("/embed/")) return u.pathname.split("/").filter(Boolean)[1] ?? "";
+    if (u.pathname.startsWith("/shorts/")) return u.pathname.split("/").filter(Boolean)[1] ?? "";
+    return u.searchParams.get("v") ?? "";
+  } catch {
+    return "";
+  }
 }
 
 function findSegmentAtTime(segments: any[], timeSec: number) {
