@@ -927,6 +927,7 @@ export type Database = {
     }
     Functions: {
       gen_join_code: { Args: never; Returns: string }
+      get_course_join_code: { Args: { _course_id: string }; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

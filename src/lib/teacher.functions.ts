@@ -36,7 +36,7 @@ export const getTeacherDashboard = createServerFn({ method: "GET" })
     // 1. Teacher's courses
     const { data: courses } = await supabase
       .from("courses")
-      .select("id, title, subject, level, join_code, is_published, cover_url, created_at")
+      .select("id, title, subject, level, is_published, cover_url, created_at")
       .eq("teacher_id", userId)
       .order("created_at", { ascending: false });
     const courseIds = (courses ?? []).map((c: any) => c.id);

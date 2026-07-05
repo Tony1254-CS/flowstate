@@ -54,7 +54,7 @@ export const listMyCourses = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("courses")
-      .select("id, title, slug, description, is_published, join_code, subject, level, cover_url, created_at")
+      .select("id, title, slug, description, is_published, subject, level, cover_url, created_at")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return data ?? [];
@@ -94,6 +94,7 @@ export const createCourse = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     // Try up to 5 times to avoid rare join_code collisions
     for (let attempt = 0; attempt < 5; attempt++) {
+      const code = genJoinCode();
       const { data: row, error } = await supabase
         .from("courses")
         .insert({
@@ -103,11 +104,11 @@ export const createCourse = createServerFn({ method: "POST" })
           slug: slugify(data.title),
           subject: data.subject ?? null,
           level: data.level ?? null,
-          join_code: genJoinCode(),
+          join_code: code,
         })
-        .select("id, slug, join_code")
+        .select("id, slug")
         .single();
-      if (!error) return row;
+      if (!error) return { ...row, join_code: code };
       if (!/join_code/i.test(error.message)) throw new Error(error.message);
     }
     throw new Error("Could not generate a unique join code — please try again.");
@@ -168,16 +169,17 @@ export const getCourseForTeacher = createServerFn({ method: "GET" })
   .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
-    const [{ data: course }, { data: lessons }] = await Promise.all([
+    const [{ data: course }, { data: lessons }, { data: joinCode }] = await Promise.all([
       supabase.from("courses")
-        .select("id, title, description, slug, is_published, join_code, subject, level, cover_url")
+        .select("id, title, description, slug, is_published, subject, level, cover_url")
         .eq("id", data.courseId).single(),
       supabase.from("lessons")
         .select("id, title, kind, order_index, source_url, source_storage_path")
         .eq("course_id", data.courseId).order("order_index"),
+      supabase.rpc("get_course_join_code", { _course_id: data.courseId }),
     ]);
     if (!course) throw new Error("Course not found");
-    return { course, lessons: lessons ?? [] };
+    return { course: { ...course, join_code: joinCode ?? null }, lessons: lessons ?? [] };
   });
 
 // ==================== Teacher: lessons ====================
