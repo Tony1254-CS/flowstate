@@ -460,7 +460,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
   const videoId = useMemo(() => parseYouTubeVideoId(url), [url]);
   const [active, setActive] = useState<string | null>(segments[0]?.id ?? null);
   const [playerError, setPlayerError] = useState<string | null>(null);
-  const [fallbackMode, setFallbackMode] = useState(false);
+  const [fallbackMode, setFallbackMode] = useState(true);
   const [status, setStatus] = useState<VideoStatus>("loading");
   const activeRef = useRef<string | null>(segments[0]?.id ?? null);
   const [currentTime, setCurrentTime] = useState(0);
@@ -492,7 +492,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
       return;
     }
     setPlayerError(null);
-    setFallbackMode(false);
+    setFallbackMode(true);
     setStatus("loading");
     onPlayback({ playing: false, currentTime: 0, status: "loading" });
     let cancelled = false;
@@ -510,9 +510,9 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
       const mountPlayer = () => {
         const host = document.getElementById(playerHostId);
         if (cancelled || !host || !window.YT?.Player) return;
-        setFallbackMode(false);
         playerRef.current?.destroy?.();
-        playerRef.current = new window.YT.Player(playerHostId, {
+        try {
+          playerRef.current = new window.YT.Player(playerHostId, {
           videoId,
           playerVars: {
             rel: 0,
@@ -522,6 +522,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
           },
           events: {
             onReady: () => {
+              setFallbackMode(false);
               setStatus("ready");
               onPlayback({ playing: false, currentTime: 0, status: "ready" });
               updateSegmentForTime(0);
@@ -558,7 +559,12 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
               onPlayback({ playing: false, currentTime: 0, status: "error" });
             },
           },
-        });
+          });
+        } catch {
+          setFallbackMode(true);
+          setStatus("ready");
+          onPlayback({ playing: false, currentTime: 0, status: "ready" });
+        }
       };
       if (document.getElementById(playerHostId)) mountPlayer();
       else window.requestAnimationFrame(mountPlayer);
@@ -579,7 +585,8 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
     <div>
       {videoId && (
         <div className="aspect-video mb-4 rounded-lg overflow-hidden border border-white/10 bg-black">
-          {fallbackMode ? (
+          <div id={playerHostId} className={fallbackMode ? "hidden" : "w-full h-full"} />
+          {fallbackMode && (
             <iframe
               src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`}
               title="Lesson video"
@@ -592,8 +599,6 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
                 updateSegmentForTime(0);
               }}
             />
-          ) : (
-            <div id={playerHostId} className="w-full h-full" />
           )}
         </div>
       )}
