@@ -280,7 +280,7 @@ function LessonPage() {
     );
   }
 
-  const meta = STATE_META[stableState];
+  const meta = STATE_META[instantState];
   const kind = data.lesson.kind as string;
   const totalSegs = data.segments.length;
   const seenCount = currentSegmentId
@@ -390,13 +390,20 @@ function LessonPage() {
             </div>
             <div className="mt-2">
               <WebcamModule enabled={cameraOn || demoMode} demoMode={demoMode} paused={sensingPaused} fpsCap={fpsCap}
-                onScores={ingestScores} onMetrics={handleSensorMetrics} />
+                onScores={ingestScores} onAttention={ingestAttention} onMetrics={handleSensorMetrics} />
+            </div>
+            {/* Live gaze / eyes / head badges */}
+            <div className="mt-2 grid grid-cols-4 gap-1.5 text-[10px]">
+              <AttentionPill label="Gaze" value={attention ? (attention.lookingAway ? "away" : "on") : "—"} good={!!attention && !attention.lookingAway} />
+              <AttentionPill label="Eyes" value={attention ? (attention.eyesClosed ? "closed" : "open") : "—"} good={!!attention && !attention.eyesClosed} />
+              <AttentionPill label="Head" value={attention ? (attention.headDown ? "down" : "forward") : "—"} good={!!attention && !attention.headDown} />
+              <AttentionPill label="Attn" value={attention ? `${Math.round(attention.attentionScore * 100)}%` : "—"} good={!!attention && attention.attentionScore > 0.6} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
               <SensorMetric label="Video" value={videoStatus} tone={videoTone} />
               <SensorMetric label="Face" value={demoMode ? "demo" : perf.faceFound ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || perf.faceFound ? "text-emerald-300" : "text-amber-300"} />
               <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-white/60"} />
-              <SensorMetric label="Synced" value={currentSegmentId ? "yes" : "waiting"} tone={currentSegmentId ? "text-cyan-300" : "text-amber-300"} />
+              <SensorMetric label="State" value={instantState} tone={instantState === "focused" ? "text-emerald-300" : instantState === "stressed" ? "text-violet-300" : instantState === "overloaded" ? "text-amber-300" : "text-red-300"} />
             </div>
             {lastFlushAt && <div className="mt-2 text-[11px] text-white/35">Last report sync {new Date(lastFlushAt).toLocaleTimeString()}</div>}
             <div className="mt-2 flex gap-2 text-xs">
