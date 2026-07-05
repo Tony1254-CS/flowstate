@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { searchClassrooms, submitEnrollmentRequest } from "@/lib/courses.functions";
+import { searchClassrooms, submitEnrollmentRequest, getCoursePaymentInfo } from "@/lib/courses.functions";
 import { getStudentDashboard } from "@/lib/learner.functions";
 import { useAuth } from "@/lib/use-auth";
 
@@ -12,6 +12,7 @@ export const Route = createFileRoute("/_authenticated/learn/")({
   }).parse,
   component: LearnHome,
 });
+
 
 function LearnHome() {
   const search = useSearch({ from: "/_authenticated/learn/" });
