@@ -766,3 +766,273 @@ export const getLessonForStudent = createServerFn({ method: "GET" })
       .eq("lesson_id", data.lessonId).order("order_index");
     return { lesson, segments: segments ?? [] };
   });
+
+// ==================== Payment methods (Bkash/Nagad/etc.) ====================
+
+const PAYMENT_PROVIDERS = ["bkash","nagad","rocket","upay","bank","paypal","wise","other"] as const;
+
+export const listPaymentMethodsForTeacher = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const { data: rows, error } = await supabase
+      .from("course_payment_methods" as any)
+      .select("id, provider, account_number, account_name, instructions, expected_amount, currency, display_order")
+      .eq("course_id", data.courseId)
+      .order("display_order");
+    if (error) throw new Error(error.message);
+    return rows ?? [];
+  });
+
+export const upsertPaymentMethod = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: {
+    id?: string;
+    courseId: string;
+    provider: string;
+    accountNumber: string;
+    accountName?: string;
+    instructions?: string;
+    expectedAmount?: number | null;
+    currency?: string;
+    displayOrder?: number;
+  }) => z.object({
+    id: z.string().uuid().optional(),
+    courseId: z.string().uuid(),
+    provider: z.enum(PAYMENT_PROVIDERS),
+    accountNumber: z.string().trim().min(3).max(120),
+    accountName: z.string().trim().max(120).optional(),
+    instructions: z.string().trim().max(500).optional(),
+    expectedAmount: z.number().nonnegative().max(10_000_000).nullable().optional(),
+    currency: z.string().trim().min(2).max(6).optional(),
+    displayOrder: z.number().int().min(0).max(50).optional(),
+  }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const patch = {
+      course_id: data.courseId,
+      teacher_id: userId,
+      provider: data.provider,
+      account_number: data.accountNumber,
+      account_name: data.accountName ?? null,
+      instructions: data.instructions ?? null,
+      expected_amount: data.expectedAmount ?? null,
+      currency: data.currency ?? "BDT",
+      display_order: data.displayOrder ?? 0,
+    };
+    if (data.id) {
+      const { error } = await supabase.from("course_payment_methods" as any).update(patch).eq("id", data.id);
+      if (error) throw new Error(error.message);
+      return { id: data.id };
+    }
+    const { data: row, error } = await supabase.from("course_payment_methods" as any).insert(patch).select("id").single();
+    if (error) throw new Error(error.message);
+    return row;
+  });
+
+export const deletePaymentMethod = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string; id: string }) =>
+    z.object({ courseId: z.string().uuid(), id: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const { error } = await supabase.from("course_payment_methods" as any).delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Public: any authenticated student can see payment methods for a published course
+// (so the "I don't have a transaction ID yet" step can show them where to send money).
+export const getCoursePaymentInfo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const { data: course } = await supabase
+      .from("courses")
+      .select("id, title, is_published, teacher_id")
+      .eq("id", data.courseId)
+      .maybeSingle();
+    if (!course || !course.is_published) throw new Error("Classroom not available.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: methods, error } = await (supabaseAdmin as any)
+      .from("course_payment_methods")
+      .select("id, provider, account_number, account_name, instructions, expected_amount, currency, display_order")
+      .eq("course_id", data.courseId)
+      .order("display_order");
+    if (error) throw new Error(error.message);
+    const { data: profile } = await supabaseAdmin.from("profiles")
+      .select("display_name").eq("user_id", course.teacher_id).maybeSingle();
+    return {
+      course: { id: course.id, title: course.title, teacherName: profile?.display_name ?? "Instructor" },
+      methods: methods ?? [],
+    };
+  });
+
+// ==================== Bulk transaction-ID import ====================
+
+async function rematchPending(courseId: string, normalizedIds: string[]) {
+  if (normalizedIds.length === 0) return { approved: 0 };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // Find pending/rejected requests whose normalized IDs are now covered
+  const { data: pending } = await (supabaseAdmin as any)
+    .from("enrollment_requests")
+    .select("id, student_id, normalized_transaction_id")
+    .eq("course_id", courseId)
+    .in("normalized_transaction_id", normalizedIds)
+    .in("status", ["pending", "rejected"]);
+  let approved = 0;
+  for (const req of (pending ?? []) as any[]) {
+    // Reserve an unused matching ID atomically
+    const { data: reserved } = await (supabaseAdmin as any)
+      .from("course_transaction_ids")
+      .select("id")
+      .eq("course_id", courseId)
+      .eq("normalized_transaction_id", req.normalized_transaction_id)
+      .is("used_by", null)
+      .limit(1);
+    const matchId = (reserved as any[])?.[0]?.id;
+    if (!matchId) continue;
+    const now = new Date().toISOString();
+    const { error: reserveErr } = await (supabaseAdmin as any)
+      .from("course_transaction_ids")
+      .update({ used_by: req.student_id, used_at: now })
+      .eq("id", matchId)
+      .is("used_by", null);
+    if (reserveErr) continue;
+    await supabaseAdmin.from("enrollments").upsert(
+      { student_id: req.student_id, course_id: courseId },
+      { onConflict: "student_id,course_id", ignoreDuplicates: true },
+    );
+    await (supabaseAdmin as any)
+      .from("enrollment_requests")
+      .update({ status: "approved", matched_transaction_id: matchId, reviewed_at: now })
+      .eq("id", req.id);
+    approved++;
+  }
+  return { approved };
+}
+
+export const bulkImportTransactionIds = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string; transactionIds: string[] }) =>
+    z.object({
+      courseId: z.string().uuid(),
+      transactionIds: z.array(z.string().trim().min(3).max(160)).min(1).max(2000),
+    }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    const seen = new Set<string>();
+    const rows: { course_id: string; teacher_id: string; transaction_id: string; normalized_transaction_id: string }[] = [];
+    for (const raw of data.transactionIds) {
+      const tx = raw.trim();
+      if (tx.length < 3) continue;
+      const normalized = normalizeTransactionId(tx);
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      rows.push({ course_id: data.courseId, teacher_id: userId, transaction_id: tx, normalized_transaction_id: normalized });
+    }
+    if (rows.length === 0) return { added: 0, skipped: 0, approvedRequests: 0 };
+    // Insert with duplicate-tolerance (unique index on (course_id, normalized_transaction_id))
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: inserted, error } = await (supabaseAdmin as any)
+      .from("course_transaction_ids")
+      .upsert(rows, { onConflict: "course_id,normalized_transaction_id", ignoreDuplicates: true })
+      .select("id, normalized_transaction_id");
+    if (error) throw new Error(error.message);
+    const insertedCount = (inserted ?? []).length;
+    // Rematch pending requests for the just-imported IDs
+    const { approved } = await rematchPending(data.courseId, rows.map((r) => r.normalized_transaction_id));
+    return { added: insertedCount, skipped: rows.length - insertedCount, approvedRequests: approved };
+  });
+
+export const importTransactionIdsFromGoogleSheet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { courseId: string; url: string }) =>
+    z.object({ courseId: z.string().uuid(), url: z.string().url().max(500) }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
+    // Convert Google Sheets view URL → CSV export URL
+    let csvUrl = data.url;
+    const m = data.url.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    if (m) {
+      const gidMatch = data.url.match(/[?#&]gid=(\d+)/);
+      const gid = gidMatch ? gidMatch[1] : "0";
+      csvUrl = `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}`;
+    }
+    let text: string;
+    try {
+      const res = await fetch(csvUrl, { redirect: "follow" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      text = await res.text();
+      if (text.trim().toLowerCase().startsWith("<!doctype") || text.includes("<html"))
+        throw new Error("Sheet is not shared publicly. Set link access to 'Anyone with the link'.");
+    } catch (e: any) {
+      throw new Error(`Could not fetch sheet: ${e?.message ?? e}`);
+    }
+    const ids = parseTransactionIdsFromCsv(text);
+    if (ids.length === 0) throw new Error("No transaction IDs found. Ensure a column named 'transaction_id', 'trx_id', 'txn', or similar exists.");
+    // Reuse the bulk-import handler logic inline
+    const seen = new Set<string>();
+    const rows: any[] = [];
+    for (const raw of ids) {
+      const tx = raw.trim();
+      if (tx.length < 3 || tx.length > 160) continue;
+      const normalized = normalizeTransactionId(tx);
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      rows.push({ course_id: data.courseId, teacher_id: userId, transaction_id: tx, normalized_transaction_id: normalized });
+    }
+    if (rows.length === 0) return { added: 0, skipped: 0, approvedRequests: 0, parsed: ids.length };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: inserted, error } = await (supabaseAdmin as any)
+      .from("course_transaction_ids")
+      .upsert(rows, { onConflict: "course_id,normalized_transaction_id", ignoreDuplicates: true })
+      .select("id");
+    if (error) throw new Error(error.message);
+    const insertedCount = (inserted ?? []).length;
+    const { approved } = await rematchPending(data.courseId, rows.map((r) => r.normalized_transaction_id));
+    return { added: insertedCount, skipped: rows.length - insertedCount, approvedRequests: approved, parsed: ids.length };
+  });
+
+function parseTransactionIdsFromCsv(text: string): string[] {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length === 0) return [];
+  const splitCsv = (line: string) => {
+    const out: string[] = [];
+    let cur = ""; let inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
+      else if (ch === "," && !inQ) { out.push(cur); cur = ""; }
+      else cur += ch;
+    }
+    out.push(cur);
+    return out.map((s) => s.trim());
+  };
+  const header = splitCsv(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  const candidateKeys = ["transactionid","trxid","txnid","txn","trx","transaction","paymentid","refid","reference"];
+  let colIdx = header.findIndex((h) => candidateKeys.includes(h));
+  // If no header match but only one column, treat every row as an ID
+  const single = header.length === 1;
+  if (colIdx === -1 && !single) {
+    // Fallback: use column named exactly "id"
+    colIdx = header.findIndex((h) => h === "id");
+  }
+  const start = (colIdx === -1 && single) ? 0 : 1;
+  const useCol = colIdx === -1 ? 0 : colIdx;
+  const ids: string[] = [];
+  for (let i = start; i < lines.length; i++) {
+    const cells = splitCsv(lines[i]);
+    const val = (cells[useCol] ?? "").trim();
+    if (val) ids.push(val);
+  }
+  return ids;
+}
+
