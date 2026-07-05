@@ -845,7 +845,7 @@ export const deletePaymentMethod = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-// Public: any authenticated student can see payment methods for a published course
+// Any authenticated student can see payment methods for a published course
 // (so the "I don't have a transaction ID yet" step can show them where to send money).
 export const getCoursePaymentInfo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -858,20 +858,20 @@ export const getCoursePaymentInfo = createServerFn({ method: "GET" })
       .eq("id", data.courseId)
       .maybeSingle();
     if (!course || !course.is_published) throw new Error("Classroom not available.");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: methods, error } = await (supabaseAdmin as any)
-      .from("course_payment_methods")
+    const { data: methods, error } = await supabase
+      .from("course_payment_methods" as any)
       .select("id, provider, account_number, account_name, instructions, expected_amount, currency, display_order")
       .eq("course_id", data.courseId)
       .order("display_order");
     if (error) throw new Error(error.message);
-    const { data: profile } = await supabaseAdmin.from("profiles")
+    const { data: profile } = await supabase.from("profiles")
       .select("display_name").eq("user_id", course.teacher_id).maybeSingle();
     return {
       course: { id: course.id, title: course.title, teacherName: profile?.display_name ?? "Instructor" },
       methods: methods ?? [],
     };
   });
+
 
 // ==================== Bulk transaction-ID import ====================
 
