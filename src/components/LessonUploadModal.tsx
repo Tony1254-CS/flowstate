@@ -145,6 +145,7 @@ function VideoUploadForm(props: Common & { userId: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!props.title.trim()) { props.setErr("Enter a lesson title"); return; }
     if (!file) { props.setErr("Pick a video file"); return; }
     if (!duration) { props.setErr("Could not read video duration"); return; }
     props.setBusy(true); props.setErr(null); props.setProgress(`Uploading ${(file.size / (1024*1024)).toFixed(1)} MB…`);
