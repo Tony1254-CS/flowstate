@@ -1,7 +1,8 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { getLiveClassroom } from "@/lib/teacher.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/use-auth";
 
 export const Route = createFileRoute("/_authenticated/teacher/live/$courseId")({
   component: LiveClassroom,
@@ -9,6 +10,8 @@ export const Route = createFileRoute("/_authenticated/teacher/live/$courseId")({
 
 function LiveClassroom() {
   const { courseId } = useParams({ from: "/_authenticated/teacher/live/$courseId" });
+  const nav = useNavigate();
+  const { role, loading } = useAuth();
   const [snap, setSnap] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -19,25 +22,35 @@ function LiveClassroom() {
     catch (e: any) { setErr(e?.message); }
   }
   useEffect(() => {
+    if (loading) return;
+    if (role !== "teacher") {
+      nav({ to: "/learn", replace: true });
+      return;
+    }
     refresh();
     const t = setInterval(refresh, 5_000);
     return () => clearInterval(t);
-  }, [courseId]);
+  }, [courseId, loading, role, nav]);
 
-  // Realtime nudge: refetch whenever ANY attention_sample arrives for a session in this course.
-  // We can't easily filter by course here, so we just debounce a refresh on any insert.
+  // Realtime nudge: samples are RLS-filtered to this teacher's classrooms; debounce lightly
+  // so the live board tracks student attention within a couple seconds.
   useEffect(() => {
     const channel = supabase
       .channel(`live-classroom-${courseId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "attention_samples" }, () => {
         const now = Date.now();
-        if (now - nudgeRef.current > 2000) { nudgeRef.current = now; setTick((n) => n + 1); }
+        if (now - nudgeRef.current > 500) { nudgeRef.current = now; setTick((n) => n + 1); }
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "study_sessions" }, () => {
+        const now = Date.now();
+        if (now - nudgeRef.current > 500) { nudgeRef.current = now; setTick((n) => n + 1); }
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [courseId]);
   useEffect(() => { if (tick > 0) refresh(); }, [tick]);
 
+  if (loading || role !== "teacher") return <div className="max-w-5xl mx-auto p-8 text-white/60">Redirecting…</div>;
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
   if (!snap) return <div className="max-w-5xl mx-auto p-8 text-white/60">Connecting to live view…</div>;
 
