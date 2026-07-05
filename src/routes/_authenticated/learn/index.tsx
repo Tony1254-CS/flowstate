@@ -106,45 +106,22 @@ function LearnHome() {
       {/* Review + join */}
       <div className="grid md:grid-cols-[1fr_1fr] gap-4">
         <ReviewCard count={reviewCount} />
-        <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-          <div className="text-[10px] uppercase tracking-widest text-white/40">Request classroom access</div>
-          <form onSubmit={submitSearch} className="mt-3 flex gap-2">
-            <input value={query} onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search teacher or classroom" maxLength={80}
-              className="flex-1 h-11 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
-            <button disabled={searching || query.trim().length < 2}
-              className="h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50">
-              {searching ? "…" : "Search"}
-            </button>
-          </form>
-          {results.length > 0 && (
-            <div className="mt-3 grid gap-2">
-              {results.map((r) => (
-                <button key={r.id} type="button" onClick={() => setSelected(r)}
-                  className={`text-left rounded-lg border p-3 transition-colors ${selected?.id === r.id ? "border-cyan-300/60 bg-cyan-300/[0.08]" : "border-white/10 bg-black/20 hover:border-cyan-300/30"}`}>
-                  <div className="font-medium">{r.title}</div>
-                  <div className="text-xs text-white/50">by {r.teacher_name ?? "Instructor"}{r.subject && ` · ${r.subject}`}</div>
-                </button>
-              ))}
-            </div>
-          )}
-          {selected && (
-            <form onSubmit={submitRequest} className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3">
-              <div className="text-xs text-cyan-200">Transaction ID for {selected.title}</div>
-              <div className="mt-2 flex gap-2">
-                <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)}
-                  placeholder="Payment transaction ID" maxLength={160}
-                  className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
-                <button disabled={requesting || transactionId.trim().length < 3}
-                  className="h-10 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
-                  {requesting ? "…" : "Request"}
-                </button>
-              </div>
-            </form>
-          )}
-          {joinMsg && <div className="mt-2 text-xs text-emerald-300">{joinMsg}</div>}
+        <section className="rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/[0.06] to-transparent p-5 flex flex-col justify-between">
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">Join a classroom</div>
+            <div className="mt-2 text-lg font-semibold">Enroll with a payment transaction ID</div>
+            <p className="text-xs text-white/55 mt-1">
+              Search your teacher, then either paste your transaction ID or see the teacher's payment numbers if you haven't paid yet.
+            </p>
+          </div>
+          <button onClick={() => setJoinOpen(true)}
+            className="mt-4 h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 self-start">
+            Join classroom →
+          </button>
+          {joinMsg && <div className="mt-3 text-xs text-emerald-300">{joinMsg}</div>}
         </section>
       </div>
+
 
       {/* Classrooms */}
       <section>
