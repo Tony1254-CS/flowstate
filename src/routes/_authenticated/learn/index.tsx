@@ -20,12 +20,7 @@ function LearnHome() {
   const { displayName } = useAuth();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<any[]>([]);
-  const [selected, setSelected] = useState<any | null>(null);
-  const [transactionId, setTransactionId] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [requesting, setRequesting] = useState(false);
+  const [joinOpen, setJoinOpen] = useState(false);
   const [joinMsg, setJoinMsg] = useState<string | null>(null);
 
   async function load() {
@@ -36,48 +31,20 @@ function LearnHome() {
 
   useEffect(() => {
     if (search.join) {
-      setJoinMsg("Classrooms now require a transaction ID. Search for the classroom and submit a request.");
+      setJoinMsg("Classrooms now require a transaction ID. Use 'Join classroom' to submit a request.");
       nav({ to: "/learn", replace: true });
     } else if (search.course) {
-      setJoinMsg("Open access is disabled. Search for the classroom and submit your transaction ID.");
+      setJoinMsg("Open access is disabled. Use 'Join classroom' to submit your transaction ID.");
       nav({ to: "/learn", replace: true });
     }
   }, [search.join, search.course]);
-
-  async function submitSearch(e: React.FormEvent) {
-    e.preventDefault();
-    if (query.trim().length < 2) return;
-    setSearching(true); setJoinMsg(null); setErr(null);
-    try {
-      const rows = await searchClassrooms({ data: { query } });
-      setResults(rows as any[]);
-      if ((rows as any[]).length === 0) setJoinMsg("No matching classroom found.");
-    } catch (e: any) { setErr(e?.message ?? String(e)); }
-    finally { setSearching(false); }
-  }
-
-  async function submitRequest(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selected || transactionId.trim().length < 3) return;
-    setRequesting(true); setJoinMsg(null); setErr(null);
-    try {
-      const r = await submitEnrollmentRequest({ data: { courseId: selected.id, transactionId } });
-      setJoinMsg(r.message ?? "Request submitted.");
-      setTransactionId("");
-      if (r.status === "approved") {
-        setSelected(null);
-        setResults([]);
-        await load();
-      }
-    } catch (e: any) { setErr(e?.message ?? String(e)); }
-    finally { setRequesting(false); }
-  }
 
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading your dashboard…</div>;
 
   const { classrooms, continueCard, week, sparkline, streak, reviewCount, achievements, accessRequests } = data;
   const maxMin = Math.max(1, ...sparkline.map((d: any) => d.minutes));
+
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
