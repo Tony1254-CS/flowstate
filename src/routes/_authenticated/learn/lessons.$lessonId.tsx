@@ -126,7 +126,7 @@ function LessonPage() {
   }, [lessonId]);
 
   useEffect(() => {
-    if (data?.lesson === null) return;
+    if (!data?.lesson) return;
     startStudySession({ data: { lessonId } }).then((r) => setSessionId(r.sessionId)).catch(() => {});
   }, [lessonId, data?.lesson]);
 
