@@ -443,14 +443,26 @@ function StudentsTab({ courseId }: { courseId: string }) {
 
 function AccessTab({ courseId }: { courseId: string }) {
   const [data, setData] = useState<any | null>(null);
+  const [methods, setMethods] = useState<any[]>([]);
   const [transactionId, setTransactionId] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [sheetUrl, setSheetUrl] = useState("");
+  const [importingSheet, setImportingSheet] = useState(false);
+  const [showMethodForm, setShowMethodForm] = useState(false);
+  const [editingMethod, setEditingMethod] = useState<any | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   async function load() {
-    try { setData(await listCourseAccess({ data: { courseId } })); }
-    catch (e: any) { setErr(e?.message ?? String(e)); }
+    try {
+      const [access, m] = await Promise.all([
+        listCourseAccess({ data: { courseId } }),
+        listPaymentMethodsForTeacher({ data: { courseId } }),
+      ]);
+      setData(access); setMethods(m as any[]);
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
   }
   useEffect(() => { void load(); }, [courseId]);
 
@@ -460,8 +472,7 @@ function AccessTab({ courseId }: { courseId: string }) {
     setSaving(true); setErr(null); setMsg(null);
     try {
       await addCourseTransactionId({ data: { courseId, transactionId } });
-      setTransactionId("");
-      setMsg("Transaction ID added.");
+      setTransactionId(""); setMsg("Transaction ID added.");
       await load();
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setSaving(false); }
@@ -473,62 +484,273 @@ function AccessTab({ courseId }: { courseId: string }) {
     await load();
   }
 
-  if (!data && !err) return <div className="mt-6 text-white/50">Loading access requests…</div>;
+  async function handleFile(f: File) {
+    setImporting(true); setErr(null); setMsg(null);
+    try {
+      const buf = await f.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json<any>(sheet, { defval: "" });
+      const ids = extractIdsFromRows(rows);
+      if (ids.length === 0) throw new Error("No transaction IDs found. Add a column named 'transaction_id', 'trx_id', 'txn', or 'reference'.");
+      const r = await bulkImportTransactionIds({ data: { courseId, transactionIds: ids } });
+      setMsg(`Imported ${r.added} new · skipped ${r.skipped} duplicates · auto-approved ${r.approvedRequests} pending request${r.approvedRequests === 1 ? "" : "s"}.`);
+      await load();
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
+    finally { setImporting(false); if (fileRef.current) fileRef.current.value = ""; }
+  }
+
+  async function importFromSheet(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sheetUrl.trim()) return;
+    setImportingSheet(true); setErr(null); setMsg(null);
+    try {
+      const r = await importTransactionIdsFromGoogleSheet({ data: { courseId, url: sheetUrl.trim() } });
+      setSheetUrl("");
+      setMsg(`Imported ${r.added} new · skipped ${r.skipped} · auto-approved ${r.approvedRequests}.`);
+      await load();
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
+    finally { setImportingSheet(false); }
+  }
+
+  async function removeMethod(id: string) {
+    if (!confirm("Remove this payment method?")) return;
+    await deletePaymentMethod({ data: { courseId, id } });
+    await load();
+  }
+
+  if (!data && !err) return <div className="mt-6 text-white/50">Loading access…</div>;
 
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+    <div className="mt-6 space-y-6">
+      {/* Payment methods */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-        <h3 className="font-semibold">Approved transaction IDs</h3>
-        <p className="mt-1 text-xs text-white/50">Students join automatically only when their submitted transaction ID matches one of these IDs.</p>
-        <form onSubmit={add} className="mt-4 flex gap-2">
-          <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)}
-            placeholder="Paste transaction ID" maxLength={160}
-            className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
-          <button disabled={saving || transactionId.trim().length < 3}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
-            {saving ? "Adding…" : "Add"}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h3 className="font-semibold">Payment receiving methods</h3>
+            <p className="mt-1 text-xs text-white/50">Students who don't have a transaction ID yet see these numbers with instructions to send money.</p>
+          </div>
+          <button onClick={() => { setEditingMethod(null); setShowMethodForm(true); }}
+            className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300">
+            + Add method
           </button>
-        </form>
-        {msg && <div className="mt-2 text-xs text-emerald-300">{msg}</div>}
-        {err && <div className="mt-2 text-xs text-red-400">{err}</div>}
-        <div className="mt-4 space-y-2">
-          {data?.transactionIds.length === 0 && <div className="text-sm text-white/40">No transaction IDs added yet.</div>}
-          {data?.transactionIds.map((tx: any) => (
-            <div key={tx.id} className="rounded-lg border border-white/10 bg-black/25 p-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="font-mono text-sm text-white/80 truncate">{tx.transactionId}</div>
-                <div className="text-xs text-white/40">
-                  {tx.usedBy ? `Used by ${tx.usedBy.displayName}` : "Available"}
+        </div>
+        <div className="mt-4 grid gap-2 md:grid-cols-2">
+          {methods.length === 0 && (
+            <div className="text-sm text-white/40 col-span-full">No payment methods yet. Add Bkash, Nagad, bank, etc. so students know where to send money.</div>
+          )}
+          {methods.map((m) => (
+            <div key={m.id} className="rounded-lg border border-white/10 bg-black/25 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">{m.provider}</div>
+                  <div className="font-mono text-sm text-white/90 truncate">{m.account_number}</div>
+                  {m.account_name && <div className="text-xs text-white/50 truncate">{m.account_name}</div>}
+                  {m.expected_amount && <div className="text-xs text-amber-300 mt-0.5">Send {m.currency ?? "BDT"} {m.expected_amount}</div>}
+                  {m.instructions && <div className="text-xs text-white/50 mt-1">{m.instructions}</div>}
+                </div>
+                <div className="flex flex-col gap-1 shrink-0">
+                  <button onClick={() => { setEditingMethod(m); setShowMethodForm(true); }} className="text-xs text-cyan-300 hover:underline">Edit</button>
+                  <button onClick={() => removeMethod(m.id)} className="text-xs text-white/40 hover:text-red-300">Remove</button>
                 </div>
               </div>
-              {!tx.usedBy && <button onClick={() => remove(tx.id)} className="text-xs text-white/40 hover:text-red-300">Remove</button>}
             </div>
           ))}
         </div>
       </section>
 
-      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-        <h3 className="font-semibold">Student requests</h3>
-        <p className="mt-1 text-xs text-white/50">Approved requests are enrolled automatically after a matching transaction ID is found.</p>
-        <div className="mt-4 space-y-2">
-          {data?.requests.length === 0 && <div className="text-sm text-white/40">No requests yet.</div>}
-          {data?.requests.map((r: any) => (
-            <div key={r.id} className="rounded-lg border border-white/10 bg-black/25 p-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="font-medium">{r.student.displayName}</div>
-                  <div className="text-xs text-white/40">Requested {new Date(r.createdAt).toLocaleString()}</div>
-                </div>
-                <StatusBadge status={r.status} />
-              </div>
-              <div className="mt-2 font-mono text-xs text-white/55 break-all">{r.transactionId}</div>
+      {msg && <div className="text-xs text-emerald-300">{msg}</div>}
+      {err && <div className="text-xs text-red-400">{err}</div>}
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+        {/* Transaction IDs (add + bulk import) */}
+        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <h3 className="font-semibold">Approved transaction IDs</h3>
+          <p className="mt-1 text-xs text-white/50">Students auto-enroll the moment their submitted ID matches any of these.</p>
+
+          <form onSubmit={add} className="mt-4 flex gap-2">
+            <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)}
+              placeholder="Paste transaction ID manually" maxLength={160}
+              className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+            <button disabled={saving || transactionId.trim().length < 3}
+              className="h-10 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+              {saving ? "Adding…" : "Add"}
+            </button>
+          </form>
+
+          {/* Bulk import */}
+          <div className="mt-5 rounded-lg border border-dashed border-cyan-400/25 bg-cyan-400/[0.03] p-3">
+            <div className="text-xs font-semibold text-cyan-200">Bulk import</div>
+            <p className="mt-1 text-[11px] text-white/50">Excel / CSV or a shared Google Sheet. Detects columns named transaction_id, trx_id, txn, reference, etc.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button onClick={() => fileRef.current?.click()} disabled={importing}
+                className="h-9 px-3 rounded-md bg-white/10 hover:bg-white/15 text-xs">
+                {importing ? "Importing…" : "📄 Upload Excel / CSV"}
+              </button>
+              <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFile(f); }}
+                className="hidden" />
             </div>
-          ))}
-        </div>
-      </section>
+            <form onSubmit={importFromSheet} className="mt-2 flex gap-2">
+              <input value={sheetUrl} onChange={(e) => setSheetUrl(e.target.value)}
+                placeholder="https://docs.google.com/spreadsheets/… (shared)" maxLength={500}
+                className="flex-1 h-9 px-3 rounded-md bg-black/40 border border-white/10 text-xs" />
+              <button disabled={importingSheet || !sheetUrl.trim()}
+                className="h-9 px-3 rounded-md bg-cyan-400 text-black text-xs font-semibold disabled:opacity-50">
+                {importingSheet ? "…" : "Import Sheet"}
+              </button>
+            </form>
+          </div>
+
+          <div className="mt-4 space-y-2 max-h-96 overflow-auto pr-1">
+            {data?.transactionIds.length === 0 && <div className="text-sm text-white/40">No transaction IDs added yet.</div>}
+            {data?.transactionIds.map((tx: any) => (
+              <div key={tx.id} className="rounded-lg border border-white/10 bg-black/25 p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-mono text-sm text-white/80 truncate">{tx.transactionId}</div>
+                  <div className="text-xs text-white/40">
+                    {tx.usedBy ? `Used by ${tx.usedBy.displayName}` : "Available"}
+                  </div>
+                </div>
+                {!tx.usedBy && <button onClick={() => remove(tx.id)} className="text-xs text-white/40 hover:text-red-300">Remove</button>}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <h3 className="font-semibold">Student requests</h3>
+          <p className="mt-1 text-xs text-white/50">Approved requests are enrolled automatically after a matching transaction ID is found.</p>
+          <div className="mt-4 space-y-2 max-h-[500px] overflow-auto pr-1">
+            {data?.requests.length === 0 && <div className="text-sm text-white/40">No requests yet.</div>}
+            {data?.requests.map((r: any) => (
+              <div key={r.id} className="rounded-lg border border-white/10 bg-black/25 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-medium">{r.student.displayName}</div>
+                    <div className="text-xs text-white/40">Requested {new Date(r.createdAt).toLocaleString()}</div>
+                  </div>
+                  <StatusBadge status={r.status} />
+                </div>
+                <div className="mt-2 font-mono text-xs text-white/55 break-all">{r.transactionId}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {showMethodForm && (
+        <PaymentMethodForm
+          courseId={courseId}
+          initial={editingMethod}
+          onClose={() => { setShowMethodForm(false); setEditingMethod(null); }}
+          onSaved={async () => { setShowMethodForm(false); setEditingMethod(null); await load(); }}
+        />
+      )}
     </div>
   );
 }
+
+function extractIdsFromRows(rows: any[]): string[] {
+  if (rows.length === 0) return [];
+  const keys = Object.keys(rows[0] ?? {});
+  const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const candidates = ["transactionid","trxid","txnid","txn","trx","transaction","paymentid","refid","reference","id"];
+  const matched = keys.find((k) => candidates.includes(normKey(k)));
+  if (matched) return rows.map((r) => String(r[matched] ?? "").trim()).filter(Boolean);
+  // No header match — if single column, take that
+  if (keys.length === 1) return rows.map((r) => String(r[keys[0]] ?? "").trim()).filter(Boolean);
+  // Otherwise flatten every cell that looks like an ID (>=6 chars alphanumeric)
+  const out: string[] = [];
+  for (const row of rows) for (const k of keys) {
+    const v = String(row[k] ?? "").trim();
+    if (/^[A-Za-z0-9-]{6,40}$/.test(v)) out.push(v);
+  }
+  return out;
+}
+
+function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: string; initial: any | null; onClose: () => void; onSaved: () => void }) {
+  const [provider, setProvider] = useState(initial?.provider ?? "bkash");
+  const [accountNumber, setAccountNumber] = useState(initial?.account_number ?? "");
+  const [accountName, setAccountName] = useState(initial?.account_name ?? "");
+  const [instructions, setInstructions] = useState(initial?.instructions ?? "");
+  const [expectedAmount, setExpectedAmount] = useState<string>(initial?.expected_amount != null ? String(initial.expected_amount) : "");
+  const [currency, setCurrency] = useState(initial?.currency ?? "BDT");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true); setErr(null);
+    try {
+      await upsertPaymentMethod({ data: {
+        id: initial?.id,
+        courseId,
+        provider,
+        accountNumber,
+        accountName: accountName || undefined,
+        instructions: instructions || undefined,
+        expectedAmount: expectedAmount ? Number(expectedAmount) : null,
+        currency: currency || "BDT",
+      } });
+      onSaved();
+    } catch (e: any) { setErr(e?.message ?? String(e)); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={onClose}>
+      <form onClick={(e) => e.stopPropagation()} onSubmit={save}
+        className="max-w-md w-full rounded-2xl border border-white/10 bg-[#0f1216] p-6 space-y-3">
+        <h3 className="font-semibold text-lg">{initial ? "Edit payment method" : "Add payment method"}</h3>
+        <label className="text-xs text-white/60 block">Provider
+          <select value={provider} onChange={(e) => setProvider(e.target.value)}
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm">
+            <option value="bkash">Bkash</option>
+            <option value="nagad">Nagad</option>
+            <option value="rocket">Rocket</option>
+            <option value="upay">Upay</option>
+            <option value="bank">Bank</option>
+            <option value="paypal">PayPal</option>
+            <option value="wise">Wise</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label className="text-xs text-white/60 block">Account / phone number *
+          <input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} required maxLength={120}
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm font-mono" />
+        </label>
+        <label className="text-xs text-white/60 block">Account holder name
+          <input value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120}
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+        </label>
+        <div className="grid grid-cols-[1fr_100px] gap-2">
+          <label className="text-xs text-white/60 block">Expected amount
+            <input value={expectedAmount} onChange={(e) => setExpectedAmount(e.target.value)} type="number" min="0" step="0.01"
+              className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+          </label>
+          <label className="text-xs text-white/60 block">Currency
+            <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={6}
+              className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+          </label>
+        </div>
+        <label className="text-xs text-white/60 block">Instructions
+          <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} maxLength={500}
+            placeholder="e.g. Send as Personal (not Merchant). Reference: your name."
+            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-sm" />
+        </label>
+        {err && <div className="text-xs text-red-400">{err}</div>}
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="h-9 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-sm">Cancel</button>
+          <button disabled={saving} className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 
 function StatusBadge({ status }: { status: string }) {
   const cls = status === "approved" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
