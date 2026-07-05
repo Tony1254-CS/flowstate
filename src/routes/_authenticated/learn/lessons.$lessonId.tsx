@@ -584,15 +584,15 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
   return (
     <div>
       {videoId && (
-        <div className="aspect-video mb-4 rounded-lg overflow-hidden border border-white/10 bg-black">
-          <div id={playerHostId} className={fallbackMode ? "hidden" : "w-full h-full"} />
+        <div className="relative aspect-video mb-4 rounded-lg overflow-hidden border border-white/10 bg-black">
+          <div id={playerHostId} className={fallbackMode ? "absolute inset-0 h-full w-full opacity-0 pointer-events-none" : "h-full w-full"} />
           {fallbackMode && (
             <iframe
               src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`}
               title="Lesson video"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
-              className="w-full h-full"
+              className="absolute inset-0 h-full w-full"
               onLoad={() => {
                 setStatus("ready");
                 onPlayback({ playing: false, currentTime: 0, status: "ready" });
@@ -661,7 +661,6 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
     onPlayback({ playing: false, currentTime: 0, status: "ready" });
     const first = segments[0];
     if (first && !active) { setActive(first.id); onSegment(first.id); }
-    onTime(e);
   }
 
   if (err) return <div className="rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">Could not load video: {err}</div>;
