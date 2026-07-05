@@ -268,7 +268,7 @@ function ImageUploadForm(props: Common & { userId: string }) {
         uploaded.push({ storagePath: path, caption: captions[i] ?? "" });
       }
       props.setProgress("Creating lesson…");
-      const r = await addImageGalleryLesson({ data: { courseId: props.courseId, title: props.title, folderPath: folder, images: uploaded } });
+      const r = await addImageGalleryLesson({ data: { courseId: props.courseId, title: props.title.trim(), folderPath: folder, images: uploaded } });
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
     } catch (e: any) { props.setErr(e?.message ?? String(e)); }
