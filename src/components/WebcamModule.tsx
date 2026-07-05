@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import * as faceapi from "face-api.js";
-import type { Emotion } from "@/lib/cognitive";
+import type { Emotion, AttentionSignals } from "@/lib/cognitive";
 
 const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
 const CALIBRATION_MS = 4000;
@@ -12,14 +12,38 @@ interface Props {
   paused?: boolean;
   fpsCap?: 1 | 2 | 4;
   onScores: (scores: Partial<Record<Emotion, number>>) => void;
+  onAttention?: (a: AttentionSignals | null) => void;
   onBaseline?: (baseline: Partial<Record<Emotion, number>> | null) => void;
   onMetrics?: (m: { fps: number; latency: number; faceFound: boolean }) => void;
 }
 
 type Status = "idle" | "loading-models" | "requesting-camera" | "ready" | "denied" | "error";
 
-export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, onScores, onBaseline, onMetrics }: Props) {
+// Landmark indices (face-api 68-point model)
+const LEFT_EYE = [36, 37, 38, 39, 40, 41];
+const RIGHT_EYE = [42, 43, 44, 45, 46, 47];
+const NOSE_TIP = 30;
+
+function dist(a: { x: number; y: number }, b: { x: number; y: number }) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function eyeAspectRatio(pts: { x: number; y: number }[], idx: number[]) {
+  const p = idx.map((i) => pts[i]);
+  const v = (dist(p[1], p[5]) + dist(p[2], p[4])) / 2;
+  const h = dist(p[0], p[3]);
+  return h > 0 ? v / h : 0;
+}
+
+function centroid(pts: { x: number; y: number }[], idx: number[]) {
+  let x = 0, y = 0;
+  for (const i of idx) { x += pts[i].x; y += pts[i].y; }
+  return { x: x / idx.length, y: y / idx.length };
+}
+
+export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, onScores, onAttention, onBaseline, onMetrics }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const overlayRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [pinging, setPinging] = useState(false);
   const [lastEmotion, setLastEmotion] = useState<string>("—");
@@ -36,9 +60,12 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
   const frameCountRef = useRef(0);
   const fpsTimerRef = useRef<number | null>(null);
   const onScoresRef = useRef(onScores);
+  const onAttentionRef = useRef(onAttention);
   onScoresRef.current = onScores;
+  onAttentionRef.current = onAttention;
+  // For restlessness detection
+  const centroidHistory = useRef<{ x: number; y: number }[]>([]);
 
-  // Load + start
   useEffect(() => {
     let cancelled = false;
     async function start() {
@@ -56,6 +83,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
         await Promise.all([
           faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
           faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL).catch(() => null),
         ]);
         if (cancelled) return;
         setStatus("requesting-camera");
@@ -101,7 +129,6 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
     }
   }
 
-  // FPS aggregator
   useEffect(() => {
     if (status !== "ready") return;
     fpsTimerRef.current = window.setInterval(() => {
@@ -113,12 +140,10 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
     };
   }, [status]);
 
-  // Bubble metrics up
   useEffect(() => {
     onMetrics?.({ fps, latency, faceFound });
   }, [fps, latency, faceFound, onMetrics]);
 
-  // Inference loop or demo loop
   useEffect(() => {
     if (intervalRef.current) window.clearInterval(intervalRef.current);
     if (status !== "ready") return;
@@ -141,6 +166,10 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
         ];
         const s = fakes[cycle];
         onScoresRef.current(s);
+        onAttentionRef.current?.({
+          gazeOffset: 0, lookingAway: cycle === 2, headDown: false,
+          eyesClosed: false, restless: cycle === 3, attentionScore: cycle === 0 ? 0.95 : 0.5,
+        });
         setFaceFound(true);
         const top = Object.entries(s).sort((a, b) => (b[1] as number) - (a[1] as number))[0];
         setLastEmotion(top?.[0] ?? "—");
@@ -155,6 +184,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       try {
         const result = await faceapi
           .detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.25 }))
+          .withFaceLandmarks()
           .withFaceExpressions();
         const ms = performance.now() - t0;
         setLatency(Math.round(ms));
@@ -164,19 +194,63 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
           setFaceFound(true);
           const exp = result.expressions as unknown as Record<Emotion, number>;
 
-          // Calibration capture
-          if (calibrating) {
-            calibSamples.current.push(exp);
-          }
+          // ---- Landmark-derived attention signals ----
+          let attention: AttentionSignals | null = null;
+          const landmarks = (result as any).landmarks;
+          if (landmarks?.positions) {
+            const pts = landmarks.positions as { x: number; y: number }[];
+            const leftEye = centroid(pts, LEFT_EYE);
+            const rightEye = centroid(pts, RIGHT_EYE);
+            const eyeMid = { x: (leftEye.x + rightEye.x) / 2, y: (leftEye.y + rightEye.y) / 2 };
+            const eyeDist = Math.max(1, dist(leftEye, rightEye));
+            const nose = pts[NOSE_TIP];
+            // Head yaw estimate: horizontal nose offset / eye distance
+            const gazeOffset = (nose.x - eyeMid.x) / eyeDist;
+            // Head pitch estimate: nose below eye midline
+            const pitch = (nose.y - eyeMid.y) / eyeDist;
+            const lookingAway = Math.abs(gazeOffset) > 0.28;
+            const headDown = pitch > 0.95;
+            const earL = eyeAspectRatio(pts, LEFT_EYE);
+            const earR = eyeAspectRatio(pts, RIGHT_EYE);
+            const ear = (earL + earR) / 2;
+            const eyesClosed = ear < 0.18;
+            // Restlessness: variance of nose position over last frames
+            centroidHistory.current.push({ x: nose.x, y: nose.y });
+            if (centroidHistory.current.length > 8) centroidHistory.current.shift();
+            let vx = 0, vy = 0;
+            const h = centroidHistory.current;
+            if (h.length > 2) {
+              const mx = h.reduce((a, b) => a + b.x, 0) / h.length;
+              const my = h.reduce((a, b) => a + b.y, 0) / h.length;
+              vx = h.reduce((a, b) => a + (b.x - mx) ** 2, 0) / h.length;
+              vy = h.reduce((a, b) => a + (b.y - my) ** 2, 0) / h.length;
+            }
+            const jitter = Math.sqrt(vx + vy) / eyeDist;
+            const restless = jitter > 0.09;
+            const attentionScore = Math.max(0, Math.min(1,
+              1 - Math.min(1, Math.abs(gazeOffset) * 2)
+                - (eyesClosed ? 0.5 : 0)
+                - (headDown ? 0.3 : 0)
+                - Math.min(0.3, jitter)
+            ));
+            attention = { gazeOffset, lookingAway, headDown, eyesClosed, restless, attentionScore };
 
-          // Apply baseline subtraction → re-normalize
+            // Draw landmark overlay
+            drawLandmarks(overlayRef.current, v, pts, attention);
+          } else {
+            clearOverlay(overlayRef.current);
+          }
+          onAttentionRef.current?.(attention);
+
+          // Calibration
+          if (calibrating) calibSamples.current.push(exp);
+
           let toEmit: Partial<Record<Emotion, number>> = exp;
           if (baselineRef.current) {
             const adj: Record<string, number> = {};
             let sum = 0;
             for (const [k, val] of Object.entries(exp)) {
               const b = (baselineRef.current as Record<string, number>)[k] ?? 0;
-              // Lighter subtraction (0.5x) — only damp the dominant baseline neutral
               const v2 = Math.max(0, val - b * 0.5);
               adj[k] = v2;
               sum += v2;
@@ -191,6 +265,8 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
           setLastEmotion(top?.[0] ?? "—");
         } else {
           setFaceFound(false);
+          onAttentionRef.current?.(null);
+          clearOverlay(overlayRef.current);
         }
       } catch (e) {
         console.warn("inference error", e);
@@ -204,7 +280,6 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
     };
   }, [status, demoMode, calibrating, paused, fpsCap]);
 
-  // Calibration progress + completion
   useEffect(() => {
     if (!calibrating) return;
     const start = performance.now();
@@ -213,7 +288,6 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       setCalibProgress(p);
       if (p >= 1) {
         window.clearInterval(id);
-        // average samples
         const samples = calibSamples.current;
         if (samples.length >= 2) {
           const avg: Record<string, number> = {};
@@ -263,7 +337,10 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-black/60">
         {!demoMode && (
-          <video ref={videoRef} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+          <>
+            <video ref={videoRef} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+            <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full -scale-x-100" />
+          </>
         )}
         {demoMode && (
           <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(ellipse_at_center,_color-mix(in_oklab,_var(--cyan)_18%,_transparent),_transparent_60%)]">
@@ -274,17 +351,6 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
           </div>
         )}
 
-        {/* face-found reticle */}
-        {!demoMode && status === "ready" && faceFound && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="pointer-events-none absolute left-1/2 top-1/2 h-[55%] w-[40%] -translate-x-1/2 -translate-y-1/2 rounded-[40%] border border-cyan/60"
-            style={{ boxShadow: "0 0 24px color-mix(in oklab, var(--cyan) 40%, transparent)" }}
-          />
-        )}
-
-        {/* "no face" hint */}
         {!demoMode && status === "ready" && !faceFound && !calibrating && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 text-center">
             <p className="inline-block rounded-full border border-amber-300/40 bg-amber-500/10 px-3 py-1 text-[10px] uppercase tracking-[0.2em] text-amber-200">
@@ -293,7 +359,6 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
           </div>
         )}
 
-        {/* Calibration overlay */}
         <AnimatePresence>
           {calibrating && (
             <motion.div
@@ -316,9 +381,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
           )}
         </AnimatePresence>
 
-        {/* scanline + corner brackets */}
         <div className="pointer-events-none absolute inset-0">
-          <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_0%,transparent_calc(50%-1px),rgba(45,212,191,0.18)_50%,transparent_calc(50%+1px),transparent_100%)] bg-[length:100%_8px] opacity-30" />
           <span className="absolute left-2 top-2 h-3 w-3 border-l border-t border-cyan/70" />
           <span className="absolute right-2 top-2 h-3 w-3 border-r border-t border-cyan/70" />
           <span className="absolute bottom-2 left-2 h-3 w-3 border-b border-l border-cyan/70" />
@@ -345,7 +408,6 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
         </AnimatePresence>
       </div>
 
-      {/* Status row */}
       <div className="mt-3 flex items-center justify-between px-1">
         <div>
           <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">{statusLabel[status]}</p>
@@ -369,7 +431,6 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
         />
       </div>
 
-      {/* Performance monitor + calibration controls */}
       {status === "ready" && (
         <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2">
           <div className="flex items-center gap-3 text-[10px] font-mono text-muted-foreground">
@@ -409,4 +470,56 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       )}
     </motion.div>
   );
+}
+
+function clearOverlay(canvas: HTMLCanvasElement | null) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawLandmarks(
+  canvas: HTMLCanvasElement | null,
+  video: HTMLVideoElement,
+  pts: { x: number; y: number }[],
+  attention: AttentionSignals,
+) {
+  if (!canvas) return;
+  try {
+    const vw = video.videoWidth || 480;
+    const vh = video.videoHeight || 360;
+    if (canvas.width !== vw) canvas.width = vw;
+    if (canvas.height !== vh) canvas.height = vh;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, vw, vh);
+    // Dot color: cyan when attentive, amber when distracted, red when eyes closed.
+    const color = attention.eyesClosed ? "#ef4444"
+      : attention.lookingAway || attention.headDown ? "#f59e0b"
+      : "#22d3ee";
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    for (const p of pts) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Eye outlines
+    const outline = (idx: number[]) => {
+      ctx.beginPath();
+      idx.forEach((i, k) => {
+        const p = pts[i];
+        if (k === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.stroke();
+    };
+    outline(LEFT_EYE);
+    outline(RIGHT_EYE);
+  } catch {
+    /* ignore */
+  }
 }

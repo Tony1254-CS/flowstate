@@ -59,7 +59,7 @@ interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boo
 
 function LessonPage() {
   const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
-  const { session, ingestScores, cameraOn, setCameraOn, demoMode, setDemoMode, sensingPaused, setSensingPaused, fpsCap, perf, setPerf } = useSession();
+  const { session, ingestScores, ingestAttention, cameraOn, setCameraOn, demoMode, setDemoMode, sensingPaused, setSensingPaused, fpsCap, perf, setPerf } = useSession();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -97,16 +97,21 @@ function LessonPage() {
     }
   }, [sessionId]);
 
-  const stableState = useStableState(session.state, 4000);
+  // Instant state drives live UI + samples so detection reacts within ~1s.
+  // stableState still exists for long, calm labels (e.g. header badge).
+  const instantState = session.instantState;
+  const stableState = useStableState(session.state, 2000);
+  const attention = session.attention;
   const captureRef = useRef({
     currentSegmentId,
     sensingPaused,
     cameraOn,
     demoMode,
     faceFound: perf.faceFound,
-    stableState,
+    instantState,
     confidence: session.confidence,
     scoresEMA: session.scoresEMA,
+    attention,
   });
   captureRef.current = {
     currentSegmentId,
@@ -114,9 +119,10 @@ function LessonPage() {
     cameraOn,
     demoMode,
     faceFound: perf.faceFound,
-    stableState,
+    instantState,
     confidence: session.confidence,
     scoresEMA: session.scoresEMA,
+    attention,
   };
 
   useEffect(() => {
@@ -169,18 +175,22 @@ function LessonPage() {
     return () => clearInterval(t);
   }, [stableState]);
 
-  // Attention sample buffer
+  // Attention sample buffer — uses instant state so the teacher live board and
+  // final report reflect what the student is doing RIGHT NOW.
   useEffect(() => {
     if (!sessionId) return;
     const tick = window.setInterval(() => {
       const latest = captureRef.current;
       if (!latest.currentSegmentId || latest.sensingPaused) return;
-      if (!latest.demoMode && (!latest.cameraOn || !latest.faceFound)) return;
+      if (!latest.demoMode && !latest.cameraOn) return;
+      // If face isn't found while camera is on, that itself is "not attending" → sample as overloaded (distracted).
+      const noFace = !latest.demoMode && latest.cameraOn && !latest.faceFound;
+      const state: CognitiveState = noFace ? "overloaded" : latest.instantState;
       bufferRef.current.push({
         segment_id: latest.currentSegmentId,
         second_index: secondRef.current++,
-        stable_state: latest.stableState,
-        confidence: latest.confidence,
+        stable_state: state,
+        confidence: noFace ? 0.4 : latest.confidence,
         raw_scores: Object.fromEntries(
           Object.entries(latest.scoresEMA ?? {}).filter(([, value]) => typeof value === "number"),
         ) as Record<string, number>,
@@ -189,7 +199,7 @@ function LessonPage() {
     }, 1000);
     const flush = window.setInterval(async () => {
       await flushPendingSamples(sessionId);
-    }, 2000);
+    }, 1500);
     return () => { clearInterval(tick); clearInterval(flush); };
   }, [sessionId, flushPendingSamples]);
 
@@ -220,41 +230,41 @@ function LessonPage() {
     finally { setTutorBusy(false); }
   }, [chat, data, currentSegmentId, stableState]);
 
-  // Proactive intervention
+  // Proactive intervention — reacts to instant state after ~8s sustained trouble.
   const stuckRef = useRef<{ segId: string | null; startedAt: number; state: CognitiveState | null; offered: boolean }>({ segId: null, startedAt: 0, state: null, offered: false });
   const [banner, setBanner] = useState<{ text: string; action: () => void } | null>(null);
   useEffect(() => {
     const st = stuckRef.current;
-    const troubled = stableState === "confused" || stableState === "overloaded" || stableState === "stressed";
+    const troubled = instantState === "confused" || instantState === "overloaded" || instantState === "stressed";
     if (!troubled || !currentSegmentId) {
       stuckRef.current = { segId: null, startedAt: 0, state: null, offered: false };
       setBanner(null);
       return;
     }
-    if (st.segId !== currentSegmentId || st.state !== stableState) {
-      stuckRef.current = { segId: currentSegmentId, startedAt: Date.now(), state: stableState, offered: false };
+    if (st.segId !== currentSegmentId || st.state !== instantState) {
+      stuckRef.current = { segId: currentSegmentId, startedAt: Date.now(), state: instantState, offered: false };
       return;
     }
-    if (!st.offered && Date.now() - st.startedAt > 25_000) {
+    if (!st.offered && Date.now() - st.startedAt > 8_000) {
       st.offered = true;
       const seg = data?.segments.find((s: any) => s.id === currentSegmentId);
-      const prompt = stableState === "overloaded"
-        ? `I'm overloaded on this bit — can you give me the shortest possible summary? Section: "${(seg?.text ?? "").slice(0, 200)}"`
-        : stableState === "stressed"
+      const prompt = instantState === "overloaded"
+        ? `I'm distracted / overloaded on this bit — can you give me the shortest possible summary? Section: "${(seg?.text ?? "").slice(0, 200)}"`
+        : instantState === "stressed"
         ? `I'm stressed. Reassure me and give the one-line intuition for this section: "${(seg?.text ?? "").slice(0, 200)}"`
         : `I'm confused here — please explain with a simple analogy: "${(seg?.text ?? "").slice(0, 200)}"`;
       const action = () => {
         setBanner(null); void send(prompt);
         if (sessionId && currentSegmentId) {
-          void logIntervention({ data: { sessionId, segmentId: currentSegmentId, triggerState: stableState, action: "tutor_prompt", taken: true } });
+          void logIntervention({ data: { sessionId, segmentId: currentSegmentId, triggerState: instantState, action: "tutor_prompt", taken: true } });
         }
       };
-      setBanner({ text: `You've been ${stableState} on this section for a while. Want me to explain it differently?`, action });
+      setBanner({ text: `You've been ${instantState} on this section for a while. Want me to explain it differently?`, action });
       if (sessionId && currentSegmentId) {
-        void logIntervention({ data: { sessionId, segmentId: currentSegmentId, triggerState: stableState, action: "tutor_prompt", taken: false } });
+        void logIntervention({ data: { sessionId, segmentId: currentSegmentId, triggerState: instantState, action: "tutor_prompt", taken: false } });
       }
     }
-  }, [stableState, currentSegmentId, data, send, sessionId]);
+  }, [instantState, currentSegmentId, data, send, sessionId]);
 
   if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
@@ -270,7 +280,7 @@ function LessonPage() {
     );
   }
 
-  const meta = STATE_META[stableState];
+  const meta = STATE_META[instantState];
   const kind = data.lesson.kind as string;
   const totalSegs = data.segments.length;
   const seenCount = currentSegmentId
@@ -380,13 +390,20 @@ function LessonPage() {
             </div>
             <div className="mt-2">
               <WebcamModule enabled={cameraOn || demoMode} demoMode={demoMode} paused={sensingPaused} fpsCap={fpsCap}
-                onScores={ingestScores} onMetrics={handleSensorMetrics} />
+                onScores={ingestScores} onAttention={ingestAttention} onMetrics={handleSensorMetrics} />
+            </div>
+            {/* Live gaze / eyes / head badges */}
+            <div className="mt-2 grid grid-cols-4 gap-1.5 text-[10px]">
+              <AttentionPill label="Gaze" value={attention ? (attention.lookingAway ? "away" : "on") : "—"} good={!!attention && !attention.lookingAway} />
+              <AttentionPill label="Eyes" value={attention ? (attention.eyesClosed ? "closed" : "open") : "—"} good={!!attention && !attention.eyesClosed} />
+              <AttentionPill label="Head" value={attention ? (attention.headDown ? "down" : "forward") : "—"} good={!!attention && !attention.headDown} />
+              <AttentionPill label="Attn" value={attention ? `${Math.round(attention.attentionScore * 100)}%` : "—"} good={!!attention && attention.attentionScore > 0.6} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
               <SensorMetric label="Video" value={videoStatus} tone={videoTone} />
               <SensorMetric label="Face" value={demoMode ? "demo" : perf.faceFound ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || perf.faceFound ? "text-emerald-300" : "text-amber-300"} />
               <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-white/60"} />
-              <SensorMetric label="Synced" value={currentSegmentId ? "yes" : "waiting"} tone={currentSegmentId ? "text-cyan-300" : "text-amber-300"} />
+              <SensorMetric label="State" value={instantState} tone={instantState === "focused" ? "text-emerald-300" : instantState === "stressed" ? "text-violet-300" : instantState === "overloaded" ? "text-amber-300" : "text-red-300"} />
             </div>
             {lastFlushAt && <div className="mt-2 text-[11px] text-white/35">Last report sync {new Date(lastFlushAt).toLocaleTimeString()}</div>}
             <div className="mt-2 flex gap-2 text-xs">
@@ -465,6 +482,15 @@ function SensorMetric({ label, value, tone }: { label: string; value: string; to
     <div className="rounded-md border border-white/10 bg-black/25 px-2 py-1.5">
       <div className="uppercase tracking-widest text-white/35">{label}</div>
       <div className={`font-semibold ${tone}`}>{value}</div>
+    </div>
+  );
+}
+
+function AttentionPill({ label, value, good }: { label: string; value: string; good: boolean }) {
+  return (
+    <div className={`rounded-md border px-2 py-1 text-center ${good ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-amber-400/30 bg-amber-400/10 text-amber-200"}`}>
+      <div className="uppercase tracking-widest text-[9px] text-white/50">{label}</div>
+      <div className="font-semibold">{value}</div>
     </div>
   );
 }
