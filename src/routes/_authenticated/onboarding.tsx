@@ -1,5 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { setMyRole } from "@/lib/auth.functions";
 import { useAuth } from "@/lib/use-auth";
 import { motion } from "framer-motion";
@@ -9,26 +9,27 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
 });
 
 function Onboarding() {
-  const nav = useNavigate();
-  const { role, refreshRole, displayName } = useAuth();
+  const { role, displayName } = useAuth();
   const [name, setName] = useState(displayName ?? "");
   const [busy, setBusy] = useState<null | "student" | "teacher">(null);
   const [err, setErr] = useState<string | null>(null);
 
-  if (role) {
-    // Already onboarded — bounce
-    setTimeout(() => nav({ to: role === "teacher" ? "/teacher" : "/learn" }), 0);
-  }
+  useEffect(() => {
+    if (role) {
+      // Already onboarded — hard nav so AuthGate picks up fresh role
+      window.location.replace(role === "teacher" ? "/teacher" : "/learn");
+    }
+  }, [role]);
 
   async function pick(r: "student" | "teacher") {
     setBusy(r); setErr(null);
     try {
       await setMyRole({ data: { role: r, displayName: name || undefined } });
-      await refreshRole();
-      nav({ to: r === "teacher" ? "/teacher" : "/learn" });
+      // Hard reload so every useAuth() instance (incl. AuthGate) re-fetches role.
+      // Without this, AuthGate keeps role=null and bounces back to /onboarding.
+      window.location.replace(r === "teacher" ? "/teacher" : "/learn");
     } catch (e: any) {
       setErr(e?.message ?? String(e));
-    } finally {
       setBusy(null);
     }
   }
