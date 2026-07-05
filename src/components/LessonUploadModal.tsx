@@ -209,7 +209,7 @@ function PdfUploadForm(props: Common & { userId: string }) {
         text: perPage[i] || `Page ${i + 1}`,
       }));
       props.setProgress("Creating lesson…");
-      const r = await addPdfLesson({ data: { courseId: props.courseId, title: props.title, storagePath: path, pages } });
+      const r = await addPdfLesson({ data: { courseId: props.courseId, title: props.title.trim(), storagePath: path, pages } });
       embedLesson({ data: { lessonId: r.lessonId } }).catch(() => {});
       props.onDone();
     } catch (e: any) { props.setErr(e?.message ?? String(e)); }
