@@ -1,7 +1,8 @@
 import { createFileRoute, Outlet, useNavigate, Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/use-auth";
-import { setMyRole, type AppRole } from "@/lib/auth.functions";
+import type { AppRole } from "@/lib/auth.functions";
+import { ensureMyRole } from "@/lib/client-auth-role";
 
 export const Route = createFileRoute("/_authenticated")({
   component: AuthGate,
@@ -30,11 +31,11 @@ function AuthGate() {
         const metadataName = typeof session.user.user_metadata?.display_name === "string"
           ? session.user.user_metadata.display_name
           : undefined;
-        setMyRole({ data: { role: pending, displayName: metadataName } })
+        ensureMyRole(pending, metadataName)
           .then(async () => {
             sessionStorage.removeItem("flowstate.pendingRole");
             const r = await refreshRole();
-            const target = r.role === "teacher" ? "/teacher" : "/learn";
+            const target = (r.role ?? pending) === "teacher" ? "/teacher" : "/learn";
             nav({ to: target });
           })
           .catch(() => {
@@ -43,7 +44,7 @@ function AuthGate() {
           });
         return;
       }
-      if (!loc.pathname.startsWith("/onboarding")) nav({ to: "/onboarding" });
+      if (!loc.pathname.startsWith("/onboarding") && !sessionStorage.getItem("flowstate.pendingRole")) nav({ to: "/onboarding" });
     }
   }, [session, role, loading, loc.pathname, nav, refreshRole]);
 

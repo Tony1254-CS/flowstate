@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { useAuth } from "@/lib/use-auth";
-import { setMyRole, type AppRole } from "@/lib/auth.functions";
+import type { AppRole } from "@/lib/auth.functions";
+import { ensureMyRole } from "@/lib/client-auth-role";
 import { motion } from "framer-motion";
 
 export const Route = createFileRoute("/auth")({
@@ -49,7 +50,7 @@ function AuthPage() {
     const r = await refreshRole();
     let finalRole: AppRole | null = r.role;
     if (!finalRole) {
-      const res = await setMyRole({ data: { role: preferred, displayName: displayName || undefined } });
+      const res = await ensureMyRole(preferred, displayName || undefined);
       finalRole = res.role;
       await refreshRole();
     }
