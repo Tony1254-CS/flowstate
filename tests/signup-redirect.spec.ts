@@ -4,11 +4,14 @@ type SignupRole = "student" | "teacher";
 
 async function switchToSignup(page: Page) {
   await page.goto("/auth");
-  if (await page.getByRole("heading", { name: "Create your account" }).isVisible().catch(() => false)) {
-    return;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if ((await page.locator("body").innerText()).includes("Create your account")) {
+      return;
+    }
+    await page.locator("button").filter({ hasText: "New here? Create an account" }).click();
+    await page.waitForTimeout(500);
   }
-  await page.getByRole("button", { name: "New here? Create an account" }).click();
-  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(page.getByText("Create your account")).toBeVisible();
 }
 
 async function signUpAs(page: Page, role: SignupRole) {
@@ -16,7 +19,7 @@ async function signUpAs(page: Page, role: SignupRole) {
   const email = `flowstate.smoke.${role}.${stamp}@gmail.com`;
 
   await switchToSignup(page);
-  await page.getByRole("button", { name: role === "teacher" ? /I'm a Teacher/ : /I'm a Student/ }).click();
+  await page.locator("button").filter({ hasText: role === "teacher" ? "I'm a Teacher" : "I'm a Student" }).click();
 
   const displayName = page.getByPlaceholder("Display name");
   if (await displayName.isVisible().catch(() => false)) {
