@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import * as XLSX from "xlsx";
 import {
   getCourseForTeacher, publishCourse, updateCourse,
   listClassroomStudents, removeStudent, deleteLesson, listCourseAccess,
@@ -499,6 +498,7 @@ function AccessTab({ courseId }: { courseId: string }) {
   async function handleFile(f: File) {
     setImporting(true); setErr(null); setMsg(null);
     try {
+      const XLSX = await import("xlsx");
       const buf = await f.arrayBuffer();
       const wb = XLSX.read(buf, { type: "array" });
       const sheet = wb.Sheets[wb.SheetNames[0]];
