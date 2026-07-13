@@ -42,8 +42,7 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const applyingRef = useRef(false);
 
-  // Redirect if already signed in when landing here. While the signup submit is
-  // still applying the chosen role, do not bounce the user to onboarding.
+  // Redirect if already signed in when landing here.
   useEffect(() => {
     if (loading || busy || !session || applyingRef.current) return;
     if (role) {
@@ -51,6 +50,8 @@ function AuthPage() {
       return;
     }
 
+    // Only honor a pendingRole from a prior signup attempt or signup metadata.
+    // Never auto-apply the currently-selected sign-in role.
     const pending = normalizeRole(sessionStorage.getItem("flowstate.pendingRole"))
       ?? normalizeRole(session.user.user_metadata?.app_role);
     if (pending) {
@@ -71,8 +72,9 @@ function AuthPage() {
       return;
     }
 
-    void applyRoleAndGo(selectedRole, true);
-  }, [session, role, loading, busy, nav, refreshRole, selectedRole]);
+    // Existing account with no role stored → fall back to onboarding.
+    nav({ to: "/onboarding" });
+  }, [session, role, loading, busy, nav, refreshRole]);
 
   async function applyRoleAndGo(preferred: AppRole, forcePreferred = false, name?: string) {
     applyingRef.current = true;
@@ -91,12 +93,21 @@ function AuthPage() {
     window.location.replace(finalRole === "teacher" ? "/teacher" : "/learn");
   }
 
+  async function goToStoredRole() {
+    applyingRef.current = true;
+    const r = await refreshRole();
+    if (r.role) {
+      window.location.replace(r.role === "teacher" ? "/teacher" : "/learn");
+      return;
+    }
+    // No role on file for this existing account → onboarding.
+    window.location.replace("/onboarding");
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr(null); setBusy(true);
     try {
-      let roleToApply = selectedRole;
-      let forceSelectedRole = false;
       const submittedName = displayName.trim() || email.split("@")[0];
 
       if (mode === "signup") {
@@ -115,24 +126,23 @@ function AuthPage() {
               setMode("signin");
               throw new Error("That email is already registered. Please sign in.");
             }
-          } else {
-            throw error;
+            // Signed in an existing account — respect stored role instead of overwriting.
+            await goToStoredRole();
+            return;
           }
+          throw error;
         }
         if (!data.session) {
           setErr("Account created. Please check your email to finish signing in.");
           setBusy(false);
           return;
         }
-        roleToApply = selectedRole;
-        forceSelectedRole = true;
+        await applyRoleAndGo(selectedRole, true, submittedName);
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        const { data } = await supabase.auth.getUser();
-        roleToApply = normalizeRole(data.user?.user_metadata?.app_role) ?? selectedRole;
+        await goToStoredRole();
       }
-      await applyRoleAndGo(roleToApply, forceSelectedRole, submittedName);
     } catch (e: any) {
       setErr(friendlyError(e?.message ?? String(e)));
     } finally {
@@ -143,8 +153,12 @@ function AuthPage() {
   async function google() {
     setErr(null);
     try {
-      // Stash chosen role so the auth gate applies it after OAuth returns
-      sessionStorage.setItem("flowstate.pendingRole", selectedRole);
+      if (mode === "signup") {
+        // Only stash role for new accounts. Returning users keep their stored role.
+        sessionStorage.setItem("flowstate.pendingRole", selectedRole);
+      } else {
+        sessionStorage.removeItem("flowstate.pendingRole");
+      }
       await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
     } catch (e: any) {
       setErr(friendlyError(e?.message ?? String(e)));
@@ -169,38 +183,38 @@ function AuthPage() {
           Cognitive Flow Engine for Adaptive Learning.
         </p>
 
-        {/* Role toggle */}
-        <div className="mt-6">
-          <div className="text-xs uppercase tracking-wider text-white/50 mb-2">
-            {mode === "signup" ? "I am joining as" : "Continue as"}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {roleOptions.map((r) => {
-              const active = selectedRole === r.id;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setSelectedRole(r.id)}
-                  className={
-                    "text-left rounded-xl border p-3 transition " +
-                    (active
-                      ? "border-cyan-400 bg-cyan-400/10 ring-1 ring-cyan-400/40"
-                      : "border-white/10 bg-black/20 hover:bg-white/5")
-                  }
-                >
-                  <div className={"text-sm font-semibold " + (active ? "text-cyan-200" : "text-white")}>{r.title}</div>
-                  <div className="mt-0.5 text-[11px] text-white/50 leading-snug">{r.sub}</div>
-                </button>
-              );
-            })}
-          </div>
-          {mode === "signin" && (
+        {/* Role toggle — signup only */}
+        {mode === "signup" && (
+          <div className="mt-6">
+            <div className="text-xs uppercase tracking-wider text-white/50 mb-2">
+              I am joining as
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {roleOptions.map((r) => {
+                const active = selectedRole === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setSelectedRole(r.id)}
+                    className={
+                      "text-left rounded-xl border p-3 transition " +
+                      (active
+                        ? "border-cyan-400 bg-cyan-400/10 ring-1 ring-cyan-400/40"
+                        : "border-white/10 bg-black/20 hover:bg-white/5")
+                    }
+                  >
+                    <div className={"text-sm font-semibold " + (active ? "text-cyan-200" : "text-white")}>{r.title}</div>
+                    <div className="mt-0.5 text-[11px] text-white/50 leading-snug">{r.sub}</div>
+                  </button>
+                );
+              })}
+            </div>
             <p className="mt-2 text-[11px] text-white/40">
-              If your account already has a role, we'll open that workspace.
+              Choose carefully — this decides which workspace opens for you every time you sign in.
             </p>
-          )}
-        </div>
+          </div>
+        )}
 
         <button onClick={google}
           className="mt-6 w-full h-11 rounded-lg bg-white text-black font-medium hover:bg-white/90 transition">
