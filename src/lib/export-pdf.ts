@@ -1,8 +1,8 @@
-import jsPDF from "jspdf";
 import type { CognitiveSession } from "./cognitive-store";
 import { formatStreak, STATE_META } from "./cognitive";
 
-export function exportCognitiveFingerprint(session: CognitiveSession) {
+export async function exportCognitiveFingerprint(session: CognitiveSession) {
+  const { default: jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
