@@ -235,9 +235,7 @@ export const getSessionSummary = createServerFn({ method: "GET" })
       .gte("unlocked_at", sess.started_at ?? new Date(Date.now() - 3600e3).toISOString())
       .order("unlocked_at", { ascending: false });
 
-    const durMin = sess.started_at && sess.ended_at
-      ? Math.round((new Date(sess.ended_at).getTime() - new Date(sess.started_at).getTime()) / 60000)
-      : Math.round(total / 60);
+    const durMin = Math.round(total / 60);
 
     return {
       focusRate, totalSamples: total, durMin,

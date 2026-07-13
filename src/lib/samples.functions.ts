@@ -86,20 +86,31 @@ export const endStudySession = createServerFn({ method: "POST" })
 
     // Achievements
     const unlocks: Array<{ code: string; meta: any }> = [];
-    const durMin = sess.started_at && sess.ended_at
-      ? (new Date(sess.ended_at).getTime() - new Date(sess.started_at).getTime()) / 60000 : totalSeconds / 60;
+    const durMin = totalSeconds / 60;
     if (durMin >= 25) unlocks.push({ code: "deep_work_25", meta: { minutes: Math.round(durMin) } });
     if (durMin >= 60) unlocks.push({ code: "deep_work_60", meta: { minutes: Math.round(durMin) } });
     if (focusRate >= 0.8 && total >= 60) unlocks.push({ code: "laser_focus", meta: { focus: focusRate } });
     if (completedAt) unlocks.push({ code: "first_lesson_complete", meta: {} });
 
-    // streak: consecutive days ending today with ≥5 min of study
+    // streak: consecutive days ending today with ≥5 active-study minutes
     const { data: recentSessions } = await supabase.from("study_sessions")
-      .select("started_at").eq("student_id", userId)
+      .select("id, started_at").eq("student_id", userId)
       .gte("started_at", new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString())
       .order("started_at", { ascending: false });
-    const daySet = new Set((recentSessions ?? []).map((s: any) =>
-      new Date(s.started_at).toISOString().slice(0, 10)));
+    const recentSessionIds = (recentSessions ?? []).map((s: any) => s.id);
+    const { data: recentSamples } = recentSessionIds.length
+      ? await supabase.from("attention_samples").select("session_id").in("session_id", recentSessionIds)
+      : { data: [] };
+    const samplesBySession = new Map<string, number>();
+    for (const sample of recentSamples ?? []) {
+      samplesBySession.set(sample.session_id, (samplesBySession.get(sample.session_id) ?? 0) + 1);
+    }
+    const samplesByDay = new Map<string, number>();
+    for (const s of recentSessions ?? []) {
+      const day = new Date(s.started_at).toISOString().slice(0, 10);
+      samplesByDay.set(day, (samplesByDay.get(day) ?? 0) + (samplesBySession.get(s.id) ?? 0));
+    }
+    const daySet = new Set(Array.from(samplesByDay.entries()).filter(([, samples]) => samples >= 300).map(([day]) => day));
     let streak = 0;
     for (let i = 0; i < 30; i++) {
       const d = new Date(Date.now() - i * 24 * 3600 * 1000).toISOString().slice(0, 10);
@@ -138,7 +149,27 @@ export const flushSamples = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => sampleSchema.parse(data))
   .handler(async ({ data, context }) => {
     if (data.batch.length === 0) return { inserted: 0 };
-    const rows = data.batch.map((b) => ({ ...b, session_id: data.sessionId }));
+    const { data: sessionRow, error: sessionError } = await context.supabase
+      .from("study_sessions")
+      .select("id, lesson_id, student_id")
+      .eq("id", data.sessionId)
+      .eq("student_id", context.userId)
+      .maybeSingle();
+    if (sessionError) throw new Error(sessionError.message);
+    if (!sessionRow) throw new Error("Study session not found.");
+
+    const segmentIds = Array.from(new Set(data.batch.map((b) => b.segment_id)));
+    const { data: validSegments, error: segmentError } = await context.supabase
+      .from("segments")
+      .select("id")
+      .eq("lesson_id", sessionRow.lesson_id)
+      .in("id", segmentIds);
+    if (segmentError) throw new Error(segmentError.message);
+    const validIds = new Set((validSegments ?? []).map((s: any) => s.id));
+    const rows = data.batch
+      .filter((b) => validIds.has(b.segment_id))
+      .map((b) => ({ ...b, session_id: data.sessionId }));
+    if (rows.length === 0) return { inserted: 0 };
     const { error } = await context.supabase.from("attention_samples").insert(rows);
     if (error) throw new Error(error.message);
     return { inserted: rows.length };

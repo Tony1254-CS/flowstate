@@ -63,12 +63,15 @@ const EMA_ALPHA = 0.8; // very reactive
 
 export function useCognitiveSession() {
   const [session, setSession] = useState<CognitiveSession>(initial);
+  const [trackingActive, setTrackingActiveState] = useState(false);
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const attentionRef = useRef<AttentionSignals | null>(null);
+  const trackingActiveRef = useRef(false);
 
   useEffect(() => {
     const id = setInterval(() => {
+      if (!trackingActiveRef.current) return;
       setSession((s) => {
         const next = { ...s, totalSeconds: s.totalSeconds + 1 };
         const m = { ...next.metrics };
@@ -87,6 +90,11 @@ export function useCognitiveSession() {
       });
     }, 1000);
     return () => clearInterval(id);
+  }, []);
+
+  const setTrackingActive = useCallback((active: boolean) => {
+    trackingActiveRef.current = active;
+    setTrackingActiveState((prev) => (prev === active ? prev : active));
   }, []);
 
   const ingestAttention = useCallback((a: AttentionSignals | null) => {
@@ -146,5 +154,5 @@ export function useCognitiveSession() {
     });
   }, []);
 
-  return { session, ingestScores, ingestAttention, setStateDirect, setSensitivity, reset, wipeData };
+  return { session, ingestScores, ingestAttention, setStateDirect, setSensitivity, reset, wipeData, trackingActive, setTrackingActive };
 }
