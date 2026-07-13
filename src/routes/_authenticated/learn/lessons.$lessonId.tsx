@@ -736,7 +736,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
       <video src={url} controls onLoadedMetadata={onLoaded}
         onTimeUpdate={(e) => reportVideoState(e.currentTarget)}
         onPlaying={(e) => reportVideoState(e.currentTarget, "playing")}
-        onPlay={(e) => reportVideoState(e.currentTarget, "playing")}
+        onPlay={(e) => reportVideoState(e.currentTarget, "ready")}
         onPause={(e) => reportVideoState(e.currentTarget, "paused")}
         onSeeking={(e) => reportVideoState(e.currentTarget, "paused")}
         onSeeked={(e) => reportVideoState(e.currentTarget)}
