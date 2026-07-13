@@ -50,24 +50,28 @@ export async function ensureMyRole(preferred: AppRole, displayName?: string): Pr
   const userId = await getSignedInUserId();
 
   if (userId) {
-    const current = await getMyRoleFromClient();
-    if (current.role) {
-      if (displayName?.trim()) {
-        await supabase.from("profiles").upsert({ user_id: userId, display_name: displayName.trim() });
+    try {
+      const current = await getMyRoleFromClient();
+      if (current.role) {
+        if (displayName?.trim()) {
+          await supabase.from("profiles").upsert({ user_id: userId, display_name: displayName.trim() });
+        }
+        return { role: current.role };
       }
-      return { role: current.role };
-    }
 
-    const { error: insertError } = await supabase.from("user_roles").insert({ user_id: userId, role: preferred });
-    if (!insertError) {
-      if (displayName?.trim()) {
-        await supabase.from("profiles").upsert({ user_id: userId, display_name: displayName.trim() });
+      const { error: insertError } = await supabase.from("user_roles").insert({ user_id: userId, role: preferred });
+      if (!insertError) {
+        if (displayName?.trim()) {
+          await supabase.from("profiles").upsert({ user_id: userId, display_name: displayName.trim() });
+        }
+        return { role: preferred };
       }
-      return { role: preferred };
-    }
 
-    const afterInsert = await getMyRoleFromClient();
-    if (afterInsert.role) return { role: afterInsert.role };
+      const afterInsert = await getMyRoleFromClient();
+      if (afterInsert.role) return { role: afterInsert.role };
+    } catch {
+      // Fall through to the server function for the Lovable-hosted path.
+    }
   }
 
   return setMyRole({ data: { role: preferred, displayName: displayName?.trim() || undefined } });
