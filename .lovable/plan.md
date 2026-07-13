@@ -1,27 +1,63 @@
-## Plan to fix the signup/onboarding problem
+## What is actually broken
 
-1. **Make signup store the selected role immediately and reliably**
-   - Use the role selected on the signup form (`student` or `teacher`) as the source of truth right after account creation.
-   - After signup/signin completes, call the role-save flow with the selected role directly instead of checking the old auth hook state first.
-   - This avoids stale `session` / `role` state sending the user to onboarding.
+The screenshots show the role redirect is working now:
 
-2. **Fix the auth page redirect logic**
-   - If a signed-in user has a role, send them directly to `/learn` or `/teacher`.
-   - If they do not have a role but their account metadata or pending signup selection contains one, apply that role first, then send them to the correct dashboard.
-   - Only show onboarding if there is truly no selected role anywhere.
+- Student reaches `/learn`
+- Teacher reaches `/teacher`
+- The authenticated navbar renders with the correct role tab
 
-3. **Fix the protected route gate**
-   - When `/learn` or `/teacher` loads with a signed-in user but role is still being fetched/applied, keep showing loading instead of redirecting to onboarding.
-   - If metadata says `app_role=student/teacher`, apply it automatically and never show onboarding.
+So the remaining bug is **not onboarding**. The bug is that the dashboard body crashes after the protected layout renders.
 
-4. **Make role saving fail visibly instead of silently**
-   - Update the client role helper so if direct database insert fails and the server fallback also fails, it throws the real error.
-   - This prevents the app from hiding the actual reason and falling back to the wrong page.
+I also checked published server logs and found a production server error:
 
-5. **Database safety check**
-   - Add a small migration only if needed to ensure new-account role creation works for both `student` and `teacher` through the authenticated session.
-   - Do not change unrelated policies or security findings.
+```text
+ReferenceError: require is not defined
+```
 
-6. **Verify the flow**
-   - Test signup logic locally with both selected roles as far as possible from the preview.
-   - Confirm the code path no longer routes a selected-role signup to onboarding unless no role was selected/stored.
+That means one of the server-side/dashboard paths is pulling code that is not compatible with the Vercel/TanStack runtime, and the current UI hides the actual crash behind the generic “Something went wrong” screen.
+
+## Plan to fix it
+
+1. **Stop dashboard body crashes for fresh accounts**
+   - Harden both dashboard pages:
+     - `src/routes/_authenticated/learn/index.tsx`
+     - `src/routes/_authenticated/teacher/index.tsx`
+   - Normalize dashboard data before rendering so missing arrays/objects become safe defaults.
+   - A brand-new student/teacher with no courses, lessons, sessions, or analytics must show an empty dashboard state, not crash.
+
+2. **Make resilient dashboard loaders truly resilient**
+   - Update `src/lib/client-dashboards.ts` so every dashboard query checks errors safely and returns a complete fallback shape.
+   - If analytics tables/views like `segment_attention_stats`, `study_sessions`, `attention_samples`, `lesson_progress`, `achievements`, or `review_items` are unavailable/denied/empty for a new user, the dashboard still renders with zeros and empty lists.
+
+3. **Fix the production `require is not defined` source**
+   - Search the codebase for CommonJS `require(...)` or dependencies imported in dashboard/server-function paths that compile to `require`.
+   - Replace with ESM-compatible imports or move browser-only/runtime-incompatible code out of server execution.
+   - Keep `createServerFn` modules client-safe and server-runtime-safe.
+
+4. **Expose useful production errors temporarily/safely**
+   - Update `src/router.tsx` so the error boundary displays the actual `error.message` in production.
+   - This prevents wasting time on hidden generic errors if Vercel still has an environment/runtime issue.
+
+5. **Run the Vercel-style smoke test again**
+   - Extend the smoke test so it checks not just redirect URL, but also verifies:
+     - no `Something went wrong`
+     - no `/onboarding`
+     - student dashboard content appears on `/learn`
+     - teacher dashboard content appears on `/teacher`
+
+## Files likely touched
+
+- `src/routes/_authenticated/learn/index.tsx`
+- `src/routes/_authenticated/teacher/index.tsx`
+- `src/lib/client-dashboards.ts`
+- `src/router.tsx`
+- Potentially one server-function/import file if it contains the `require is not defined` source
+
+## Expected result
+
+After signup:
+
+- Student goes directly to `/learn` and sees the learner dashboard empty state.
+- Teacher goes directly to `/teacher` and sees the teacher dashboard empty state plus “New classroom”.
+- No onboarding page appears.
+- No generic crash page appears.
