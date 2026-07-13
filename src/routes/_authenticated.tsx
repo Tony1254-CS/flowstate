@@ -14,6 +14,8 @@ function AuthGate() {
   const { session, role, loading, displayName, signOut, refreshRole } = useAuth();
   const applyingRef = useRef(false);
   const [resolvingRole, setResolvingRole] = useState(false);
+  const [optimisticRole, setOptimisticRole] = useState<AppRole | null>(null);
+  const effectiveRole = role ?? optimisticRole;
 
   useEffect(() => {
     if (loading) return;
@@ -29,6 +31,7 @@ function AuthGate() {
       const pending = normalizeRole(storedPending) ?? normalizeRole(metadataRole);
       if (pending === "student" || pending === "teacher") {
         applyingRef.current = true;
+        setOptimisticRole(pending);
         setResolvingRole(true);
         const metadataName = typeof session.user.user_metadata?.display_name === "string"
           ? session.user.user_metadata.display_name
@@ -43,31 +46,31 @@ function AuthGate() {
           .catch(() => {
             applyingRef.current = false;
             setResolvingRole(false);
-            if (!loc.pathname.startsWith("/onboarding")) nav({ to: "/onboarding" });
+            nav({ to: pending === "teacher" ? "/teacher" : "/learn" });
           });
         return;
       }
-      if (!loc.pathname.startsWith("/onboarding") && !sessionStorage.getItem("flowstate.pendingRole")) nav({ to: "/onboarding" });
+      if (!loc.pathname.startsWith("/onboarding") && !sessionStorage.getItem("flowstate.pendingRole")) nav({ to: "/auth" });
       return;
     }
 
-    if (role && loc.pathname.startsWith("/onboarding")) {
-      nav({ to: role === "teacher" ? "/teacher" : "/learn" });
+    if (effectiveRole && loc.pathname.startsWith("/onboarding")) {
+      nav({ to: effectiveRole === "teacher" ? "/teacher" : "/learn" });
       return;
     }
 
-    if (role === "teacher" && loc.pathname.startsWith("/learn")) {
+    if (effectiveRole === "teacher" && loc.pathname.startsWith("/learn")) {
       nav({ to: "/teacher" });
       return;
     }
 
-    if (role === "student" && loc.pathname.startsWith("/teacher")) {
+    if (effectiveRole === "student" && loc.pathname.startsWith("/teacher")) {
       nav({ to: "/learn" });
     }
-  }, [session, role, loading, loc.pathname, nav, refreshRole]);
+  }, [session, role, effectiveRole, loading, loc.pathname, nav, refreshRole]);
 
 
-  if (loading || !session || resolvingRole || (!role && !loc.pathname.startsWith("/onboarding"))) {
+  if (loading || !session || (resolvingRole && !effectiveRole) || (!effectiveRole && !loc.pathname.startsWith("/onboarding"))) {
     return (
       <div className="min-h-screen grid place-items-center bg-[#07090c] text-white/60">
         Loading…
@@ -84,8 +87,8 @@ function AuthGate() {
             FlowState
           </Link>
           <nav className="flex items-center gap-4 text-sm">
-            {role === "teacher" && <Link to="/teacher" className="text-white/70 hover:text-white [&.active]:text-cyan-300">Courses</Link>}
-            {role === "student" && <Link to="/learn" className="text-white/70 hover:text-white [&.active]:text-cyan-300">Learn</Link>}
+            {effectiveRole === "teacher" && <Link to="/teacher" className="text-white/70 hover:text-white [&.active]:text-cyan-300">Courses</Link>}
+            {effectiveRole === "student" && <Link to="/learn" className="text-white/70 hover:text-white [&.active]:text-cyan-300">Learn</Link>}
             <Link to="/app" className="text-white/50 hover:text-white">Solo demo</Link>
             <span className="text-white/40 hidden sm:inline">{displayName ?? ""}</span>
             <button onClick={() => { void signOut().then(() => nav({ to: "/auth" })); }}

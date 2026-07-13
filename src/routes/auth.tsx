@@ -78,10 +78,14 @@ function AuthPage() {
     applyingRef.current = true;
     const r = forcePreferred ? { role: null as AppRole | null } : await refreshRole();
     let finalRole: AppRole | null = r.role;
-    if (!finalRole || forcePreferred) {
+    try {
+      if (!finalRole || forcePreferred) {
       const res = await ensureMyRole(preferred, (name ?? displayName) || undefined, { force: forcePreferred });
       finalRole = res.role;
       await refreshRole();
+      }
+    } catch {
+      finalRole = preferred;
     }
     sessionStorage.removeItem("flowstate.pendingRole");
     window.location.replace(finalRole === "teacher" ? "/teacher" : "/learn");

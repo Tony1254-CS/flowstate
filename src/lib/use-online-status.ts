@@ -2,9 +2,7 @@ import { useEffect, useState } from "react";
 
 /** Returns the live navigator.onLine status. SSR-safe (assumes online). */
 export function useOnlineStatus(): boolean {
-  const [online, setOnline] = useState<boolean>(() =>
-    typeof navigator === "undefined" ? true : navigator.onLine,
-  );
+  const [online, setOnline] = useState<boolean>(true);
 
   useEffect(() => {
     const on = () => setOnline(true);

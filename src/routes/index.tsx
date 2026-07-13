@@ -19,8 +19,10 @@ export const Route = createFileRoute("/")({
 
 function Landing() {
   const { session, role } = useAuth();
+  const metadataRole = session?.user.user_metadata?.app_role;
+  const workspaceRole = role ?? (metadataRole === "teacher" || metadataRole === "student" ? metadataRole : null);
   const primaryHref = session
-    ? (role === "teacher" ? "/teacher" : role === "student" ? "/learn" : "/onboarding")
+    ? (workspaceRole === "teacher" ? "/teacher" : workspaceRole === "student" ? "/learn" : "/auth")
     : "/auth";
 
   return (
@@ -382,11 +384,7 @@ function HowItWorks() {
 /* ---------- Heatmap preview ---------- */
 
 function HeatmapPreview() {
-  const cells = Array.from({ length: 24 }, (_, i) => {
-    // Fake trouble curve peaking mid-video
-    const t = Math.abs(i - 13) < 4 ? Math.round(35 + Math.random() * 45) : Math.round(Math.random() * 22);
-    return { i, t };
-  });
+  const cells = HEATMAP_CELLS;
   return (
     <section className="relative z-10 max-w-6xl mx-auto px-6 pb-24">
       <div className="grid lg:grid-cols-[1fr_1.3fr] gap-8 items-center">
@@ -426,6 +424,11 @@ function HeatmapPreview() {
     </section>
   );
 }
+
+const HEATMAP_CELLS = [
+  4, 8, 6, 12, 9, 15, 18, 11, 7, 16, 28, 42,
+  58, 71, 66, 53, 39, 24, 14, 10, 8, 12, 6, 5,
+].map((t, i) => ({ i, t }));
 
 /* ---------- Roles ---------- */
 
