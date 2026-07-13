@@ -1,63 +1,52 @@
-## What is actually broken
+## Plan: stop blind fixes and verify the real failure
 
-The screenshots show the role redirect is working now:
+### Goal
+Make a fresh **student** signup land on `/learn` and a fresh **teacher** signup land on `/teacher`, with **no onboarding page** and **no dashboard error boundary**.
 
-- Student reaches `/learn`
-- Teacher reaches `/teacher`
-- The authenticated navbar renders with the correct role tab
+### What I will do
+1. **Reproduce the exact failure first**
+   - Run the existing signup smoke test against the live preview flow.
+   - Capture the final URL, visible page text, console errors, and screenshots for both student and teacher signup.
+   - Confirm whether the failure is redirect, role assignment, onboarding logic, dashboard render crash, or backend permission/data shape.
 
-So the remaining bug is **not onboarding**. The bug is that the dashboard body crashes after the protected layout renders.
+2. **Inspect the actual failing code path**
+   - Review the signup/auth callback flow.
+   - Review role detection from signup metadata.
+   - Review protected-route redirect logic.
+   - Review `/learn` and `/teacher` dashboard render paths for fresh users.
+   - Check backend role/profile creation assumptions and RLS only if the repro shows role or data visibility failure.
 
-I also checked published server logs and found a production server error:
+3. **Fix only the verified cause**
+   - If users are sent to onboarding: remove/bypass that branch for role-selected signups and route directly by assigned role.
+   - If role rows are missing: fix role creation/lookup so signup metadata immediately creates the correct role.
+   - If dashboards crash for new users: normalize fresh-account dashboard data before render so empty data does not throw.
+   - If production/runtime errors appear: remove the exact incompatible import or server/client boundary issue causing it.
 
-```text
-ReferenceError: require is not defined
-```
+4. **Add/repair smoke test coverage**
+   - Ensure the Vercel/preview smoke test creates one student and one teacher.
+   - Assert final route is `/learn` for student and `/teacher` for teacher.
+   - Assert `/onboarding` never appears.
+   - Assert no `Something went wrong` page appears.
+   - Assert each dashboard shell renders visible role-appropriate content.
 
-That means one of the server-side/dashboard paths is pulling code that is not compatible with the Vercel/TanStack runtime, and the current UI hides the actual crash behind the generic “Something went wrong” screen.
+5. **Verify before claiming done**
+   - Re-run the smoke test after the fix.
+   - Use browser verification screenshots/logs to confirm the actual UI works.
+   - Report the precise failing cause and the exact verification result.
 
-## Plan to fix it
-
-1. **Stop dashboard body crashes for fresh accounts**
-   - Harden both dashboard pages:
-     - `src/routes/_authenticated/learn/index.tsx`
-     - `src/routes/_authenticated/teacher/index.tsx`
-   - Normalize dashboard data before rendering so missing arrays/objects become safe defaults.
-   - A brand-new student/teacher with no courses, lessons, sessions, or analytics must show an empty dashboard state, not crash.
-
-2. **Make resilient dashboard loaders truly resilient**
-   - Update `src/lib/client-dashboards.ts` so every dashboard query checks errors safely and returns a complete fallback shape.
-   - If analytics tables/views like `segment_attention_stats`, `study_sessions`, `attention_samples`, `lesson_progress`, `achievements`, or `review_items` are unavailable/denied/empty for a new user, the dashboard still renders with zeros and empty lists.
-
-3. **Fix the production `require is not defined` source**
-   - Search the codebase for CommonJS `require(...)` or dependencies imported in dashboard/server-function paths that compile to `require`.
-   - Replace with ESM-compatible imports or move browser-only/runtime-incompatible code out of server execution.
-   - Keep `createServerFn` modules client-safe and server-runtime-safe.
-
-4. **Expose useful production errors temporarily/safely**
-   - Update `src/router.tsx` so the error boundary displays the actual `error.message` in production.
-   - This prevents wasting time on hidden generic errors if Vercel still has an environment/runtime issue.
-
-5. **Run the Vercel-style smoke test again**
-   - Extend the smoke test so it checks not just redirect URL, but also verifies:
-     - no `Something went wrong`
-     - no `/onboarding`
-     - student dashboard content appears on `/learn`
-     - teacher dashboard content appears on `/teacher`
-
-## Files likely touched
-
+### Files likely involved
+- `src/routes/auth.tsx`
+- `src/routes/_authenticated.tsx` or managed authenticated layout
 - `src/routes/_authenticated/learn/index.tsx`
 - `src/routes/_authenticated/teacher/index.tsx`
+- `src/lib/client-auth-role.ts`
 - `src/lib/client-dashboards.ts`
-- `src/router.tsx`
-- Potentially one server-function/import file if it contains the `require is not defined` source
+- existing smoke test files, if present
+- backend migration only if role creation/RLS is proven to be the failure
 
-## Expected result
-
-After signup:
-
-- Student goes directly to `/learn` and sees the learner dashboard empty state.
-- Teacher goes directly to `/teacher` and sees the teacher dashboard empty state plus “New classroom”.
-- No onboarding page appears.
-- No generic crash page appears.
+### Acceptance criteria
+- Fresh student signup never sees onboarding and lands on `/learn`.
+- Fresh teacher signup never sees onboarding and lands on `/teacher`.
+- Neither flow shows `Something went wrong`.
+- Smoke test fails before the fix or reproduces the issue, then passes after the fix.
+- I do not mark this solved without browser/test evidence.
