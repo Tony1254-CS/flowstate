@@ -11,7 +11,6 @@ export const Route = createFileRoute("/_authenticated/teacher/")({
 type Dash = Awaited<ReturnType<typeof getTeacherDashboard>>;
 
 function TeacherHome() {
-  const { role, loading } = useAuth();
   const nav = useNavigate();
   const [dash, setDash] = useState<Dash | null>(null);
   const [err, setErr] = useState<string | null>(null);
