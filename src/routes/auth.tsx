@@ -71,8 +71,8 @@ function AuthPage() {
       return;
     }
 
-    nav({ to: "/onboarding" });
-  }, [session, role, loading, busy, nav, refreshRole]);
+    void applyRoleAndGo(selectedRole, true);
+  }, [session, role, loading, busy, nav, refreshRole, selectedRole]);
 
   async function applyRoleAndGo(preferred: AppRole, forcePreferred = false, name?: string) {
     applyingRef.current = true;
