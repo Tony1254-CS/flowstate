@@ -12,7 +12,7 @@ export const Route = createFileRoute("/_authenticated/teacher/")({
 type Dash = Awaited<ReturnType<typeof getTeacherDashboard>>;
 
 function TeacherHome() {
-  const { role } = useAuth();
+  const { role, loading } = useAuth();
   const nav = useNavigate();
   const [dash, setDash] = useState<Dash | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -28,7 +28,12 @@ function TeacherHome() {
   async function refresh() {
     try { setDash(await getTeacherDashboardResilient()); } catch (e: any) { setErr(e?.message ?? String(e)); }
   }
-  useEffect(() => { refresh(); const t = setInterval(refresh, 20_000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    if (loading || role !== "teacher") return;
+    refresh();
+    const t = setInterval(refresh, 20_000);
+    return () => clearInterval(t);
+  }, [loading, role]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -42,6 +47,7 @@ function TeacherHome() {
     finally { setBusy(false); }
   }
 
+  if (loading || !role || role !== "teacher") return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading…</div>;
   if (err && !dash) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
   if (!dash) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading…</div>;
 
