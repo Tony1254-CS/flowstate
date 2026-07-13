@@ -1,37 +1,27 @@
-## Plan
+## Plan to fix the signup/onboarding problem
 
-I’ll fix the actual failure path instead of only telling you to configure hosting.
+1. **Make signup store the selected role immediately and reliably**
+   - Use the role selected on the signup form (`student` or `teacher`) as the source of truth right after account creation.
+   - After signup/signin completes, call the role-save flow with the selected role directly instead of checking the old auth hook state first.
+   - This avoids stale `session` / `role` state sending the user to onboarding.
 
-### What is going wrong
+2. **Fix the auth page redirect logic**
+   - If a signed-in user has a role, send them directly to `/learn` or `/teacher`.
+   - If they do not have a role but their account metadata or pending signup selection contains one, apply that role first, then send them to the correct dashboard.
+   - Only show onboarding if there is truly no selected role anywhere.
 
-On Vercel, the first signup/signin role check depends on authenticated server functions that read server runtime variables. When that call fails, the app cannot see the new user's role, so it falls back to onboarding or shows an error. The Lovable domain works because those runtime variables are automatically available there.
+3. **Fix the protected route gate**
+   - When `/learn` or `/teacher` loads with a signed-in user but role is still being fetched/applied, keep showing loading instead of redirecting to onboarding.
+   - If metadata says `app_role=student/teacher`, apply it automatically and never show onboarding.
 
-### Fix
+4. **Make role saving fail visibly instead of silently**
+   - Update the client role helper so if direct database insert fails and the server fallback also fails, it throws the real error.
+   - This prevents the app from hiding the actual reason and falling back to the wrong page.
 
-1. **Add a browser-safe auth role path**
-   - Update the auth hook so `getMyRole()` first reads the signed-in user's `user_roles` and `profiles` directly through the normal client session.
-   - Keep the existing server function as a fallback for environments where it works.
+5. **Database safety check**
+   - Add a small migration only if needed to ensure new-account role creation works for both `student` and `teacher` through the authenticated session.
+   - Do not change unrelated policies or security findings.
 
-2. **Make role creation work immediately after signup**
-   - Update signup/onboarding role assignment to insert `user_roles` and upsert `profiles` directly with the user's session.
-   - Keep server function fallback for the Lovable-hosted path.
-
-3. **Prevent accidental onboarding bounce**
-   - Adjust the auth redirect flow so a newly signed-up user with a pending selected role is not sent back to onboarding just because the server function failed.
-
-4. **Keep security intact**
-   - This uses the current row-level access rules: users can read their own role/profile and insert their own allowed role.
-   - No service key is exposed, and no broad public access is added.
-
-5. **Verify**
-   - Test the signup/signin path locally with the client-session flow.
-   - Confirm role detection routes students to `/learn` and teachers to `/teacher` without showing the onboarding page first.
-
-### Files to change
-
-- `src/lib/use-auth.ts`
-- `src/routes/auth.tsx`
-- `src/routes/_authenticated.tsx`
-- `src/routes/_authenticated/onboarding.tsx`
-
-No database changes are planned unless the existing row-level policy blocks direct self-insert, in which case I’ll add the smallest migration needed for only that self-role creation path.
+6. **Verify the flow**
+   - Test signup logic locally with both selected roles as far as possible from the preview.
+   - Confirm the code path no longer routes a selected-role signup to onboarding unless no role was selected/stored.

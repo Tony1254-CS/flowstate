@@ -10,26 +10,29 @@ function asAppRole(value: unknown): AppRole | null {
   return value === "student" || value === "teacher" ? value : null;
 }
 
-async function getSignedInUserId() {
+async function getSignedInUser() {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
-  return data.user.id;
+  return data.user;
 }
 
 export async function getMyRoleFromClient(): Promise<RoleSnapshot> {
-  const userId = await getSignedInUserId();
-  if (!userId) return { role: null, displayName: null };
+  const user = await getSignedInUser();
+  if (!user) return { role: null, displayName: null };
+  const metadataRole = asAppRole(user.user_metadata?.app_role);
 
-  const [{ data: roleRow, error: roleError }, { data: profileRow, error: profileError }] = await Promise.all([
-    supabase.from("user_roles").select("role").eq("user_id", userId).limit(1).maybeSingle(),
-    supabase.from("profiles").select("display_name").eq("user_id", userId).maybeSingle(),
+  const [{ data: roleRows, error: roleError }, { data: profileRow, error: profileError }] = await Promise.all([
+    supabase.from("user_roles").select("role, created_at").eq("user_id", user.id).order("created_at", { ascending: true }),
+    supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle(),
   ]);
 
   if (roleError) throw roleError;
   if (profileError) throw profileError;
 
+  const roles = (roleRows ?? []).map((row) => asAppRole(row.role)).filter((role): role is AppRole => Boolean(role));
+
   return {
-    role: asAppRole(roleRow?.role),
+    role: metadataRole && roles.includes(metadataRole) ? metadataRole : roles[0] ?? null,
     displayName: profileRow?.display_name ?? null,
   };
 }
@@ -46,33 +49,57 @@ export async function getMyRoleResilient(): Promise<RoleSnapshot> {
   }
 }
 
-export async function ensureMyRole(preferred: AppRole, displayName?: string): Promise<{ role: AppRole }> {
-  const userId = await getSignedInUserId();
+async function upsertDisplayName(userId: string, displayName?: string) {
+  const cleanName = displayName?.trim();
+  if (!cleanName) return;
+  const { error } = await supabase.from("profiles").upsert({ user_id: userId, display_name: cleanName });
+  if (error) throw error;
+}
+
+export async function ensureMyRole(
+  preferred: AppRole,
+  displayName?: string,
+  options?: { force?: boolean },
+): Promise<{ role: AppRole }> {
+  const user = await getSignedInUser();
+  const userId = user?.id;
+  let clientError: unknown = null;
+  let serverError: unknown = null;
 
   if (userId) {
     try {
       const current = await getMyRoleFromClient();
-      if (current.role) {
-        if (displayName?.trim()) {
-          await supabase.from("profiles").upsert({ user_id: userId, display_name: displayName.trim() });
-        }
+      if (current.role && (!options?.force || current.role === preferred)) {
+        await upsertDisplayName(userId, displayName);
         return { role: current.role };
       }
 
       const { error: insertError } = await supabase.from("user_roles").insert({ user_id: userId, role: preferred });
-      if (!insertError) {
-        if (displayName?.trim()) {
-          await supabase.from("profiles").upsert({ user_id: userId, display_name: displayName.trim() });
+      if (!insertError || insertError.code === "23505") {
+        if (options?.force && user?.user_metadata?.app_role !== preferred) {
+          await supabase.auth.updateUser({ data: { ...user.user_metadata, app_role: preferred } });
         }
+        await upsertDisplayName(userId, displayName);
         return { role: preferred };
       }
+      clientError = insertError;
 
       const afterInsert = await getMyRoleFromClient();
       if (afterInsert.role) return { role: afterInsert.role };
-    } catch {
-      // Fall through to the server function for the Lovable-hosted path.
+    } catch (error) {
+      clientError = error;
     }
   }
 
-  return setMyRole({ data: { role: preferred, displayName: displayName?.trim() || undefined } });
+  try {
+    return await setMyRole({ data: { role: preferred, displayName: displayName?.trim() || undefined } });
+  } catch (error) {
+    serverError = error;
+  }
+
+  const message =
+    (clientError as { message?: string } | null)?.message ??
+    (serverError as { message?: string } | null)?.message ??
+    "Could not save your account role. Please try signing in again.";
+  throw new Error(message);
 }

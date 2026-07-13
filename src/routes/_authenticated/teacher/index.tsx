@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { createCourse } from "@/lib/courses.functions";
 import { getTeacherDashboard } from "@/lib/teacher.functions";
 import { getTeacherDashboardResilient } from "@/lib/client-dashboards";
-import { useAuth } from "@/lib/use-auth";
 
 export const Route = createFileRoute("/_authenticated/teacher/")({
   component: TeacherHome,
@@ -12,7 +11,6 @@ export const Route = createFileRoute("/_authenticated/teacher/")({
 type Dash = Awaited<ReturnType<typeof getTeacherDashboard>>;
 
 function TeacherHome() {
-  const { role } = useAuth();
   const nav = useNavigate();
   const [dash, setDash] = useState<Dash | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -22,8 +20,6 @@ function TeacherHome() {
   const [subject, setSubject] = useState("");
   const [level, setLevel] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => { if (role && role !== "teacher") nav({ to: "/learn" }); }, [role, nav]);
 
   async function refresh() {
     try { setDash(await getTeacherDashboardResilient()); } catch (e: any) { setErr(e?.message ?? String(e)); }

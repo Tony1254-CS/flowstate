@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, useNavigate, Link, useLocation } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/use-auth";
 import type { AppRole } from "@/lib/auth.functions";
 import { ensureMyRole } from "@/lib/client-auth-role";
@@ -13,6 +13,7 @@ function AuthGate() {
   const loc = useLocation();
   const { session, role, loading, displayName, signOut, refreshRole } = useAuth();
   const applyingRef = useRef(false);
+  const [resolvingRole, setResolvingRole] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -28,6 +29,7 @@ function AuthGate() {
       const pending = normalizeRole(storedPending) ?? normalizeRole(metadataRole);
       if (pending === "student" || pending === "teacher") {
         applyingRef.current = true;
+        setResolvingRole(true);
         const metadataName = typeof session.user.user_metadata?.display_name === "string"
           ? session.user.user_metadata.display_name
           : undefined;
@@ -40,16 +42,32 @@ function AuthGate() {
           })
           .catch(() => {
             applyingRef.current = false;
+            setResolvingRole(false);
             if (!loc.pathname.startsWith("/onboarding")) nav({ to: "/onboarding" });
           });
         return;
       }
       if (!loc.pathname.startsWith("/onboarding") && !sessionStorage.getItem("flowstate.pendingRole")) nav({ to: "/onboarding" });
+      return;
+    }
+
+    if (role && loc.pathname.startsWith("/onboarding")) {
+      nav({ to: role === "teacher" ? "/teacher" : "/learn" });
+      return;
+    }
+
+    if (role === "teacher" && loc.pathname.startsWith("/learn")) {
+      nav({ to: "/teacher" });
+      return;
+    }
+
+    if (role === "student" && loc.pathname.startsWith("/teacher")) {
+      nav({ to: "/learn" });
     }
   }, [session, role, loading, loc.pathname, nav, refreshRole]);
 
 
-  if (loading || !session) {
+  if (loading || !session || resolvingRole || (!role && !loc.pathname.startsWith("/onboarding"))) {
     return (
       <div className="min-h-screen grid place-items-center bg-[#07090c] text-white/60">
         Loading…
