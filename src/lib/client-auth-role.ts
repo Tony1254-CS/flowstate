@@ -46,33 +46,49 @@ export async function getMyRoleResilient(): Promise<RoleSnapshot> {
   }
 }
 
+async function upsertDisplayName(userId: string, displayName?: string) {
+  const cleanName = displayName?.trim();
+  if (!cleanName) return;
+  const { error } = await supabase.from("profiles").upsert({ user_id: userId, display_name: cleanName });
+  if (error) throw error;
+}
+
 export async function ensureMyRole(preferred: AppRole, displayName?: string): Promise<{ role: AppRole }> {
   const userId = await getSignedInUserId();
+  let clientError: unknown = null;
+  let serverError: unknown = null;
 
   if (userId) {
     try {
       const current = await getMyRoleFromClient();
       if (current.role) {
-        if (displayName?.trim()) {
-          await supabase.from("profiles").upsert({ user_id: userId, display_name: displayName.trim() });
-        }
+        await upsertDisplayName(userId, displayName);
         return { role: current.role };
       }
 
       const { error: insertError } = await supabase.from("user_roles").insert({ user_id: userId, role: preferred });
       if (!insertError) {
-        if (displayName?.trim()) {
-          await supabase.from("profiles").upsert({ user_id: userId, display_name: displayName.trim() });
-        }
+        await upsertDisplayName(userId, displayName);
         return { role: preferred };
       }
+      clientError = insertError;
 
       const afterInsert = await getMyRoleFromClient();
       if (afterInsert.role) return { role: afterInsert.role };
-    } catch {
-      // Fall through to the server function for the Lovable-hosted path.
+    } catch (error) {
+      clientError = error;
     }
   }
 
-  return setMyRole({ data: { role: preferred, displayName: displayName?.trim() || undefined } });
+  try {
+    return await setMyRole({ data: { role: preferred, displayName: displayName?.trim() || undefined } });
+  } catch (error) {
+    serverError = error;
+  }
+
+  const message =
+    (clientError as { message?: string } | null)?.message ??
+    (serverError as { message?: string } | null)?.message ??
+    "Could not save your account role. Please try signing in again.";
+  throw new Error(message);
 }

@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { useAuth } from "@/lib/use-auth";
@@ -26,6 +26,10 @@ function isAppRole(value: unknown): value is AppRole {
   return value === "student" || value === "teacher";
 }
 
+function normalizeRole(value: unknown): AppRole | null {
+  return isAppRole(value) ? value : null;
+}
+
 function AuthPage() {
   const nav = useNavigate();
   const { session, role, loading, refreshRole } = useAuth();
@@ -36,21 +40,46 @@ function AuthPage() {
   const [displayName, setDisplayName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const applyingRef = useRef(false);
 
   // Redirect if already signed in when landing here. While the signup submit is
   // still applying the chosen role, do not bounce the user to onboarding.
   useEffect(() => {
-    if (loading || busy || !session) return;
-    if (role) nav({ to: role === "teacher" ? "/teacher" : "/learn" });
-    else nav({ to: "/onboarding" });
-  }, [session, role, loading, busy, nav]);
+    if (loading || busy || !session || applyingRef.current) return;
+    if (role) {
+      nav({ to: role === "teacher" ? "/teacher" : "/learn" });
+      return;
+    }
 
-  async function applyRoleAndGo(preferred: AppRole) {
-    // Check DB first — existing role wins
-    const r = await refreshRole();
+    const pending = normalizeRole(sessionStorage.getItem("flowstate.pendingRole"))
+      ?? normalizeRole(session.user.user_metadata?.app_role);
+    if (pending) {
+      applyingRef.current = true;
+      const metadataName = typeof session.user.user_metadata?.display_name === "string"
+        ? session.user.user_metadata.display_name
+        : undefined;
+      ensureMyRole(pending, metadataName)
+        .then(async ({ role: savedRole }) => {
+          sessionStorage.removeItem("flowstate.pendingRole");
+          await refreshRole();
+          nav({ to: savedRole === "teacher" ? "/teacher" : "/learn" });
+        })
+        .catch((error) => {
+          applyingRef.current = false;
+          setErr(friendlyError(error?.message ?? String(error)));
+        });
+      return;
+    }
+
+    nav({ to: "/onboarding" });
+  }, [session, role, loading, busy, nav, refreshRole]);
+
+  async function applyRoleAndGo(preferred: AppRole, forcePreferred = false, name?: string) {
+    applyingRef.current = true;
+    const r = forcePreferred ? { role: null as AppRole | null } : await refreshRole();
     let finalRole: AppRole | null = r.role;
-    if (!finalRole) {
-      const res = await ensureMyRole(preferred, displayName || undefined);
+    if (!finalRole || forcePreferred) {
+      const res = await ensureMyRole(preferred, (name ?? displayName) || undefined);
       finalRole = res.role;
       await refreshRole();
     }
@@ -62,14 +91,17 @@ function AuthPage() {
     e.preventDefault();
     setErr(null); setBusy(true);
     try {
+      let roleToApply = selectedRole;
+      let forceSelectedRole = false;
+      const submittedName = displayName.trim() || email.split("@")[0];
+
       if (mode === "signup") {
-        const name = displayName.trim() || email.split("@")[0];
         sessionStorage.setItem("flowstate.pendingRole", selectedRole);
         const { data, error } = await supabase.auth.signUp({
           email, password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth`,
-            data: { display_name: name, app_role: selectedRole },
+            data: { display_name: submittedName, app_role: selectedRole },
           },
         });
         if (error) {
@@ -88,12 +120,15 @@ function AuthPage() {
           setBusy(false);
           return;
         }
+        roleToApply = selectedRole;
+        forceSelectedRole = true;
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        const { data } = await supabase.auth.getUser();
+        roleToApply = normalizeRole(data.user?.user_metadata?.app_role) ?? selectedRole;
       }
-      const metadataRole = session?.user?.user_metadata?.app_role;
-      await applyRoleAndGo(isAppRole(metadataRole) ? metadataRole : selectedRole);
+      await applyRoleAndGo(roleToApply, forceSelectedRole, submittedName);
     } catch (e: any) {
       setErr(friendlyError(e?.message ?? String(e)));
     } finally {
