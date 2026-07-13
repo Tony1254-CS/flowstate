@@ -2,7 +2,6 @@ import { createFileRoute, Link, useSearch, useNavigate } from "@tanstack/react-r
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { searchClassrooms, submitEnrollmentRequest, getCoursePaymentInfo } from "@/lib/courses.functions";
-import { getStudentDashboard } from "@/lib/learner.functions";
 import { getStudentDashboardResilient } from "@/lib/client-dashboards";
 import { useAuth } from "@/lib/use-auth";
 
