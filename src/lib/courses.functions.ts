@@ -12,7 +12,6 @@ import {
   nextOrderIndex,
   normalizeTransactionId,
   parseTransactionIdsFromCsv,
-  rematchPending,
   slugify,
 } from "./course-utils";
 
@@ -678,6 +677,7 @@ export const addCourseTransactionId = createServerFn({ method: "POST" })
       throw new Error(error.message);
     }
     if (!row?.id) throw new Error("Could not add transaction ID. Please try again.");
+    const { rematchPending } = await import("./course-admin.server");
     await rematchPending(data.courseId, [normalizeTransactionId(transactionId)]);
     return row;
   });
@@ -891,6 +891,7 @@ export const bulkImportTransactionIds = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     const insertedCount = (inserted ?? []).length;
     // Rematch pending requests for the just-imported IDs
+    const { rematchPending } = await import("./course-admin.server");
     const { approved } = await rematchPending(data.courseId, rows.map((r) => r.normalized_transaction_id));
     return { added: insertedCount, skipped: rows.length - insertedCount, approvedRequests: approved };
   });
@@ -941,6 +942,7 @@ export const importTransactionIdsFromGoogleSheet = createServerFn({ method: "POS
       .select("id");
     if (error) throw new Error(error.message);
     const insertedCount = (inserted ?? []).length;
+    const { rematchPending } = await import("./course-admin.server");
     const { approved } = await rematchPending(data.courseId, rows.map((r) => r.normalized_transaction_id));
     return { added: insertedCount, skipped: rows.length - insertedCount, approvedRequests: approved, parsed: ids.length };
   });
