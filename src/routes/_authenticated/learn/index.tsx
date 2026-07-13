@@ -5,6 +5,40 @@ import { searchClassrooms, submitEnrollmentRequest, getCoursePaymentInfo } from 
 import { getStudentDashboardResilient } from "@/lib/client-dashboards";
 import { useAuth } from "@/lib/use-auth";
 
+const defaultWeek = { minutes: 0, sessions: 0, focusRate: 0 };
+
+function lastSevenDays() {
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(Date.now() - (6 - i) * 24 * 3600 * 1000);
+    return { day: d.toISOString().slice(0, 10), minutes: 0, focusRate: 0 };
+  });
+}
+
+function normalizeDashboard(data: any) {
+  const sparkline = Array.isArray(data?.sparkline) && data.sparkline.length > 0
+    ? data.sparkline.map((d: any) => ({
+        day: String(d?.day ?? ""),
+        minutes: Number.isFinite(Number(d?.minutes)) ? Number(d.minutes) : 0,
+        focusRate: Number.isFinite(Number(d?.focusRate)) ? Number(d.focusRate) : 0,
+      }))
+    : lastSevenDays();
+
+  return {
+    classrooms: Array.isArray(data?.classrooms) ? data.classrooms : [],
+    continueCard: data?.continueCard ?? null,
+    week: {
+      minutes: Number.isFinite(Number(data?.week?.minutes)) ? Number(data.week.minutes) : defaultWeek.minutes,
+      sessions: Number.isFinite(Number(data?.week?.sessions)) ? Number(data.week.sessions) : defaultWeek.sessions,
+      focusRate: Number.isFinite(Number(data?.week?.focusRate)) ? Number(data.week.focusRate) : defaultWeek.focusRate,
+    },
+    sparkline,
+    streak: Number.isFinite(Number(data?.streak)) ? Number(data.streak) : 0,
+    reviewCount: Number.isFinite(Number(data?.reviewCount)) ? Number(data.reviewCount) : 0,
+    achievements: Array.isArray(data?.achievements) ? data.achievements : [],
+    accessRequests: Array.isArray(data?.accessRequests) ? data.accessRequests : [],
+  };
+}
+
 export const Route = createFileRoute("/_authenticated/learn/")({
   validateSearch: z.object({
     course: z.string().uuid().optional(),
@@ -42,7 +76,7 @@ function LearnHome() {
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading your dashboard…</div>;
 
-  const { classrooms, continueCard, week, sparkline, streak, reviewCount, achievements, accessRequests } = data;
+  const { classrooms, continueCard, week, sparkline, streak, reviewCount, achievements, accessRequests } = normalizeDashboard(data);
   const maxMin = Math.max(1, ...sparkline.map((d: any) => d.minutes));
 
 
