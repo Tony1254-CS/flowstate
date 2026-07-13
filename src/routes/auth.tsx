@@ -79,7 +79,7 @@ function AuthPage() {
     const r = forcePreferred ? { role: null as AppRole | null } : await refreshRole();
     let finalRole: AppRole | null = r.role;
     if (!finalRole || forcePreferred) {
-      const res = await ensureMyRole(preferred, (name ?? displayName) || undefined);
+      const res = await ensureMyRole(preferred, (name ?? displayName) || undefined, { force: forcePreferred });
       finalRole = res.role;
       await refreshRole();
     }
