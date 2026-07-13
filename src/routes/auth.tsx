@@ -80,9 +80,9 @@ function AuthPage() {
     let finalRole: AppRole | null = r.role;
     try {
       if (!finalRole || forcePreferred) {
-      const res = await ensureMyRole(preferred, (name ?? displayName) || undefined, { force: forcePreferred });
-      finalRole = res.role;
-      await refreshRole();
+        const res = await ensureMyRole(preferred, (name ?? displayName) || undefined, { force: forcePreferred });
+        finalRole = res.role;
+        await refreshRole();
       }
     } catch {
       finalRole = preferred;
