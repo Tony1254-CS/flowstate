@@ -145,7 +145,7 @@ function LearnHome() {
             <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">Join a classroom</div>
             <div className="mt-2 text-lg font-semibold">Enroll with a payment transaction ID</div>
             <p className="text-xs text-white/55 mt-1">
-              Search your teacher, then either paste your transaction ID or see the teacher's payment numbers if you haven't paid yet.
+              Search your teacher, then submit your payment transaction ID for verified enrollment.
             </p>
           </div>
           <button onClick={() => setJoinOpen(true)}
@@ -289,11 +289,11 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">
-              {step === "search" ? "Step 1 · Find classroom" : step === "hasTx" ? "Step 2 · Payment" : step === "pay" ? "Send payment" : "Enter transaction ID"}
+              {step === "search" ? "Step 1 · Find classroom" : step === "hasTx" ? "Step 2 · Verification" : step === "pay" ? "Payment details" : "Enter transaction ID"}
             </div>
             <h3 className="text-lg font-semibold mt-0.5">
               {step === "search" ? "Search your classroom"
-                : step === "hasTx" ? "Do you already have a transaction ID?"
+                : step === "hasTx" ? "Submit your payment transaction ID"
                 : step === "pay" ? `Send money to ${payInfo?.course.teacherName ?? "the teacher"}`
                 : `Paste your transaction ID`}
             </h3>
@@ -338,21 +338,25 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
             <button onClick={() => setStep("enterTx")}
               className="rounded-xl border border-cyan-300/40 bg-cyan-400/[0.06] hover:bg-cyan-400/[0.12] p-5 text-left">
               <div className="text-2xl">✅</div>
-              <div className="mt-2 font-semibold">Yes, I have it</div>
-              <div className="text-xs text-white/50 mt-1">Paste your transaction ID to join.</div>
+              <div className="mt-2 font-semibold">I have a transaction ID</div>
+              <div className="text-xs text-white/50 mt-1">Paste it to request access.</div>
             </button>
             <button onClick={loadPay} disabled={busy}
               className="rounded-xl border border-white/15 bg-white/[0.03] hover:bg-white/[0.07] p-5 text-left disabled:opacity-50">
               <div className="text-2xl">💸</div>
-              <div className="mt-2 font-semibold">No, I need to pay</div>
-              <div className="text-xs text-white/50 mt-1">See the teacher's payment numbers.</div>
+              <div className="mt-2 font-semibold">View payment details</div>
+              <div className="text-xs text-white/50 mt-1">Available after you submit a request.</div>
             </button>
           </div>
         )}
 
         {step === "pay" && payInfo && (
           <div className="mt-4 space-y-3">
-            {payInfo.methods.length === 0 ? (
+            {payInfo.locked ? (
+              <div className="rounded-lg border border-amber-400/20 bg-amber-400/[0.05] p-4 text-sm text-amber-100">
+                Payment account details are protected. Submit your transaction ID first; if it needs teacher review, payment details become available with your request status.
+              </div>
+            ) : payInfo.methods.length === 0 ? (
               <div className="rounded-lg border border-amber-400/20 bg-amber-400/[0.05] p-4 text-sm text-amber-100">
                 The teacher hasn't added any payment methods yet. Contact them directly.
               </div>
@@ -381,7 +385,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
               <button onClick={() => setStep("hasTx")} className="text-xs text-white/50 hover:text-white">← Back</button>
               <button onClick={() => setStep("enterTx")}
                 className="h-10 px-5 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300">
-                I've paid → Enter transaction ID
+                Enter transaction ID
               </button>
             </div>
           </div>
