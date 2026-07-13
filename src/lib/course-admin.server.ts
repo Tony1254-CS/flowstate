@@ -16,7 +16,6 @@ export async function rematchPending(courseId: string, normalizedIds: string[]) 
       .eq("normalized_transaction_id", req.normalized_transaction_id)
       .is("used_by", null)
       .select("id")
-      .limit(1)
       .maybeSingle();
     if (!reserved?.id) continue;
     const now = new Date().toISOString();
