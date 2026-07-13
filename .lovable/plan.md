@@ -1,28 +1,45 @@
-## Goal
-Remove the role toggle from the Sign In view. Keep role selection mandatory only on Sign Up. On subsequent logins, route users directly to their stored role's dashboard.
+## Root causes
 
-## Changes
+### 1. Student "search classroom" returns nothing
+- The `classroom_search` view is defined `WITH (security_invoker=on)`, so queries run with the caller's `authenticated` role permissions against the underlying `courses` and `profiles` tables.
+- `public.courses` has **no SELECT policy for the `authenticated` role on other teachers' published courses** — only `anon` can read published rows; `authenticated` can only read rows where `teacher_id = auth.uid()`. So when a signed-in student searches, PostgREST filters every row out → empty result, no error surfaced.
+- Additionally, the `classroom_search` view has **no GRANTs at all** in the current DB (`role_table_grants` returns 0 rows), so even fixing the policy would still block access.
 
-### `src/routes/auth.tsx`
-- Render the role selector (Student / Teacher cards) **only when `mode === "signup"`**. In sign-in mode, hide the "Continue as" block entirely.
-- Update the "Continue with Google" flow:
-  - In **signup mode**: keep current behavior — stash `flowstate.pendingRole = selectedRole` before OAuth so the new account gets the chosen role.
-  - In **signin mode**: do NOT stash any pending role. The user's existing role in `user_roles` will be used; if none exists (edge case: pre-existing account with no role), fall back to `/onboarding`.
-- Update email/password submit:
-  - **Signup**: unchanged — require role, set `app_role` metadata, force-apply selected role.
-  - **Signin**: remove the `selectedRole` fallback in `applyRoleAndGo`. Call `refreshRole()` and redirect to whatever role is stored. If no role is found, send to `/onboarding` (existing safety net) — do not silently create a role.
-- Update the post-session `useEffect` redirect similarly: in signin mode, never auto-apply `selectedRole`; only honor a `pendingRole` from a prior signup attempt or user metadata.
-- Adjust submit button label so signin no longer references a role ("Sign in" only).
+### 2. Teacher "create classroom" navigates to `/teacher/courses/undefined`
+- `createCourse` runs `.insert({...}).select("id, slug").single()`. The row inserts fine (confirmed — "bye", "hello", etc. exist in DB), but the returning SELECT is gated by the same table's SELECT policy. In edge cases (e.g. Postgres executes the RETURNING check before the row is visible to the SELECT policy, or supabase-js turns a 0-row RETURNING into `data: null` without an error), `row` becomes `null`, `{ ...row, join_code }` becomes `{ join_code }`, and `c.id` is `undefined` — hence the `/undefined` URL.
+- Making createCourse robust to a null returning row eliminates the class of bug regardless of which corner-case triggers it.
 
-### `src/routes/_authenticated.tsx` (AuthGate)
-- No behavior change needed for returning users — it already reads role from `user_roles` and routes to `/teacher` or `/learn`. Just confirm: when a signed-in user with an existing role lands anywhere, they go to their dashboard (already true).
+## Fix plan
 
-### No backend/migration changes
-Role storage in `user_roles` already persists across sessions. `getMyRole` already returns the stored role on login.
+### A. Migration (single migration, in the required order)
 
-## Verification
-- Update `tests/signup-redirect.spec.ts` (or add a case) to also cover: sign up as student → sign out → sign in again with same credentials → lands on `/learn` without seeing the role toggle or `/onboarding`. Same for teacher → `/teacher`.
-- Run the smoke test against the local preview and confirm:
-  - Sign-in view shows no Student/Teacher cards.
-  - Signup view still requires role choice.
-  - Returning login routes straight to the correct dashboard.
+1. Add a SELECT policy on `public.courses` so any signed-in user can read **published** courses (needed by search view, catalog, etc.):
+   ```sql
+   CREATE POLICY "Authenticated reads published courses"
+     ON public.courses FOR SELECT TO authenticated
+     USING (is_published = true);
+   ```
+2. Grant Data-API SELECT on the `classroom_search` view (also re-grant `service_role`):
+   ```sql
+   GRANT SELECT ON public.classroom_search TO authenticated;
+   GRANT SELECT ON public.classroom_search TO anon;
+   GRANT ALL    ON public.classroom_search TO service_role;
+   ```
+
+### B. `src/lib/courses.functions.ts` — harden `createCourse`
+
+- After a successful insert, if the returning row is missing an `id`, refetch via `supabaseAdmin` using `teacher_id + join_code` (unique enough because we just generated it) to guarantee we return a real UUID. Keep the current retry-on-join_code-collision behavior.
+- Continue to `throw` a clear error if we still can't resolve an id, so the UI shows a real message instead of silently navigating to `/undefined`.
+
+### C. Verification
+
+- Run the search flow: sign in as a student, open Join classroom → type a teacher's name → results appear.
+- Run the create flow: sign in as a teacher, click "+ New classroom" → after submit, URL becomes `/teacher/courses/<uuid>` (not `/undefined`) and the classroom detail page loads.
+- Quick smoke via `supabase--read_query` post-migration to confirm the policy exists and grants are in place.
+
+## Files touched
+
+- `supabase/migrations/<new>.sql` (new)
+- `src/lib/courses.functions.ts` (harden `createCourse` only)
+
+No frontend UI changes, no auth changes, no schema shape changes.

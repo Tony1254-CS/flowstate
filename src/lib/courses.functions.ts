@@ -108,11 +108,27 @@ export const createCourse = createServerFn({ method: "POST" })
         })
         .select("id, slug")
         .single();
-      if (!error) return { ...row, join_code: code };
+      if (!error) {
+        let resolved = row as { id?: string; slug?: string } | null;
+        if (!resolved?.id) {
+          // RLS/returning edge case — fetch the row we just inserted via admin.
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { data: fetched } = await (supabaseAdmin as any)
+            .from("courses")
+            .select("id, slug")
+            .eq("teacher_id", userId)
+            .eq("join_code", code)
+            .maybeSingle();
+          resolved = fetched ?? null;
+        }
+        if (!resolved?.id) throw new Error("Classroom created but could not be loaded — refresh and try again.");
+        return { id: resolved.id, slug: resolved.slug, join_code: code };
+      }
       if (!/join_code/i.test(error.message)) throw new Error(error.message);
     }
     throw new Error("Could not generate a unique join code — please try again.");
   });
+
 
 export const publishCourse = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
