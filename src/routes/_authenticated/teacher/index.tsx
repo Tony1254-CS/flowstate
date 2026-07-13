@@ -10,6 +10,22 @@ export const Route = createFileRoute("/_authenticated/teacher/")({
 
 type Dash = Awaited<ReturnType<typeof getTeacherDashboard>>;
 
+function normalizeDashboard(dash: any): Dash {
+  return {
+    courses: Array.isArray(dash?.courses) ? dash.courses : [],
+    kpis: {
+      activeStudents7d: Number.isFinite(Number(dash?.kpis?.activeStudents7d)) ? Number(dash.kpis.activeStudents7d) : 0,
+      studyMinutes7d: Number.isFinite(Number(dash?.kpis?.studyMinutes7d)) ? Number(dash.kpis.studyMinutes7d) : 0,
+      avgFocus7d: Number.isFinite(Number(dash?.kpis?.avgFocus7d)) ? Number(dash.kpis.avgFocus7d) : 0,
+      hotspots: Number.isFinite(Number(dash?.kpis?.hotspots)) ? Number(dash.kpis.hotspots) : 0,
+      lessonsPublished: Number.isFinite(Number(dash?.kpis?.lessonsPublished)) ? Number(dash.kpis.lessonsPublished) : 0,
+    },
+    liveNow: Array.isArray(dash?.liveNow) ? dash.liveNow : [],
+    needsAttention: Array.isArray(dash?.needsAttention) ? dash.needsAttention : [],
+    perCourse: Array.isArray(dash?.perCourse) ? dash.perCourse : [],
+  } as Dash;
+}
+
 function TeacherHome() {
   const nav = useNavigate();
   const [dash, setDash] = useState<Dash | null>(null);
@@ -40,6 +56,7 @@ function TeacherHome() {
 
   if (err && !dash) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
   if (!dash) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading…</div>;
+  const safeDash = normalizeDashboard(dash);
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10 space-y-8">
@@ -79,11 +96,11 @@ function TeacherHome() {
 
       {/* KPI strip */}
       <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Kpi label="Active students · 7d" value={dash.kpis.activeStudents7d} accent="cyan" />
-        <Kpi label="Study minutes · 7d" value={dash.kpis.studyMinutes7d} accent="blue" />
-        <Kpi label="Average focus" value={`${dash.kpis.avgFocus7d}%`} accent="emerald" />
-        <Kpi label="Confusion hotspots" value={dash.kpis.hotspots} accent="amber" />
-        <Kpi label="Lessons published" value={dash.kpis.lessonsPublished} accent="violet" />
+        <Kpi label="Active students · 7d" value={safeDash.kpis.activeStudents7d} accent="cyan" />
+        <Kpi label="Study minutes · 7d" value={safeDash.kpis.studyMinutes7d} accent="blue" />
+        <Kpi label="Average focus" value={`${safeDash.kpis.avgFocus7d}%`} accent="emerald" />
+        <Kpi label="Confusion hotspots" value={safeDash.kpis.hotspots} accent="amber" />
+        <Kpi label="Lessons published" value={safeDash.kpis.lessonsPublished} accent="violet" />
       </section>
 
       {/* Live now */}
@@ -91,15 +108,15 @@ function TeacherHome() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <h2 className="font-semibold">Live now — {dash.liveNow.length} student{dash.liveNow.length === 1 ? "" : "s"} studying</h2>
+            <h2 className="font-semibold">Live now — {safeDash.liveNow.length} student{safeDash.liveNow.length === 1 ? "" : "s"} studying</h2>
           </div>
           <div className="text-xs text-white/40">Auto-refreshes every 20s</div>
         </div>
-        {dash.liveNow.length === 0 ? (
+        {safeDash.liveNow.length === 0 ? (
           <p className="mt-3 text-sm text-white/50">Nobody is studying at this instant. When a student opens a lesson, they appear here.</p>
         ) : (
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {dash.liveNow.slice(0, 9).map((s) => (
+            {safeDash.liveNow.slice(0, 9).map((s) => (
               <div key={s.sessionId} className="rounded-lg bg-black/30 border border-white/10 p-3 flex items-center gap-3">
                 <StateDot state={s.state} />
                 <div className="min-w-0 flex-1">
@@ -114,11 +131,11 @@ function TeacherHome() {
       </section>
 
       {/* Needs your attention */}
-      {dash.needsAttention.length > 0 && (
+      {safeDash.needsAttention.length > 0 && (
         <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
           <h2 className="font-semibold">Needs your attention</h2>
           <ul className="mt-3 space-y-2">
-            {dash.needsAttention.map((item, i) => (
+            {safeDash.needsAttention.map((item, i) => (
               <li key={i} className="flex items-start gap-3 text-sm">
                 <span className={`mt-1 w-1.5 h-1.5 rounded-full shrink-0 ${
                   item.kind === "hotspot" ? "bg-red-400" : item.kind === "draft" ? "bg-amber-400" : "bg-white/40"
@@ -136,14 +153,14 @@ function TeacherHome() {
 
       {/* Classrooms */}
       <section>
-        <h2 className="font-semibold mb-3">Your classrooms ({dash.courses.length})</h2>
-        {dash.perCourse.length === 0 && (
+        <h2 className="font-semibold mb-3">Your classrooms ({safeDash.courses.length})</h2>
+        {safeDash.perCourse.length === 0 && (
           <div className="rounded-xl border border-dashed border-white/10 p-8 text-center text-white/50">
             No classrooms yet. Click <span className="text-cyan-300">+ New classroom</span> to publish your first lesson.
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {dash.perCourse.map((c) => (
+          {safeDash.perCourse.map((c) => (
             <Link key={c.id} to="/teacher/courses/$courseId" params={{ courseId: c.id }}
               className="group rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/20 p-4 transition-colors">
               <div className="flex items-start justify-between gap-3">
