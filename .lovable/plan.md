@@ -1,45 +1,56 @@
-## Root causes
+## What I found
 
-### 1. Student "search classroom" returns nothing
-- The `classroom_search` view is defined `WITH (security_invoker=on)`, so queries run with the caller's `authenticated` role permissions against the underlying `courses` and `profiles` tables.
-- `public.courses` has **no SELECT policy for the `authenticated` role on other teachers' published courses** — only `anon` can read published rows; `authenticated` can only read rows where `teacher_id = auth.uid()`. So when a signed-in student searches, PostgREST filters every row out → empty result, no error surfaced.
-- Additionally, the `classroom_search` view has **no GRANTs at all** in the current DB (`role_table_grants` returns 0 rows), so even fixing the policy would still block access.
+The classroom was actually inserted in the database, but the app navigated to `/teacher/courses/undefined`. That means `createCourse` still returned no usable `id` to the frontend on the published app path. The screenshot error then happens because the teacher course page receives `courseId = "undefined"` and crashes while rendering course fields.
 
-### 2. Teacher "create classroom" navigates to `/teacher/courses/undefined`
-- `createCourse` runs `.insert({...}).select("id, slug").single()`. The row inserts fine (confirmed — "bye", "hello", etc. exist in DB), but the returning SELECT is gated by the same table's SELECT policy. In edge cases (e.g. Postgres executes the RETURNING check before the row is visible to the SELECT policy, or supabase-js turns a 0-row RETURNING into `data: null` without an error), `row` becomes `null`, `{ ...row, join_code }` becomes `{ join_code }`, and `c.id` is `undefined` — hence the `/undefined` URL.
-- Making createCourse robust to a null returning row eliminates the class of bug regardless of which corner-case triggers it.
+I also checked the student flow and backend rules:
+- Student classroom search depends on `classroom_search` over published courses.
+- Enrollment depends on `enrollment_requests`, `course_transaction_ids`, and `enrollments`.
+- Transaction matching exists, but it currently mixes normal user-scoped queries with privileged matching updates, which makes the flow fragile.
+- Existing database grants are broader than ideal, so the fix should tighten only the classroom tables touched by this flow while preserving RLS.
 
-## Fix plan
+## Plan
 
-### A. Migration (single migration, in the required order)
+1. **Make classroom creation impossible to return `undefined`**
+   - Change `createCourse` to create the course with the backend admin client after verifying the signed-in user is a teacher.
+   - Return only after a real UUID is present.
+   - If something fails, show a clear error instead of navigating.
+   - Add a frontend guard so the teacher dashboard never navigates to `/teacher/courses/undefined`.
 
-1. Add a SELECT policy on `public.courses` so any signed-in user can read **published** courses (needed by search view, catalog, etc.):
-   ```sql
-   CREATE POLICY "Authenticated reads published courses"
-     ON public.courses FOR SELECT TO authenticated
-     USING (is_published = true);
-   ```
-2. Grant Data-API SELECT on the `classroom_search` view (also re-grant `service_role`):
-   ```sql
-   GRANT SELECT ON public.classroom_search TO authenticated;
-   GRANT SELECT ON public.classroom_search TO anon;
-   GRANT ALL    ON public.classroom_search TO service_role;
-   ```
+2. **Fix the teacher classroom detail crash**
+   - Validate `courseId` before calling server functions.
+   - If the URL has an invalid classroom id, show a safe error with a button back to the teacher dashboard.
+   - Add defensive rendering so missing course data cannot crash with `subject` or similar undefined-field errors.
 
-### B. `src/lib/courses.functions.ts` — harden `createCourse`
+3. **Audit and harden teacher classroom maintenance**
+   - Keep teacher-only checks for: publish/unpublish, edit course, lessons, students, payments, transaction IDs, and access requests.
+   - Make functions that need ownership use a reliable teacher ownership check.
+   - Ensure teachers can still see and manage their own draft classrooms.
 
-- After a successful insert, if the returning row is missing an `id`, refetch via `supabaseAdmin` using `teacher_id + join_code` (unique enough because we just generated it) to guarantee we return a real UUID. Keep the current retry-on-join_code-collision behavior.
-- Continue to `throw` a clear error if we still can't resolve an id, so the UI shows a real message instead of silently navigating to `/undefined`.
+4. **Fix student classroom discovery**
+   - Make `searchClassrooms` use a safe backend query that returns only published classrooms and safe teacher display names.
+   - Avoid exposing join codes.
+   - Ensure search by classroom name, subject, level, or teacher name works for signed-in students.
 
-### C. Verification
+5. **Fix enrollment and transaction matching end-to-end**
+   - Keep the student request insert/update user-scoped.
+   - Do the transaction lookup, transaction reservation, enrollment creation, and request status update in one reliable backend path.
+   - Preserve statuses: `approved`, `rejected`, `already_used`, `pending` where applicable.
+   - Make teacher-added transaction IDs auto-approve matching pending/rejected student requests.
 
-- Run the search flow: sign in as a student, open Join classroom → type a teacher's name → results appear.
-- Run the create flow: sign in as a teacher, click "+ New classroom" → after submit, URL becomes `/teacher/courses/<uuid>` (not `/undefined`) and the classroom detail page loads.
-- Quick smoke via `supabase--read_query` post-migration to confirm the policy exists and grants are in place.
+6. **Database migration for access rules**
+   - Add or replace one or more secure database helper functions for classroom search and transaction approval if needed.
+   - Correct RLS/grants for classroom-related tables so:
+     - teachers manage only their own classrooms and access data,
+     - students see published classrooms and their own requests/enrollments,
+     - transaction IDs are never publicly readable,
+     - payment methods are visible only to relevant signed-in users.
 
-## Files touched
-
-- `supabase/migrations/<new>.sql` (new)
-- `src/lib/courses.functions.ts` (harden `createCourse` only)
-
-No frontend UI changes, no auth changes, no schema shape changes.
+7. **Validation after implementation**
+   - Check database state and policies again.
+   - Use the preview app flow to verify:
+     - teacher creates classroom and lands on `/teacher/courses/<uuid>`,
+     - teacher can publish/edit/manage it,
+     - student can search the classroom after publish,
+     - student can submit a transaction ID,
+     - matching transaction ID enrolls the student,
+     - non-matching ID stays rejected/pending as designed.
