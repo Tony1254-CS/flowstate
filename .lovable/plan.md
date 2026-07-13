@@ -1,71 +1,51 @@
-## Plan: Instant expression + facial-landmark gaze tracking during video lessons
+# Why it works on Lovable but breaks on Vercel
 
-Add face landmark points on top of the existing expression detector so we can tell in real time whether the student is looking at the screen, looking away, head-turned, eyes closed / drowsy — not just their emotion. This makes attention detection much stronger and the reports much more accurate.
+On the Lovable domain (`flowstate12.lovable.app`), the app runs on Lovable's Cloudflare Worker runtime where `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LOVABLE_API_KEY`, `APP_USER_CONNECTION_KEY_SECRET`, etc. are auto-provisioned into `process.env`.
 
-### 1. Upgrade the face pipeline (landmarks + expression)
+On Vercel (`flowstate12.vercel.app/learn`), none of those are set. Every server function that runs through `requireSupabaseAuth` immediately throws:
 
-- In `src/components/WebcamModule.tsx`:
-  - Load `faceLandmark68Net` alongside `tinyFaceDetector` and `faceExpressionNet`.
-  - Run `.withFaceLandmarks().withFaceExpressions()` per frame.
-  - Draw the 68 landmark points as small cyan dots overlaid on the video (canvas over the video element) so the user visibly sees the tracker locked on their face.
-  - From landmarks, compute per frame:
-    - **Gaze / head yaw** (nose-tip position relative to eye midpoints) → “looking at screen” vs “looking away”.
-    - **Head pitch** (nose vs eye line) → “head down / distracted”.
-    - **Eye Aspect Ratio (EAR)** for both eyes → “eyes closed / drowsy”.
-    - **Face stability** (movement over last N frames) → “fidgeting / restless”.
-  - Emit a new `onAttention` callback with `{ lookingAway, eyesClosed, headTurned, restless, gazeScore }` in addition to the existing `onScores` emotions.
+```
+Missing Supabase environment variables. Ensure SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are set.
+```
 
-### 2. Fuse attention signals with expression → cognitive state (instant)
+That's exactly what breaks the flow:
+1. New user signs up → `AuthGate` calls `getMyRole()` server fn.
+2. Server fn 500s because `process.env.SUPABASE_URL` is undefined on Vercel.
+3. `useAuth` catches → `role` stays `null` → AuthGate redirects to `/onboarding`, OR the root error boundary shows "Something went wrong" on `/learn`.
 
-- In `src/lib/cognitive.ts`:
-  - Extend `emotionToState` to also accept optional attention signals.
-  - Rules (applied instantly, no long smoothing):
-    - `lookingAway` or `headTurned` sustained > ~1s → **overloaded / distracted** (mapped to `overloaded` in current schema).
-    - `eyesClosed` sustained > ~1.5s → **stressed** (drowsy) with low confidence.
-    - `restless` + fearful/angry → **stressed**.
-    - Surprised/disgusted spike while gaze on screen → **confused**.
-    - Neutral + gaze on screen + stable head → **focused**.
-    - Sad/disgusted while on screen → **overloaded**.
-  - Reduce smoothing window to 1–2 frames so the state UI reacts in ~1 second.
+The client-side Supabase calls work on Vercel because those use `import.meta.env.VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`, which Vite inlines at build time. Only the server-side `process.env.*` reads fail.
 
-- In `src/lib/cognitive-store.ts`:
-  - Add `ingestAttention(attention)` and merge into the same reactive state pipeline as `ingestScores`.
-  - Expose `instantState` (raw current) separately from `state` (smoothed for reports).
+Additionally, our privileged code paths (join-code fetch, tutor/insights functions, etc.) load `supabaseAdmin` from `client.server.ts` which needs `SUPABASE_SERVICE_ROLE_KEY`. Vercel doesn't have that either — and Lovable Cloud does not expose the service role key to users, so this cannot be replicated on Vercel at all.
 
-### 3. Real-time student UI
+# The plan
 
-- In `src/routes/_authenticated/learn/lessons.$lessonId.tsx`:
-  - Use `instantState` (not the 4s stable state) to drive:
-    - the cognitive sensor label,
-    - the sample buffer written to `attention_samples`,
-    - the intervention banner trigger (shortened from 25s to ~8s of sustained trouble).
-  - Add a small live badge next to the video showing:
-    - GAZE: on screen / away
-    - EYES: open / closed
-    - HEAD: forward / turned
-    - top emotion + confidence
-  - Sample every 1s and flush every 1.5s so the teacher live board updates fast.
+This is a **hosting configuration issue**, not a code bug. Two paths:
 
-### 4. Reports use real state including landmark-derived signals
+## Option A (recommended) — Use the Lovable-published URL
 
-- In `src/lib/samples.functions.ts` (`endStudySession`) and `src/lib/learner.functions.ts` (`getSessionSummary`):
-  - Ensure `stressed`, `confused`, `overloaded` all count toward hard-segment detection (currently `getSessionSummary` only counts confused + overloaded — add stressed).
-  - The stored `stable_state` already comes from the fused pipeline, so “looked away / eyes closed” moments naturally show up as non-focused samples in the report and the teacher live view.
+Publish from Lovable (already done: `flowstate12.lovable.app`). Point your custom domain at that instead of Vercel. Everything — auth, server functions, admin-key operations, AI Gateway — is provisioned automatically. Zero env-var setup.
 
-### 5. Safety / no-error guarantees
+## Option B — Keep Vercel, but self-host the backend
 
-- Landmark model loads in parallel with the existing models; if it fails, the module falls back to expression-only detection instead of crashing.
-- Landmark overlay canvas is optional — hidden if drawing errors occur.
-- All new logic is client-side, no schema change required.
+You must set these as Vercel Environment Variables (Project → Settings → Environment Variables, all three environments), then redeploy:
 
-### Files touched
+Required for auth server fns to work at all:
+- `SUPABASE_URL` — your Supabase project URL
+- `SUPABASE_PUBLISHABLE_KEY` — the publishable/anon key
 
-- `src/components/WebcamModule.tsx` — landmarks, overlay, attention signals.
-- `src/lib/cognitive.ts` — fused classifier + faster response.
-- `src/lib/cognitive-store.ts` — instant state + attention ingestion.
-- `src/routes/_authenticated/learn/lessons.$lessonId.tsx` — use instant state, show gaze/eye/head badges, faster sampling.
-- `src/lib/samples.functions.ts`, `src/lib/learner.functions.ts` — include stressed in hard-segment logic.
+Required for admin-key features (join codes, some teacher/tutor fns):
+- `SUPABASE_SERVICE_ROLE_KEY` — **not accessible via Lovable Cloud.** You would have to migrate off Lovable-managed Supabase to your own Supabase project to obtain this.
 
-### Result
+Required for AI features:
+- `LOVABLE_API_KEY` — not portable off Lovable's runtime. On Vercel you'd need to switch AI calls to a provider whose key you own (OpenAI, Gemini, etc.) and set that key in Vercel.
 
-While the student watches the video, cyan dots track their face in real time. If they look away, turn their head, close their eyes, or their expression shifts to confusion/stress, the state changes within about 1 second, samples flow to the database every second, the teacher live view reflects it immediately, and the final report accurately shows focused/confused/overloaded/stressed segments driven by both expression and gaze.
+Optional if used:
+- `APP_USER_CONNECTION_KEY_SECRET` — only if connector features are in use.
+
+After adding them: redeploy on Vercel. The `/learn` error will disappear and new-signup → role-routing will behave exactly as on Lovable.
+
+# Recommendation
+
+Go with Option A. Lovable Cloud's service-role key and `LOVABLE_API_KEY` are intentionally not exposed, so Vercel will always be a degraded environment for this app. If you want a custom domain, connect it inside Lovable (Project settings → Domains) rather than deploying the codebase separately to Vercel.
+
+No code changes needed for either option. Let me know which route you want and I'll take the next step (nothing to build unless you want me to strip Vercel-specific config or add a runtime env-var check with a clearer error message).
