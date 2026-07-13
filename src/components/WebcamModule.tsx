@@ -330,7 +330,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
     idle: "Camera off",
     "loading-models": "Loading neural models…",
     "requesting-camera": "Requesting camera…",
-    ready: demoMode ? "Demo simulation" : faceFound ? "Live cognitive feed" : "Searching for face…",
+    ready: paused ? "Tracking paused" : demoMode ? "Demo simulation" : faceFound ? "Live cognitive feed" : "Searching for face…",
     denied: "Camera permission blocked",
     error: "Camera unavailable",
   };
@@ -419,11 +419,13 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
         <div>
           <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">{statusLabel[status]}</p>
           <p className="mt-0.5 text-xs font-medium text-foreground/90">
-            {status === "ready" ? (
+            {status === "ready" && !paused ? (
               <>
                 Reading: <span className="text-cyan">{lastEmotion}</span>
                 {calibrated && <span className="ml-2 text-[10px] text-muted-foreground">· calibrated</span>}
               </>
+            ) : status === "ready" && paused ? (
+              "Waiting for active playback"
             ) : status === "denied" ? (
               "Allow camera in browser settings or use Demo Mode"
             ) : (

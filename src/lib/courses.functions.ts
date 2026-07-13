@@ -837,13 +837,39 @@ export const getCoursePaymentInfo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
     const { data: course } = await supabase
       .from("courses")
       .select("id, title, is_published, teacher_id")
       .eq("id", data.courseId)
       .maybeSingle();
     if (!course || !course.is_published) throw new Error("Classroom not available.");
+
+    const [{ data: existingRequest }, { data: existingEnrollment }] = await Promise.all([
+      supabase
+        .from("enrollment_requests" as any)
+        .select("id")
+        .eq("course_id", data.courseId)
+        .eq("student_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("enrollments")
+        .select("id")
+        .eq("course_id", data.courseId)
+        .eq("student_id", userId)
+        .maybeSingle(),
+    ]);
+    const canViewPaymentInfo = course.teacher_id === userId || !!existingRequest || !!existingEnrollment;
+    if (!canViewPaymentInfo) {
+      const { data: profile } = await supabase.from("profiles")
+        .select("display_name").eq("user_id", course.teacher_id).maybeSingle();
+      return {
+        course: { id: course.id, title: course.title, teacherName: profile?.display_name ?? "Instructor" },
+        methods: [],
+        locked: true,
+      };
+    }
+
     const { data: methods, error } = await supabase
       .from("course_payment_methods" as any)
       .select("id, provider, account_number, account_name, instructions, expected_amount, currency, display_order")
@@ -855,6 +881,7 @@ export const getCoursePaymentInfo = createServerFn({ method: "GET" })
     return {
       course: { id: course.id, title: course.title, teacherName: profile?.display_name ?? "Instructor" },
       methods: methods ?? [],
+      locked: false,
     };
   });
 

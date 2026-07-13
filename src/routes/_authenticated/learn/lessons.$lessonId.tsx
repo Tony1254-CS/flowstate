@@ -59,7 +59,7 @@ interface PlaybackTelemetry { playing: boolean; currentTime: number; ended?: boo
 
 function LessonPage() {
   const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
-  const { session, ingestScores, ingestAttention, cameraOn, setCameraOn, demoMode, setDemoMode, sensingPaused, setSensingPaused, fpsCap, perf, setPerf } = useSession();
+  const { session, ingestScores, ingestAttention, cameraOn, setCameraOn, demoMode, setDemoMode, sensingPaused, setSensingPaused, fpsCap, perf, setPerf, trackingActive, setTrackingActive } = useSession();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -67,6 +67,10 @@ function LessonPage() {
   const [playback, setPlayback] = useState<PlaybackTelemetry>({ playing: false, currentTime: 0 });
   const [samplesCaptured, setSamplesCaptured] = useState(0);
   const [lastFlushAt, setLastFlushAt] = useState<number | null>(null);
+  const lessonKind = data?.lesson?.kind as string | undefined;
+  const isVideoLesson = lessonKind === "video_youtube" || lessonKind === "video_upload";
+  const hasSensorInput = demoMode || cameraOn;
+  const shouldTrack = Boolean(currentSegmentId && hasSensorInput && !sensingPaused && (!isVideoLesson || playback.playing));
   const perfRef = useRef(perf);
   perfRef.current = perf;
 
@@ -104,6 +108,7 @@ function LessonPage() {
   const attention = session.attention;
   const captureRef = useRef({
     currentSegmentId,
+    trackingActive: shouldTrack,
     sensingPaused,
     cameraOn,
     demoMode,
@@ -115,6 +120,7 @@ function LessonPage() {
   });
   captureRef.current = {
     currentSegmentId,
+    trackingActive: shouldTrack,
     sensingPaused,
     cameraOn,
     demoMode,
@@ -124,6 +130,17 @@ function LessonPage() {
     scoresEMA: session.scoresEMA,
     attention,
   };
+
+  useEffect(() => {
+    setTrackingActive(shouldTrack);
+    return () => setTrackingActive(false);
+  }, [setTrackingActive, shouldTrack]);
+
+  const wasTrackingRef = useRef(false);
+  useEffect(() => {
+    if (wasTrackingRef.current && !shouldTrack && sessionId) void flushPendingSamples(sessionId);
+    wasTrackingRef.current = shouldTrack;
+  }, [shouldTrack, sessionId, flushPendingSamples]);
 
   useEffect(() => {
     setErr(null);
@@ -142,10 +159,12 @@ function LessonPage() {
   const endSessionOnce = useCallback(async (sid: string) => {
     if (endedRef.current) return;
     endedRef.current = true;
+    setTrackingActive(false);
     await flushPendingSamples(sid);
     try { await endStudySession({ data: { sessionId: sid } }); } catch { /* noop */ }
+    setSessionId(null);
     setEndedSessionId(sid);
-  }, [flushPendingSamples]);
+  }, [flushPendingSamples, setTrackingActive]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -156,20 +175,16 @@ function LessonPage() {
     };
   }, [sessionId, flushPendingSamples]);
 
-  // Session timer + pomodoro nudge
-  const [sessionStartedAt] = useState(() => Date.now());
-  const [elapsedSec, setElapsedSec] = useState(0);
+  // Active-study timer + pomodoro nudge. Video pause / sensor pause does not count.
+  const elapsedSec = session.totalSeconds;
   const [pomodoroDismissed, setPomodoroDismissed] = useState(false);
-  useEffect(() => {
-    const t = setInterval(() => setElapsedSec(Math.floor((Date.now() - sessionStartedAt) / 1000)), 1000);
-    return () => clearInterval(t);
-  }, [sessionStartedAt]);
   const showPomodoro = elapsedSec > 25 * 60 && !pomodoroDismissed;
 
   // Rolling state timeline (last 60 sec of stable state)
   const [timeline, setTimeline] = useState<CognitiveState[]>([]);
   useEffect(() => {
     const t = setInterval(() => {
+      if (!captureRef.current.trackingActive) return;
       setTimeline((prev) => [...prev.slice(-59), stableState]);
     }, 1000);
     return () => clearInterval(t);
@@ -181,7 +196,7 @@ function LessonPage() {
     if (!sessionId) return;
     const tick = window.setInterval(() => {
       const latest = captureRef.current;
-      if (!latest.currentSegmentId || latest.sensingPaused) return;
+      if (!latest.currentSegmentId || latest.sensingPaused || !latest.trackingActive) return;
       if (!latest.demoMode && !latest.cameraOn) return;
       // If face isn't found while camera is on, that itself is "not attending" → sample as overloaded (distracted).
       const noFace = !latest.demoMode && latest.cameraOn && !latest.faceFound;
@@ -204,9 +219,8 @@ function LessonPage() {
   }, [sessionId, flushPendingSamples]);
 
   useEffect(() => {
-    const isVideoLesson = data?.lesson?.kind === "video_youtube" || data?.lesson?.kind === "video_upload";
     if (isVideoLesson && currentSegmentId && !cameraOn && !demoMode) setCameraOn(true);
-  }, [data?.lesson?.kind, currentSegmentId, cameraOn, demoMode, setCameraOn]);
+  }, [isVideoLesson, currentSegmentId, cameraOn, demoMode, setCameraOn]);
 
   // AI tutor
   const [chat, setChat] = useState<ChatMsg[]>([]);
@@ -236,7 +250,7 @@ function LessonPage() {
   useEffect(() => {
     const st = stuckRef.current;
     const troubled = instantState === "confused" || instantState === "overloaded" || instantState === "stressed";
-    if (!troubled || !currentSegmentId) {
+    if (!troubled || !currentSegmentId || !trackingActive) {
       stuckRef.current = { segId: null, startedAt: 0, state: null, offered: false };
       setBanner(null);
       return;
@@ -264,7 +278,7 @@ function LessonPage() {
         void logIntervention({ data: { sessionId, segmentId: currentSegmentId, triggerState: instantState, action: "tutor_prompt", taken: false } });
       }
     }
-  }, [instantState, currentSegmentId, data, send, sessionId]);
+  }, [instantState, currentSegmentId, data, send, sessionId, trackingActive]);
 
   if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
@@ -389,7 +403,7 @@ function LessonPage() {
               </label>
             </div>
             <div className="mt-2">
-              <WebcamModule enabled={cameraOn || demoMode} demoMode={demoMode} paused={sensingPaused} fpsCap={fpsCap}
+              <WebcamModule enabled={cameraOn || demoMode} demoMode={demoMode} paused={sensingPaused || (isVideoLesson && !playback.playing)} fpsCap={fpsCap}
                 onScores={ingestScores} onAttention={ingestAttention} onMetrics={handleSensorMetrics} />
             </div>
             {/* Live gaze / eyes / head badges */}
@@ -401,6 +415,7 @@ function LessonPage() {
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-white/50">
               <SensorMetric label="Video" value={videoStatus} tone={videoTone} />
+              <SensorMetric label="Tracking" value={trackingActive ? "active" : "paused"} tone={trackingActive ? "text-emerald-300" : "text-amber-300"} />
               <SensorMetric label="Face" value={demoMode ? "demo" : perf.faceFound ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || perf.faceFound ? "text-emerald-300" : "text-amber-300"} />
               <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-white/60"} />
               <SensorMetric label="State" value={instantState} tone={instantState === "focused" ? "text-emerald-300" : instantState === "stressed" ? "text-violet-300" : instantState === "overloaded" ? "text-amber-300" : "text-red-300"} />
@@ -672,6 +687,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
+  const activeRef = useRef<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [status, setStatus] = useState<VideoStatus>("loading");
   useEffect(() => {
@@ -687,14 +703,18 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
       });
   }, [storagePath, onPlayback]);
 
-  function onTime(e: React.SyntheticEvent<HTMLVideoElement>) {
-    const t = Math.floor(e.currentTarget.currentTime);
-    const nextStatus: VideoStatus = e.currentTarget.ended ? "ended" : e.currentTarget.paused ? "paused" : "playing";
+  function reportVideoState(video: HTMLVideoElement, forcedStatus?: VideoStatus) {
+    const t = Math.max(0, Math.floor(video.currentTime));
+    const nextStatus: VideoStatus = forcedStatus ?? (video.ended ? "ended" : video.paused ? "paused" : "playing");
     setCurrentTime(t);
     setStatus(nextStatus);
     onPlayback({ playing: nextStatus === "playing", currentTime: t, ended: nextStatus === "ended", status: nextStatus });
     const seg = findSegmentAtTime(segments, t);
-    if (seg && seg.id !== active) { setActive(seg.id); onSegment(seg.id); }
+    if (seg && seg.id !== activeRef.current) {
+      activeRef.current = seg.id;
+      setActive(seg.id);
+      onSegment(seg.id);
+    }
   }
 
   function onLoaded(e: React.SyntheticEvent<HTMLVideoElement>) {
@@ -702,14 +722,27 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
     setCurrentTime(0);
     onPlayback({ playing: false, currentTime: 0, status: "ready" });
     const first = segments[0];
-    if (first && !active) { setActive(first.id); onSegment(first.id); }
+    if (first && !activeRef.current) {
+      activeRef.current = first.id;
+      setActive(first.id);
+      onSegment(first.id);
+    }
   }
 
   if (err) return <div className="rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">Could not load video: {err}</div>;
   if (!url) return <div className="text-white/50 text-sm">Loading video…</div>;
   return (
     <div>
-      <video src={url} controls onLoadedMetadata={onLoaded} onTimeUpdate={onTime} onPlay={onTime} onPause={onTime} onSeeked={onTime} onEnded={onTime} onError={() => {
+      <video src={url} controls onLoadedMetadata={onLoaded}
+        onTimeUpdate={(e) => reportVideoState(e.currentTarget)}
+        onPlaying={(e) => reportVideoState(e.currentTarget, "playing")}
+        onPlay={(e) => reportVideoState(e.currentTarget, "ready")}
+        onPause={(e) => reportVideoState(e.currentTarget, "paused")}
+        onSeeking={(e) => reportVideoState(e.currentTarget, "paused")}
+        onSeeked={(e) => reportVideoState(e.currentTarget)}
+        onWaiting={(e) => reportVideoState(e.currentTarget, "ready")}
+        onEnded={(e) => reportVideoState(e.currentTarget, "ended")}
+        onError={() => {
         setStatus("error");
         setErr("The uploaded video file could not be played. Try re-uploading it in a browser-supported format like MP4/H.264.");
         onPlayback({ playing: false, currentTime, status: "error" });

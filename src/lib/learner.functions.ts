@@ -126,11 +126,23 @@ export const getStudentDashboard = createServerFn({ method: "GET" })
 
     // Streak
     const { data: allSessions } = await supabase.from("study_sessions")
-      .select("started_at").eq("student_id", userId)
+      .select("id, started_at").eq("student_id", userId)
       .gte("started_at", new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString())
       .order("started_at", { ascending: false });
-    const daySet = new Set((allSessions ?? []).map((s: any) =>
-      new Date(s.started_at).toISOString().slice(0, 10)));
+    const allSessionIds = (allSessions ?? []).map((s: any) => s.id);
+    const { data: streakSamples } = allSessionIds.length
+      ? await supabase.from("attention_samples").select("session_id").in("session_id", allSessionIds)
+      : { data: [] };
+    const samplesBySession = new Map<string, number>();
+    for (const sample of streakSamples ?? []) {
+      samplesBySession.set(sample.session_id, (samplesBySession.get(sample.session_id) ?? 0) + 1);
+    }
+    const samplesByDay = new Map<string, number>();
+    for (const s of allSessions ?? []) {
+      const day = new Date(s.started_at).toISOString().slice(0, 10);
+      samplesByDay.set(day, (samplesByDay.get(day) ?? 0) + (samplesBySession.get(s.id) ?? 0));
+    }
+    const daySet = new Set(Array.from(samplesByDay.entries()).filter(([, samples]) => samples >= 300).map(([day]) => day));
     let streak = 0;
     for (let i = 0; i < 60; i++) {
       const d = new Date(Date.now() - i * 24 * 3600 * 1000).toISOString().slice(0, 10);
@@ -235,9 +247,7 @@ export const getSessionSummary = createServerFn({ method: "GET" })
       .gte("unlocked_at", sess.started_at ?? new Date(Date.now() - 3600e3).toISOString())
       .order("unlocked_at", { ascending: false });
 
-    const durMin = sess.started_at && sess.ended_at
-      ? Math.round((new Date(sess.ended_at).getTime() - new Date(sess.started_at).getTime()) / 60000)
-      : Math.round(total / 60);
+    const durMin = Math.round(total / 60);
 
     return {
       focusRate, totalSamples: total, durMin,

@@ -158,12 +158,12 @@ function StudentDrilldown() {
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
             {data.sessionReports.slice(0, 10).map((s: any) => {
-              const durMs = s.endedAt ? new Date(s.endedAt).getTime() - new Date(s.startedAt).getTime() : 0;
+              const activeMinutes = Math.round((s.sampleCount || 0) / 60);
               return (
                 <li key={s.id} className="rounded-lg border border-white/10 bg-black/25 p-3 text-white/70">
                   <div className="flex justify-between gap-3">
                     <span className="font-medium text-white/85">{s.lessonTitle}</span>
-                    <span className="text-white/40">{new Date(s.startedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · {durMs ? `${Math.round(durMs / 60000)}m` : "live"}</span>
+                    <span className="text-white/40">{new Date(s.startedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · {activeMinutes ? `${activeMinutes}m active` : s.endedAt ? "0m active" : "live"}</span>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-3 text-xs text-white/45">
                     <span className="text-emerald-300">{s.focusPct}% focus</span>

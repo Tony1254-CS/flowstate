@@ -186,11 +186,22 @@ async function getStudentDashboardFromClient(): Promise<StudentDashboard> {
 
   const allSessions = await rows<any>(supabase
     .from("study_sessions")
-    .select("started_at")
+    .select("id, started_at")
     .eq("student_id", userId)
     .gte("started_at", new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString())
     .order("started_at", { ascending: false }));
-  const daySet = new Set(allSessions.map((s: any) => new Date(s.started_at).toISOString().slice(0, 10)));
+  const allSessionIds = allSessions.map((s: any) => s.id).filter(Boolean);
+  const streakSamples = allSessionIds.length
+    ? await rows<any>(supabase.from("attention_samples").select("session_id").in("session_id", allSessionIds))
+    : [];
+  const samplesBySession = new Map<string, number>();
+  for (const sample of streakSamples) samplesBySession.set(sample.session_id, (samplesBySession.get(sample.session_id) ?? 0) + 1);
+  const samplesByDay = new Map<string, number>();
+  for (const s of allSessions) {
+    const day = new Date(s.started_at).toISOString().slice(0, 10);
+    samplesByDay.set(day, (samplesByDay.get(day) ?? 0) + (samplesBySession.get(s.id) ?? 0));
+  }
+  const daySet = new Set(Array.from(samplesByDay.entries()).filter(([, samples]) => samples >= 300).map(([day]) => day));
   let streak = 0;
   for (let i = 0; i < 60; i++) {
     const day = new Date(Date.now() - i * 24 * 3600 * 1000).toISOString().slice(0, 10);
