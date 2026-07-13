@@ -1,60 +1,31 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-
-function slugify(s: string) {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 48) + "-" + Math.random().toString(36).slice(2, 7);
-}
-
-const JOIN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-function genJoinCode() {
-  let out = "";
-  for (let i = 0; i < 6; i++) out += JOIN_ALPHABET[Math.floor(Math.random() * JOIN_ALPHABET.length)];
-  return out;
-}
-
-function chunkText(text: string, target = 800): string[] {
-  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  const out: string[] = [];
-  let buf = "";
-  for (const p of paras) {
-    if ((buf + "\n\n" + p).length > target && buf) { out.push(buf); buf = p; }
-    else buf = buf ? buf + "\n\n" + p : p;
-  }
-  if (buf) out.push(buf);
-  return out;
-}
-
-function normalizeTransactionId(value: string) {
-  return value.trim().toUpperCase().replace(/\s+/g, "");
-}
-
-function cleanSearch(value: string) {
-  return value.trim().replace(/[%,()]/g, "").slice(0, 80);
-}
-
-async function assertOwnsCourse(supabase: any, userId: string, courseId: string) {
-  const { data, error } = await supabase
-    .from("courses")
-    .select("id, teacher_id")
-    .eq("id", courseId)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data || data.teacher_id !== userId) throw new Error("Not your classroom");
-}
+import {
+  assertOwnsCourse,
+  assertRole,
+  average,
+  chunkText,
+  cleanSearch,
+  genJoinCode,
+  makeWindows,
+  nextOrderIndex,
+  normalizeTransactionId,
+  parseTransactionIdsFromCsv,
+  rematchPending,
+  slugify,
+} from "./course-utils";
 
 // ==================== Teacher: classroom CRUD ====================
 
 export const listMyCourses = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    const { userId } = context;
     const { data, error } = await context.supabase
       .from("courses")
       .select("id, title, slug, description, is_published, subject, level, cover_url, created_at")
+      .eq("teacher_id", userId)
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return data ?? [];
@@ -92,10 +63,12 @@ export const createCourse = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await assertRole(supabase, userId, "teacher");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // Try up to 5 times to avoid rare join_code collisions
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genJoinCode();
-      const { data: row, error } = await supabase
+      const { data: row, error } = await supabaseAdmin
         .from("courses")
         .insert({
           teacher_id: userId,
@@ -107,22 +80,10 @@ export const createCourse = createServerFn({ method: "POST" })
           join_code: code,
         })
         .select("id, slug")
-        .single();
+        .maybeSingle();
       if (!error) {
-        let resolved = row as { id?: string; slug?: string } | null;
-        if (!resolved?.id) {
-          // RLS/returning edge case — fetch the row we just inserted via admin.
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const { data: fetched } = await (supabaseAdmin as any)
-            .from("courses")
-            .select("id, slug")
-            .eq("teacher_id", userId)
-            .eq("join_code", code)
-            .maybeSingle();
-          resolved = fetched ?? null;
-        }
-        if (!resolved?.id) throw new Error("Classroom created but could not be loaded — refresh and try again.");
-        return { id: resolved.id, slug: resolved.slug, join_code: code };
+        if (!row?.id) throw new Error("Classroom created but could not be loaded — refresh and try again.");
+        return { id: row.id, slug: row.slug, join_code: code };
       }
       if (!/join_code/i.test(error.message)) throw new Error(error.message);
     }
@@ -136,6 +97,7 @@ export const publishCourse = createServerFn({ method: "POST" })
     z.object({ courseId: z.string().uuid(), isPublished: z.boolean() }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    await assertOwnsCourse(context.supabase, context.userId, data.courseId);
     const { error } = await context.supabase
       .from("courses").update({ is_published: data.isPublished }).eq("id", data.courseId);
     if (error) throw new Error(error.message);
@@ -154,6 +116,7 @@ export const updateCourse = createServerFn({ method: "POST" })
     }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    await assertOwnsCourse(context.supabase, context.userId, data.courseId);
     const patch: {
       title?: string; description?: string | null; subject?: string | null; level?: string | null;
     } = {};
@@ -170,6 +133,7 @@ export const regenerateJoinCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
+    await assertOwnsCourse(context.supabase, context.userId, data.courseId);
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genJoinCode();
       const { error } = await context.supabase
@@ -185,6 +149,7 @@ export const getCourseForTeacher = createServerFn({ method: "GET" })
   .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await assertOwnsCourse(supabase, userId, data.courseId);
     const [{ data: course }, { data: lessons }] = await Promise.all([
       supabase.from("courses")
         .select("id, title, description, slug, is_published, subject, level, cover_url, teacher_id")
@@ -207,13 +172,6 @@ export const getCourseForTeacher = createServerFn({ method: "GET" })
 
 // ==================== Teacher: lessons ====================
 
-async function nextOrderIndex(supabase: any, courseId: string): Promise<number> {
-  const { data } = await supabase
-    .from("lessons").select("order_index").eq("course_id", courseId)
-    .order("order_index", { ascending: false }).limit(1).maybeSingle();
-  return (data?.order_index ?? -1) + 1;
-}
-
 export const addTextLesson = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { courseId: string; title: string; body: string }) =>
@@ -225,6 +183,7 @@ export const addTextLesson = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    await assertOwnsCourse(supabase, context.userId, data.courseId);
     const order_index = await nextOrderIndex(supabase, data.courseId);
     const { data: lesson, error: le } = await supabase
       .from("lessons").insert({ course_id: data.courseId, title: data.title, kind: "text", order_index })
@@ -255,6 +214,7 @@ export const addYoutubeLesson = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    await assertOwnsCourse(supabase, context.userId, data.courseId);
     const order_index = await nextOrderIndex(supabase, data.courseId);
     const { data: lesson, error: le } = await supabase
       .from("lessons").insert({
@@ -283,6 +243,7 @@ export const addUploadedVideoLesson = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    await assertOwnsCourse(supabase, context.userId, data.courseId);
     const order_index = await nextOrderIndex(supabase, data.courseId);
     const { data: lesson, error: le } = await supabase
       .from("lessons").insert({
@@ -310,6 +271,7 @@ export const addPdfLesson = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    await assertOwnsCourse(supabase, context.userId, data.courseId);
     const order_index = await nextOrderIndex(supabase, data.courseId);
     const { data: lesson, error: le } = await supabase
       .from("lessons").insert({
@@ -344,6 +306,7 @@ export const addImageGalleryLesson = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    await assertOwnsCourse(supabase, context.userId, data.courseId);
     const order_index = await nextOrderIndex(supabase, data.courseId);
     const { data: lesson, error: le } = await supabase
       .from("lessons").insert({
@@ -367,41 +330,18 @@ export const deleteLesson = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { lessonId: string }) => z.object({ lessonId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
+    const { data: lesson, error: lessonError } = await context.supabase
+      .from("lessons")
+      .select("id, course_id")
+      .eq("id", data.lessonId)
+      .maybeSingle();
+    if (lessonError) throw new Error(lessonError.message);
+    if (!lesson) throw new Error("Lesson not found");
+    await assertOwnsCourse(context.supabase, context.userId, lesson.course_id);
     const { error } = await context.supabase.from("lessons").delete().eq("id", data.lessonId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
-
-function makeWindows(lessonId: string, durationSec: number, transcript?: string) {
-  const windows = Math.max(1, Math.ceil(durationSec / 15));
-  return Array.from({ length: windows }, (_, i) => {
-    const start = i * 15;
-    const end = Math.min(durationSec, start + 15);
-    const textSlice = transcript
-      ? sliceTranscript(transcript, start, end, durationSec)
-      : `Video window ${i + 1} (${fmt(start)}–${fmt(end)})`;
-    return {
-      lesson_id: lessonId,
-      order_index: i,
-      kind: "video_window" as const,
-      start_sec: start,
-      end_sec: end,
-      text: textSlice,
-    };
-  });
-}
-
-function fmt(n: number) {
-  const m = Math.floor(n / 60);
-  const s = n % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-function sliceTranscript(t: string, start: number, end: number, total: number) {
-  const from = Math.floor((start / total) * t.length);
-  const to = Math.floor((end / total) * t.length);
-  return t.slice(from, to).trim() || `[transcript segment ${start}s-${end}s]`;
-}
 
 // ==================== Teacher: students in classroom ====================
 
@@ -410,6 +350,7 @@ export const listClassroomStudents = createServerFn({ method: "GET" })
   .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    await assertOwnsCourse(supabase, context.userId, data.courseId);
     const { data: enrolls, error } = await supabase
       .from("enrollments")
       .select("student_id, created_at")
@@ -453,17 +394,13 @@ export const listClassroomStudents = createServerFn({ method: "GET" })
     }));
   });
 
-function average(values: Array<number | null | undefined>) {
-  const nums = values.filter((v): v is number => typeof v === "number");
-  return nums.length ? nums.reduce((sum, v) => sum + v, 0) / nums.length : null;
-}
-
 export const removeStudent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { courseId: string; studentId: string }) =>
     z.object({ courseId: z.string().uuid(), studentId: z.string().uuid() }).parse(data),
   )
   .handler(async ({ data, context }) => {
+    await assertOwnsCourse(context.supabase, context.userId, data.courseId);
     const { error } = await context.supabase
       .from("enrollments").delete()
       .eq("course_id", data.courseId).eq("student_id", data.studentId);
@@ -512,14 +449,32 @@ export const searchClassrooms = createServerFn({ method: "GET" })
     const q = cleanSearch(data.query);
     if (q.length < 2) return [];
     const pattern = `%${q}%`;
-    const { data: rows, error } = await context.supabase
-      .from("classroom_search" as any)
-      .select("id, title, description, subject, level, teacher_name, cover_url, created_at")
-      .or(`title.ilike.${pattern},subject.ilike.${pattern},level.ilike.${pattern},teacher_name.ilike.${pattern}`)
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: teacherMatches } = await supabaseAdmin
+      .from("profiles")
+      .select("user_id, display_name")
+      .ilike("display_name", pattern)
+      .limit(50);
+    const teacherIds = (teacherMatches ?? []).map((p) => p.user_id).filter(Boolean);
+    const orParts = [`title.ilike.${pattern}`, `subject.ilike.${pattern}`, `level.ilike.${pattern}`];
+    if (teacherIds.length) orParts.push(`teacher_id.in.(${teacherIds.join(",")})`);
+    const { data: rows, error } = await supabaseAdmin
+      .from("courses")
+      .select("id, title, description, subject, level, teacher_id, cover_url, created_at")
+      .eq("is_published", true)
+      .or(orParts.join(","))
       .order("created_at", { ascending: false })
       .limit(12);
     if (error) throw new Error(error.message);
-    return rows ?? [];
+    const ids = Array.from(new Set((rows ?? []).map((r) => r.teacher_id).filter(Boolean)));
+    const { data: profiles } = ids.length
+      ? await supabaseAdmin.from("profiles").select("user_id, display_name").in("user_id", ids)
+      : { data: [] };
+    const nameById = Object.fromEntries((profiles ?? []).map((p) => [p.user_id, p.display_name]));
+    return (rows ?? []).map(({ teacher_id, ...row }) => ({
+      ...row,
+      teacher_name: nameById[teacher_id] ?? "Instructor",
+    }));
   });
 
 export const submitEnrollmentRequest = createServerFn({ method: "POST" })
@@ -532,10 +487,12 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await assertRole(supabase, userId, "student");
     const normalized = normalizeTransactionId(data.transactionId);
     const tx = data.transactionId.trim();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: course, error: courseError } = await supabase
+    const { data: course, error: courseError } = await supabaseAdmin
       .from("courses")
       .select("id, title, is_published")
       .eq("id", data.courseId)
@@ -558,7 +515,6 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
       .eq("student_id", userId)
       .maybeSingle();
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const requestPatch = {
       course_id: data.courseId,
       student_id: userId,
@@ -613,10 +569,21 @@ export const submitEnrollmentRequest = createServerFn({ method: "POST" })
     }
 
     const now = new Date().toISOString();
-    await (supabaseAdmin as any)
+    const { data: reserved, error: reserveError } = await (supabaseAdmin as any)
       .from("course_transaction_ids")
       .update({ used_by: userId, used_at: now })
-      .eq("id", match.id);
+      .eq("id", match.id)
+      .is("used_by", null)
+      .select("id")
+      .maybeSingle();
+    if (reserveError) throw new Error(reserveError.message);
+    if (!reserved?.id) {
+      await (supabaseAdmin as any)
+        .from("enrollment_requests")
+        .update({ status: "already_used", matched_transaction_id: match.id, reviewed_at: now })
+        .eq("id", requestId);
+      return { status: "already_used", courseId: data.courseId, title: course.title, message: "That transaction ID has already been used." };
+    }
     const { error: enrollError } = await supabaseAdmin
       .from("enrollments")
       .upsert({ student_id: userId, course_id: data.courseId }, { onConflict: "student_id,course_id", ignoreDuplicates: true });
@@ -695,7 +662,8 @@ export const addCourseTransactionId = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     await assertOwnsCourse(supabase, userId, data.courseId);
     const transactionId = data.transactionId.trim();
-    const { data: row, error } = await supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row, error } = await (supabaseAdmin as any)
       .from("course_transaction_ids" as any)
       .insert({
         course_id: data.courseId,
@@ -704,28 +672,13 @@ export const addCourseTransactionId = createServerFn({ method: "POST" })
         normalized_transaction_id: normalizeTransactionId(transactionId),
       })
       .select("id, transaction_id, created_at")
-      .single();
+      .maybeSingle();
     if (error) {
       if (/duplicate|unique/i.test(error.message)) throw new Error("That transaction ID is already added for this classroom.");
       throw new Error(error.message);
     }
-    const created = row as any;
-    const { data: pending } = await supabase
-      .from("enrollment_requests" as any)
-      .select("id, student_id")
-      .eq("course_id", data.courseId)
-      .eq("normalized_transaction_id", normalizeTransactionId(transactionId))
-      .eq("status", "rejected")
-      .order("created_at", { ascending: true })
-      .limit(1);
-    const match = (pending as any[])?.[0];
-    if (match) {
-      const now = new Date().toISOString();
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await (supabaseAdmin as any).from("course_transaction_ids").update({ used_by: match.student_id, used_at: now }).eq("id", created.id);
-      await supabaseAdmin.from("enrollments").upsert({ student_id: match.student_id, course_id: data.courseId }, { onConflict: "student_id,course_id", ignoreDuplicates: true });
-      await (supabaseAdmin as any).from("enrollment_requests").update({ status: "approved", matched_transaction_id: created.id, reviewed_at: now }).eq("id", match.id);
-    }
+    if (!row?.id) throw new Error("Could not add transaction ID. Please try again.");
+    await rematchPending(data.courseId, [normalizeTransactionId(transactionId)]);
     return row;
   });
 
@@ -908,48 +861,6 @@ export const getCoursePaymentInfo = createServerFn({ method: "GET" })
 
 // ==================== Bulk transaction-ID import ====================
 
-async function rematchPending(courseId: string, normalizedIds: string[]) {
-  if (normalizedIds.length === 0) return { approved: 0 };
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  // Find pending/rejected requests whose normalized IDs are now covered
-  const { data: pending } = await (supabaseAdmin as any)
-    .from("enrollment_requests")
-    .select("id, student_id, normalized_transaction_id")
-    .eq("course_id", courseId)
-    .in("normalized_transaction_id", normalizedIds)
-    .in("status", ["pending", "rejected"]);
-  let approved = 0;
-  for (const req of (pending ?? []) as any[]) {
-    // Reserve an unused matching ID atomically
-    const { data: reserved } = await (supabaseAdmin as any)
-      .from("course_transaction_ids")
-      .select("id")
-      .eq("course_id", courseId)
-      .eq("normalized_transaction_id", req.normalized_transaction_id)
-      .is("used_by", null)
-      .limit(1);
-    const matchId = (reserved as any[])?.[0]?.id;
-    if (!matchId) continue;
-    const now = new Date().toISOString();
-    const { error: reserveErr } = await (supabaseAdmin as any)
-      .from("course_transaction_ids")
-      .update({ used_by: req.student_id, used_at: now })
-      .eq("id", matchId)
-      .is("used_by", null);
-    if (reserveErr) continue;
-    await supabaseAdmin.from("enrollments").upsert(
-      { student_id: req.student_id, course_id: courseId },
-      { onConflict: "student_id,course_id", ignoreDuplicates: true },
-    );
-    await (supabaseAdmin as any)
-      .from("enrollment_requests")
-      .update({ status: "approved", matched_transaction_id: matchId, reviewed_at: now })
-      .eq("id", req.id);
-    approved++;
-  }
-  return { approved };
-}
-
 export const bulkImportTransactionIds = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { courseId: string; transactionIds: string[] }) =>
@@ -1034,38 +945,4 @@ export const importTransactionIdsFromGoogleSheet = createServerFn({ method: "POS
     return { added: insertedCount, skipped: rows.length - insertedCount, approvedRequests: approved, parsed: ids.length };
   });
 
-function parseTransactionIdsFromCsv(text: string): string[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length === 0) return [];
-  const splitCsv = (line: string) => {
-    const out: string[] = [];
-    let cur = ""; let inQ = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') { if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
-      else if (ch === "," && !inQ) { out.push(cur); cur = ""; }
-      else cur += ch;
-    }
-    out.push(cur);
-    return out.map((s) => s.trim());
-  };
-  const header = splitCsv(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
-  const candidateKeys = ["transactionid","trxid","txnid","txn","trx","transaction","paymentid","refid","reference"];
-  let colIdx = header.findIndex((h) => candidateKeys.includes(h));
-  // If no header match but only one column, treat every row as an ID
-  const single = header.length === 1;
-  if (colIdx === -1 && !single) {
-    // Fallback: use column named exactly "id"
-    colIdx = header.findIndex((h) => h === "id");
-  }
-  const start = (colIdx === -1 && single) ? 0 : 1;
-  const useCol = colIdx === -1 ? 0 : colIdx;
-  const ids: string[] = [];
-  for (let i = start; i < lines.length; i++) {
-    const cells = splitCsv(lines[i]);
-    const val = (cells[useCol] ?? "").trim();
-    if (val) ids.push(val);
-  }
-  return ids;
-}
 

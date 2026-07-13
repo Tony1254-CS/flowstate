@@ -49,6 +49,7 @@ function TeacherHome() {
       const c = await createCourse({ data: {
         title, description: desc || undefined, subject: subject || undefined, level: level || undefined,
       }});
+      if (!c?.id) throw new Error("Classroom was created but the app could not open it. Refresh and try again.");
       nav({ to: "/teacher/courses/$courseId", params: { courseId: c.id } });
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setBusy(false); }

@@ -21,6 +21,10 @@ export const Route = createFileRoute("/_authenticated/teacher/courses/$courseId"
 
 type Tab = "overview" | "lessons" | "students" | "access" | "insights" | "settings";
 
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function CoursePage() {
   const { courseId } = useParams({ from: "/_authenticated/teacher/courses/$courseId" });
   const nav = useNavigate();
@@ -30,19 +34,32 @@ function CoursePage() {
   const [err, setErr] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [showUpload, setShowUpload] = useState(false);
+  const validCourseId = isUuid(courseId);
 
   useEffect(() => {
+    if (!validCourseId) return;
     if (loading) return;
     if (role !== "teacher") {
       nav({ to: "/learn", replace: true });
       return;
     }
     getCourseForTeacher({ data: { courseId } }).then(setData).catch((e) => setErr(e.message));
-  }, [courseId, refreshKey, loading, role, nav]);
+  }, [courseId, validCourseId, refreshKey, loading, role, nav]);
 
+  if (!validCourseId) {
+    return (
+      <div className="max-w-4xl mx-auto p-8 text-white/70">
+        <div className="text-red-300 font-medium">Invalid classroom link.</div>
+        <button onClick={() => nav({ to: "/teacher" })}
+          className="mt-4 h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+          Back to classrooms
+        </button>
+      </div>
+    );
+  }
   if (loading || role !== "teacher") return <div className="max-w-4xl mx-auto p-8 text-white/60">Redirecting…</div>;
   if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
-  if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
+  if (!data?.course) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
 
   async function togglePublish() {
     await publishCourse({ data: { courseId, isPublished: !data.course.is_published } });
