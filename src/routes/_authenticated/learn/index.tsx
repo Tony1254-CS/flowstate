@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/learn/")({
 function LearnHome() {
   const search = useSearch({ from: "/_authenticated/learn/" });
   const nav = useNavigate();
-  const { displayName, role, loading } = useAuth();
+  const { displayName } = useAuth();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -27,14 +27,7 @@ function LearnHome() {
     try { setData(await getStudentDashboardResilient()); }
     catch (e: any) { setErr(e?.message ?? String(e)); }
   }
-  useEffect(() => {
-    if (loading) return;
-    if (role === "teacher") {
-      nav({ to: "/teacher" });
-      return;
-    }
-    if (role === "student") void load();
-  }, [loading, role, nav]);
+  useEffect(() => { void load(); }, []);
 
   useEffect(() => {
     if (search.join) {
@@ -46,7 +39,6 @@ function LearnHome() {
     }
   }, [search.join, search.course]);
 
-  if (loading || !role || role === "teacher") return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading your dashboard…</div>;
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading your dashboard…</div>;
 
