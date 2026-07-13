@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { setMyRole } from "@/lib/auth.functions";
+import { ensureMyRole } from "@/lib/client-auth-role";
 import { useAuth } from "@/lib/use-auth";
 import { motion } from "framer-motion";
 
@@ -24,7 +24,7 @@ function Onboarding() {
   async function pick(r: "student" | "teacher") {
     setBusy(r); setErr(null);
     try {
-      await setMyRole({ data: { role: r, displayName: name || undefined } });
+      await ensureMyRole(r, name || undefined);
       // Hard reload so every useAuth() instance (incl. AuthGate) re-fetches role.
       // Without this, AuthGate keeps role=null and bounces back to /onboarding.
       window.location.replace(r === "teacher" ? "/teacher" : "/learn");

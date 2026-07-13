@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { createCourse } from "@/lib/courses.functions";
 import { getTeacherDashboard } from "@/lib/teacher.functions";
+import { getTeacherDashboardResilient } from "@/lib/client-dashboards";
 import { useAuth } from "@/lib/use-auth";
 
 export const Route = createFileRoute("/_authenticated/teacher/")({
@@ -25,7 +26,7 @@ function TeacherHome() {
   useEffect(() => { if (role && role !== "teacher") nav({ to: "/learn" }); }, [role, nav]);
 
   async function refresh() {
-    try { setDash(await getTeacherDashboard()); } catch (e: any) { setErr(e?.message ?? String(e)); }
+    try { setDash(await getTeacherDashboardResilient()); } catch (e: any) { setErr(e?.message ?? String(e)); }
   }
   useEffect(() => { refresh(); const t = setInterval(refresh, 20_000); return () => clearInterval(t); }, []);
 

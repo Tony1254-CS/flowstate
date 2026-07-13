@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { getMyRole, type AppRole } from "./auth.functions";
+import type { AppRole } from "./auth.functions";
+import { getMyRoleResilient } from "./client-auth-role";
 
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
@@ -11,15 +12,10 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
 
   const refreshRole = useCallback(async () => {
-    try {
-      const r = await getMyRole();
-      setRole(r.role);
-      setDisplayName(r.displayName);
-      return { role: r.role, displayName: r.displayName };
-    } catch {
-      setRole(null);
-      return { role: null as AppRole | null, displayName: null as string | null };
-    }
+    const r = await getMyRoleResilient();
+    setRole(r.role);
+    setDisplayName(r.displayName);
+    return { role: r.role, displayName: r.displayName };
   }, []);
 
   useEffect(() => {
