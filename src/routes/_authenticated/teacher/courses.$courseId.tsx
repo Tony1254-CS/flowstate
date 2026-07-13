@@ -28,7 +28,7 @@ function isUuid(value: string) {
 function CoursePage() {
   const { courseId } = useParams({ from: "/_authenticated/teacher/courses/$courseId" });
   const nav = useNavigate();
-  const { user, role, loading } = useAuth();
+  const { user, loading } = useAuth();
   const [tab, setTab] = useState<Tab>("overview");
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -39,12 +39,8 @@ function CoursePage() {
   useEffect(() => {
     if (!validCourseId) return;
     if (loading) return;
-    if (role !== "teacher") {
-      nav({ to: "/learn", replace: true });
-      return;
-    }
     getCourseForTeacher({ data: { courseId } }).then(setData).catch((e) => setErr(e.message));
-  }, [courseId, validCourseId, refreshKey, loading, role, nav]);
+  }, [courseId, validCourseId, refreshKey, loading]);
 
   if (!validCourseId) {
     return (
@@ -57,7 +53,7 @@ function CoursePage() {
       </div>
     );
   }
-  if (loading || role !== "teacher") return <div className="max-w-4xl mx-auto p-8 text-white/60">Redirecting…</div>;
+  if (loading) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
   if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data?.course) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
 
