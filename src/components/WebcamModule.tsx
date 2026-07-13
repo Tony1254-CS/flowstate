@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import * as faceapi from "face-api.js";
 import type { Emotion, AttentionSignals } from "@/lib/cognitive";
 
 const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
 const CALIBRATION_MS = 4000;
+let faceApiModule: any = null;
+
+async function getFaceApi() {
+  faceApiModule ??= await import("face-api.js");
+  return faceApiModule;
+}
 
 interface Props {
   enabled: boolean;
@@ -80,6 +85,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       }
       try {
         setStatus("loading-models");
+        const faceapi = await getFaceApi();
         await Promise.all([
           faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
           faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL),
@@ -182,6 +188,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       if (!v || v.readyState < 2) return;
       const t0 = performance.now();
       try {
+        const faceapi = await getFaceApi();
         const result = await faceapi
           .detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.25 }))
           .withFaceLandmarks()
