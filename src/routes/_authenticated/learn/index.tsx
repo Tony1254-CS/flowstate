@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { searchClassrooms, submitEnrollmentRequest, getCoursePaymentInfo } from "@/lib/courses.functions";
 import { getStudentDashboard } from "@/lib/learner.functions";
+import { getStudentDashboardResilient } from "@/lib/client-dashboards";
 import { useAuth } from "@/lib/use-auth";
 
 export const Route = createFileRoute("/_authenticated/learn/")({
@@ -24,7 +25,7 @@ function LearnHome() {
   const [joinMsg, setJoinMsg] = useState<string | null>(null);
 
   async function load() {
-    try { setData(await getStudentDashboard()); }
+    try { setData(await getStudentDashboardResilient()); }
     catch (e: any) { setErr(e?.message ?? String(e)); }
   }
   useEffect(() => { void load(); }, []);
