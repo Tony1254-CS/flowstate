@@ -168,19 +168,26 @@ export const getCourseForTeacher = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { courseId: string }) => z.object({ courseId: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
-    const [{ data: course }, { data: lessons }, { data: joinCode }] = await Promise.all([
+    const { supabase, userId } = context;
+    const [{ data: course }, { data: lessons }] = await Promise.all([
       supabase.from("courses")
-        .select("id, title, description, slug, is_published, subject, level, cover_url")
+        .select("id, title, description, slug, is_published, subject, level, cover_url, teacher_id")
         .eq("id", data.courseId).single(),
       supabase.from("lessons")
         .select("id, title, kind, order_index, source_url, source_storage_path")
         .eq("course_id", data.courseId).order("order_index"),
-      supabase.rpc("get_course_join_code", { _course_id: data.courseId }),
     ]);
     if (!course) throw new Error("Course not found");
-    return { course: { ...course, join_code: joinCode ?? null }, lessons: lessons ?? [] };
+    let joinCode: string | null = null;
+    if (course.teacher_id === userId) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: jc } = await supabaseAdmin
+        .from("courses").select("join_code").eq("id", data.courseId).single();
+      joinCode = jc?.join_code ?? null;
+    }
+    return { course: { ...course, join_code: joinCode }, lessons: lessons ?? [] };
   });
+
 
 // ==================== Teacher: lessons ====================
 
