@@ -1,0 +1,1 @@
+GRANT SELECT (join_code) ON public.courses TO authenticated;

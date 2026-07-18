@@ -63,11 +63,10 @@ export const createCourse = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertRole(supabase, userId, "teacher");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // Try up to 5 times to avoid rare join_code collisions
+    // Use authenticated client (RLS); works on any host without service-role key.
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genJoinCode();
-      const { data: row, error } = await supabaseAdmin
+      const { data: row, error } = await supabase
         .from("courses")
         .insert({
           teacher_id: userId,
@@ -160,10 +159,9 @@ export const getCourseForTeacher = createServerFn({ method: "GET" })
     if (!course) throw new Error("Course not found");
     let joinCode: string | null = null;
     if (course.teacher_id === userId) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: jc } = await supabaseAdmin
-        .from("courses").select("join_code").eq("id", data.courseId).single();
-      joinCode = jc?.join_code ?? null;
+      const { data: jc } = await supabase
+        .from("courses").select("join_code").eq("id", data.courseId).maybeSingle();
+      joinCode = (jc as { join_code: string | null } | null)?.join_code ?? null;
     }
     return { course: { ...course, join_code: joinCode }, lessons: lessons ?? [] };
   });
