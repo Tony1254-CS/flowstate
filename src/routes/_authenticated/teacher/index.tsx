@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { createCourse } from "@/lib/courses.functions";
 import { getTeacherDashboard } from "@/lib/teacher.functions";
 import { getTeacherDashboardResilient } from "@/lib/client-dashboards";
+import { createCourseFromClient } from "@/lib/client-courses";
 
 export const Route = createFileRoute("/_authenticated/teacher/")({
   component: TeacherHome,
@@ -46,9 +46,9 @@ function TeacherHome() {
     e.preventDefault();
     setBusy(true); setErr(null);
     try {
-      const c = await createCourse({ data: {
+      const c = await createCourseFromClient({
         title, description: desc || undefined, subject: subject || undefined, level: level || undefined,
-      }});
+      });
       if (!c?.id) throw new Error("Classroom was created but the app could not open it. Refresh and try again.");
       nav({ to: "/teacher/courses/$courseId", params: { courseId: c.id } });
     } catch (e: any) { setErr(e?.message ?? String(e)); }
@@ -78,6 +78,11 @@ function TeacherHome() {
 
       {showCreate && (
         <form onSubmit={create} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 grid gap-3 sm:grid-cols-2">
+          {err && (
+            <div className="sm:col-span-2 rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-sm text-red-100">
+              {err}
+            </div>
+          )}
           <input required value={title} onChange={(e) => setTitle(e.target.value)}
             placeholder="Classroom name (e.g. Physics 101)"
             className="h-10 px-3 rounded-lg bg-black/40 border border-white/10 sm:col-span-2" />
