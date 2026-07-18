@@ -159,10 +159,9 @@ export const getCourseForTeacher = createServerFn({ method: "GET" })
     if (!course) throw new Error("Course not found");
     let joinCode: string | null = null;
     if (course.teacher_id === userId) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: jc } = await supabaseAdmin
-        .from("courses").select("join_code").eq("id", data.courseId).single();
-      joinCode = jc?.join_code ?? null;
+      const { data: jc } = await supabase
+        .from("courses").select("join_code").eq("id", data.courseId).maybeSingle();
+      joinCode = (jc as { join_code: string | null } | null)?.join_code ?? null;
     }
     return { course: { ...course, join_code: joinCode }, lessons: lessons ?? [] };
   });
