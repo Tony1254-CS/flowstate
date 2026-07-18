@@ -1,56 +1,71 @@
+## Goal
+
+Make "+ New classroom" reliably create a course on both the Lovable preview and Vercel, and surface any real error clearly instead of failing silently.
+
+## What I've verified so far
+
+- The most recent user signed up on 2026-07-18 as `teacher` and does have a row in `user_roles` — so the account is set up correctly.
+- The most recent successful course row is from 2026-07-16. No courses have been inserted since — so the failure is downstream of signup, at the actual create call.
+- Schema is intact: `courses.slug` is UNIQUE, `courses.join_code` is UNIQUE and NOT NULL, RLS `Teacher writes own courses` requires both `teacher_id = auth.uid()` and `has_role(auth.uid(),'teacher')`.
+- `createCourse` in `src/lib/courses.functions.ts` uses `supabaseAdmin` for the insert (bypasses RLS) after `assertRole(...)` on the user client.
+- Playwright reproduction attempts against localhost hit unrelated selector timeouts on the auth page (couldn't get past sign-up); I need a scripted repro that matches the current auth UI (Sign-in default, "Create an account" toggle, Student/Teacher tiles by button text).
+
+## Likely root causes to confirm (in order)
+
+1. **`assertRole` failing on production** — silent because the error string reads "Teacher profile required.", which the UI shows as-is but the user's screenshot showed a rendering crash instead. Possible if the row exists but `context.supabase` (bearer-attached client) can't read `user_roles` due to a stale bearer.
+2. **Vercel missing `SUPABASE_SERVICE_ROLE_KEY`** — `supabaseAdmin` proxy throws only when first used. This would surface as "Missing Supabase server environment variables" from the server fn.
+3. **`slug` collision** — `slugify` appends a 5-char random suffix, so extremely unlikely, but not retried on collision (only join_code is retried). Would show as a UNIQUE-violation error from Postgres.
+4. **Server-fn transport error on Vercel** — bearer middleware not attached, so `requireSupabaseAuth` returns 401 → client throws "Unauthorized". The current AuthGate would still keep the user in `/teacher`, but the create button surfaces the raw error.
+
 ## Plan
 
-1. **Fix video/status synchronization at the source**
-   - Gate all attention sampling on real lesson activity, not just camera state.
-   - For video lessons, samples will be recorded only while the video is actually `playing`.
-   - On `pause`, `ended`, `loading`, `error`, or buffering/ready states, immediately stop sampling and flush any pending samples.
-   - Keep the current segment visible in the UI, but do not count time or focus while playback is paused.
+### Step 1 — Reproduce end-to-end locally with real logging
 
-2. **Fix the student session timer and cognitive metrics**
-   - Change the session timer from wall-clock time to active-study time.
-   - `focusedTime`, `confusedTime`, `overloadedTime`, `stressedTime`, `totalSeconds`, streaks, timeline, samples, and progress minutes will advance only when the learner is actively studying.
-   - For video: active means video is playing.
-   - For text/PDF/image lessons: active means a segment is visible and sensing is not manually paused.
+Write a Playwright script under `/tmp/browser/create-class/` that:
+- goes to `/auth`, clicks "Create an account", selects the **Teacher** tile, submits email+password,
+- waits for `/teacher`,
+- opens the "+ New classroom" form and submits,
+- intercepts the `_serverFn` POST response, prints status + body,
+- screenshots the final state.
 
-3. **Prevent false teacher reports**
-   - Ensure `attention_samples` represent only active watched/read seconds.
-   - Teacher live view and student drilldown will use sample counts as real active time, so paused video cannot inflate “focused” or any other status.
-   - Session summary, weak segments, heatmaps, and lesson progress will continue to calculate from samples, but those samples will now be clean.
+Use the correct selectors from `src/routes/auth.tsx` (buttons contain text "Teacher", "Create classroom", "New here? Create an account"). Capture `console.error` and `pageerror` and the full server-fn response body — the body is the truth about which of the four causes above is triggering.
 
-4. **Harden video player event handling**
-   - For uploaded videos, handle `play`, `pause`, `timeupdate`, `seeking`, `seeked`, `ended`, and `error` consistently.
-   - For YouTube videos, treat only the YouTube `PLAYING` state as active; `PAUSED`, `ENDED`, `BUFFERING`, `CUED`, and fallback iframe mode will not emit attention samples unless reliable play state is available.
-   - Add a visible sensor state such as `tracking` / `paused` so it is obvious whether the system is currently counting.
+### Step 2 — Fix the identified cause
 
-5. **Re-check classroom flows while fixing**
-   - Verify teacher can:
-     - create a classroom,
-     - open the classroom detail route without `/undefined`,
-     - publish/unpublish,
-     - add lessons,
-     - add/import transaction IDs,
-     - view students and live attention.
-   - Verify student can:
-     - search classrooms by classroom name, subject, level, and teacher name,
-     - see payment info for published classrooms,
-     - submit a transaction ID,
-     - get approved when the transaction ID matches,
-     - see the enrolled classroom and open lessons.
+Based on the response body observed in Step 1:
 
-6. **Backend/RLS scan for classroom and tracking tables**
-   - Re-check policies/grants for `courses`, `lessons`, `segments`, `enrollments`, `enrollment_requests`, `course_transaction_ids`, `course_payment_methods`, `study_sessions`, `attention_samples`, and `lesson_progress`.
-   - Fix only issues that block the requested teacher/student workflows or tracking correctness.
-   - Keep sensitive values like join codes and transaction IDs protected from unrelated users.
+- If the body says "Teacher profile required." → replace `assertRole` in `createCourse` with a direct check against `user_roles` using `supabaseAdmin` after we've already confirmed `context.userId`, since we've already trusted the middleware to identify the user. Keep the role check but make it robust to bearer/RLS quirks by falling back to admin-scoped read when the invoker read returns zero rows.
+- If the body says "Missing Supabase server environment variables" → the fix is a config note (Vercel env vars). Also add a clearer error message in `client.server.ts` that names which variable is missing, and short-circuit `createCourse` to a friendly "Server is not configured — contact admin." message.
+- If the body is a Postgres unique-violation on `courses_slug_key` → widen the retry loop in `createCourse` to also handle `slug` collisions (regenerate slug on `23505` for either `slug` or `join_code`).
+- If the body is 401 Unauthorized → verify `src/start.ts` still registers a bearer `functionMiddleware`; if it does not, restore `attachSupabaseAuth`. This has regressed before.
 
-7. **Smoke tests before reporting done**
-   - Run targeted browser smoke checks for teacher dashboard, classroom creation UI, student join modal, lesson page, video pause/play behavior, and teacher live/student report screens.
-   - Run focused code checks for changed files.
-   - Confirm paused video does not increase samples/time/status counts before saying it is fixed.
+Whichever it is, also:
+- Surface the real server error text in the teacher home create form (it already does; verify no `String(e)` masking).
+- Prevent `nav({ to: "/teacher/courses/$courseId", params: { courseId: c.id } })` from ever running with a non-UUID `c.id` (already guarded — keep).
 
-## Technical changes expected
+### Step 3 — Verify
 
-- Update `src/lib/cognitive-store.ts` to support an `active` gate so metrics only tick while studying.
-- Update `src/lib/session-context.tsx` to expose active-tracking controls/state.
-- Update `src/routes/_authenticated/learn/lessons.$lessonId.tsx` to derive active tracking from lesson kind + playback state + sensing state, and flush samples on pause/end.
-- Update video player handlers in the same route so uploaded and YouTube videos report reliable playback state.
-- Add a backend migration only if the scan shows a policy/grant is still blocking classroom creation, search, enrollment, transaction matching, or teacher reporting.
+- Re-run the Playwright script; expect the network response to be `200` with `{id, slug, join_code}`, URL to end up at `/teacher/courses/<uuid>`, and the detail page to render without the "subject undefined" crash.
+- Run once more with a *second* signup to make sure two teachers can each create a classroom back-to-back without slug/join_code collisions.
+- Query `SELECT id, teacher_id, created_at FROM courses ORDER BY created_at DESC LIMIT 3` and confirm the new rows appear.
+
+### Step 4 — Cross-check adjacent flows the user has flagged repeatedly
+
+Only touch these if Step 1 shows they are broken; do not preemptively rewrite:
+- Student "join a classroom" search: hit `/learn`, submit a search that matches a published course, assert results render.
+- Enrollment request → transaction id match → auto-approve path via `rematchPending`.
+
+### Non-goals
+
+- No schema/RLS changes unless Step 1's evidence points there.
+- No touching webcam / attention sampling / dashboards.
+- No changes to auth signup UX — it works per the latest smoke tests.
+
+## Technical notes
+
+- `createCourse` is at `src/lib/courses.functions.ts:53`. Insert uses `supabaseAdmin.from("courses").insert({...}).select("id,slug").maybeSingle()`.
+- `assertRole` at `src/lib/course-utils.ts` queries `user_roles` via the invoker client and throws "Teacher profile required." on no row.
+- `supabaseAdmin` is a lazy Proxy in `src/integrations/supabase/client.server.ts` — throws "Missing Supabase server environment variables" on first property access when `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` are not set on the deployment.
+- Bearer attach lives in `src/start.ts` (referenced by the runtime docs); a regression there produces "Unauthorized" on every protected server fn.
+
+Approve this plan and I'll run Step 1 immediately, then apply the narrowest matching fix from Step 2.
