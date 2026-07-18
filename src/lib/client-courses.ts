@@ -15,6 +15,29 @@ export type ClientCreatedCourse = {
   join_code: string;
 };
 
+export type ClientTeacherCourseDetail = {
+  course: {
+    id: string;
+    title: string;
+    description: string | null;
+    slug: string | null;
+    is_published: boolean;
+    subject: string | null;
+    level: string | null;
+    cover_url: string | null;
+    teacher_id: string;
+    join_code: string | null;
+  };
+  lessons: Array<{
+    id: string;
+    title: string;
+    kind: string;
+    order_index: number;
+    source_url: string | null;
+    source_storage_path: string | null;
+  }>;
+};
+
 function cleanOptional(value?: string) {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
@@ -55,4 +78,41 @@ export async function createCourseFromClient(input: ClientCreateCourseInput): Pr
   }
 
   throw new Error("Could not generate a unique classroom code. Please try again.");
+}
+
+export async function getTeacherCourseFromClient(courseId: string): Promise<ClientTeacherCourseDetail> {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) throw new Error("Please sign in again to open this classroom.");
+
+  const role = await ensureMyRole("teacher");
+  if (role.role !== "teacher") throw new Error("Teacher profile required.");
+
+  const { data: course, error: courseError } = await supabase
+    .from("courses")
+    .select("id, title, description, slug, is_published, subject, level, cover_url, teacher_id")
+    .eq("id", courseId)
+    .eq("teacher_id", userData.user.id)
+    .maybeSingle();
+
+  if (courseError) throw new Error(courseError.message);
+  if (!course) throw new Error("Classroom not found or you do not have access.");
+
+  const [{ data: joinCodeRow }, { data: lessons, error: lessonsError }] = await Promise.all([
+    supabase.from("courses").select("join_code").eq("id", courseId).maybeSingle(),
+    supabase
+      .from("lessons")
+      .select("id, title, kind, order_index, source_url, source_storage_path")
+      .eq("course_id", courseId)
+      .order("order_index"),
+  ]);
+
+  if (lessonsError) throw new Error(lessonsError.message);
+
+  return {
+    course: {
+      ...course,
+      join_code: (joinCodeRow as { join_code: string | null } | null)?.join_code ?? null,
+    },
+    lessons: lessons ?? [],
+  };
 }
