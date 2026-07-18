@@ -13,6 +13,7 @@ import {
 } from "@/lib/teacher.functions";
 import { LessonUploadModal } from "@/components/LessonUploadModal";
 import { useAuth } from "@/lib/use-auth";
+import { getTeacherCourseFromClient } from "@/lib/client-courses";
 
 
 export const Route = createFileRoute("/_authenticated/teacher/courses/$courseId")({
@@ -39,7 +40,13 @@ function CoursePage() {
   useEffect(() => {
     if (!validCourseId) return;
     if (loading) return;
-    getCourseForTeacher({ data: { courseId } }).then(setData).catch((e) => setErr(e.message));
+    let cancelled = false;
+    setErr(null);
+    getCourseForTeacher({ data: { courseId } })
+      .catch(() => getTeacherCourseFromClient(courseId))
+      .then((result) => { if (!cancelled) setData(result); })
+      .catch((e) => { if (!cancelled) setErr(e?.message ?? String(e)); });
+    return () => { cancelled = true; };
   }, [courseId, validCourseId, refreshKey, loading]);
 
   if (!validCourseId) {
