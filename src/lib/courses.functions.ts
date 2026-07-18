@@ -63,11 +63,10 @@ export const createCourse = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertRole(supabase, userId, "teacher");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // Try up to 5 times to avoid rare join_code collisions
+    // Use authenticated client (RLS); works on any host without service-role key.
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = genJoinCode();
-      const { data: row, error } = await supabaseAdmin
+      const { data: row, error } = await supabase
         .from("courses")
         .insert({
           teacher_id: userId,
