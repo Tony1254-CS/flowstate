@@ -515,9 +515,11 @@ function AccessTab({ courseId }: { courseId: string }) {
     if (transactionId.trim().length < 3) return;
     setSaving(true); setErr(null); setMsg(null);
     try {
-      await addCourseTransactionIdFromClient(courseId, transactionId);
-      setTransactionId(""); setMsg("Transaction ID added.");
       await load();
+      await addCourseTransactionIdFromClient(courseId, transactionId);
+      setTransactionId("");
+      await load();
+      setMsg("Transaction ID added.");
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setSaving(false); }
   }
@@ -538,9 +540,10 @@ function AccessTab({ courseId }: { courseId: string }) {
       const rows = XLSX.utils.sheet_to_json<any>(sheet, { defval: "" });
       const ids = extractIdsFromRows(rows);
       if (ids.length === 0) throw new Error("No transaction IDs found. Add a column named 'transaction_id', 'trx_id', 'txn', or 'reference'.");
-      const r = await bulkImportTransactionIdsFromClient(courseId, ids);
-      setMsg(`Imported ${r.added} new · skipped ${r.skipped} duplicates · auto-approved ${r.approvedRequests} pending request${r.approvedRequests === 1 ? "" : "s"}.`);
       await load();
+      const r = await bulkImportTransactionIdsFromClient(courseId, ids);
+      await load();
+      setMsg(`Imported ${r.added} new · skipped ${r.skipped} duplicates · auto-approved ${r.approvedRequests} pending request${r.approvedRequests === 1 ? "" : "s"}.`);
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setImporting(false); if (fileRef.current) fileRef.current.value = ""; }
   }
@@ -551,10 +554,11 @@ function AccessTab({ courseId }: { courseId: string }) {
     setImportingSheet(true); setErr(null); setMsg(null);
     try {
       const ids = await transactionIdsFromGoogleSheet(sheetUrl.trim());
+      await load();
       const r = await bulkImportTransactionIdsFromClient(courseId, ids);
       setSheetUrl("");
-      setMsg(`Imported ${r.added} new · skipped ${r.skipped} · auto-approved ${r.approvedRequests}.`);
       await load();
+      setMsg(`Imported ${r.added} new · skipped ${r.skipped} · auto-approved ${r.approvedRequests}.`);
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setImportingSheet(false); }
   }
