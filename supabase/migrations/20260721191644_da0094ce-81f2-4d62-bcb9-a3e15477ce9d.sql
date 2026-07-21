@@ -1,0 +1,13 @@
+DROP TRIGGER IF EXISTS process_enrollment_request_match_trigger ON public.enrollment_requests;
+CREATE TRIGGER process_enrollment_request_match_trigger
+BEFORE INSERT OR UPDATE OF normalized_transaction_id, status
+ON public.enrollment_requests
+FOR EACH ROW
+EXECUTE FUNCTION public.process_enrollment_request_match();
+
+DROP TRIGGER IF EXISTS rematch_requests_for_new_transaction_id_trigger ON public.course_transaction_ids;
+CREATE TRIGGER rematch_requests_for_new_transaction_id_trigger
+AFTER INSERT
+ON public.course_transaction_ids
+FOR EACH ROW
+EXECUTE FUNCTION public.rematch_requests_for_new_transaction_id();

@@ -1,9 +1,23 @@
 import { supabase } from "@/integrations/supabase/client";
-import { getStudentDashboard } from "./learner.functions";
-import { getTeacherDashboard } from "./teacher.functions";
 
-type StudentDashboard = Awaited<ReturnType<typeof getStudentDashboard>>;
-type TeacherDashboard = Awaited<ReturnType<typeof getTeacherDashboard>>;
+type StudentDashboard = {
+  classrooms: any[];
+  continueCard: any | null;
+  sparkline: { day: string; minutes: number; focusRate: number }[];
+  week: { minutes: number; sessions: number; focusRate: number };
+  streak: number;
+  reviewCount: number;
+  achievements: any[];
+  accessRequests: any[];
+};
+
+type TeacherDashboard = {
+  courses: any[];
+  kpis: { activeStudents7d: number; studyMinutes7d: number; avgFocus7d: number; hotspots: number; lessonsPublished: number };
+  liveNow: any[];
+  needsAttention: any[];
+  perCourse: any[];
+};
 
 const emptyStudentDashboard = (): StudentDashboard => ({
   classrooms: [],
@@ -48,19 +62,11 @@ async function getUserId() {
 }
 
 export async function getStudentDashboardResilient(): Promise<StudentDashboard> {
-  try {
-    return await getStudentDashboard();
-  } catch {
-    return getStudentDashboardFromClient();
-  }
+  return getStudentDashboardFromClient();
 }
 
 export async function getTeacherDashboardResilient(): Promise<TeacherDashboard> {
-  try {
-    return await getTeacherDashboard();
-  } catch {
-    return getTeacherDashboardFromClient();
-  }
+  return getTeacherDashboardFromClient();
 }
 
 async function getStudentDashboardFromClient(): Promise<StudentDashboard> {

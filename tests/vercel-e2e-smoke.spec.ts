@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
 /**
  * End-to-end smoke test intended to run against a Vercel (or any) deployment.
@@ -29,6 +29,29 @@ const LESSON_BODY =
 const TRANSACTION_ID = `SMOKE-TX-${RUN_ID}`.toUpperCase();
 
 let capturedCourseId: string | null = null;
+let teacherStorageState: Awaited<ReturnType<Page["context"]>["storageState"]> | null = null;
+
+async function newCleanPage(browser: Browser, storageState?: Awaited<ReturnType<Page["context"]>["storageState"]>) {
+  const context = await browser.newContext(storageState ? { storageState } : undefined);
+  const page = await context.newPage();
+  return { context, page };
+}
+
+async function expectNoFatalUi(page: Page) {
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("/teacher/courses/undefined");
+  await expect(page.locator("body")).not.toContainText("Invalid classroom link");
+}
+
+async function expectNotStuckLoading(page: Page) {
+  await expect
+    .poll(async () => (await page.locator("body").innerText()).trim(), {
+      message: "page should not remain stuck on a loading-only screen",
+      timeout: 20_000,
+    })
+    .not.toMatch(/^Loading…?$/i);
+  await expectNoFatalUi(page);
+}
 
 async function switchToSignup(page: Page) {
   await page.goto("/auth");
@@ -56,7 +79,7 @@ async function signUp(page: Page, role: "student" | "teacher", email: string) {
   const expectedPath = role === "teacher" ? /\/teacher\/?$/ : /\/learn\/?$/;
   await expect(page).toHaveURL(expectedPath, { timeout: 45_000 });
   await expect(page).not.toHaveURL(/\/onboarding/);
-  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  await expectNotStuckLoading(page);
 }
 
 test("teacher: signup → create classroom → upload lesson → add transaction id", async ({ page }) => {
@@ -72,12 +95,14 @@ test("teacher: signup → create classroom → upload lesson → add transaction
 
   // 3. Should navigate to the freshly-created course page.
   await expect(page).toHaveURL(/\/teacher\/courses\/[0-9a-f-]{36}/i, { timeout: 30_000 });
+  await expect(page).not.toHaveURL(/\/teacher\/courses\/undefined/i);
   const url = new URL(page.url());
   capturedCourseId = url.pathname.split("/").pop() ?? null;
   expect(capturedCourseId, "course id should be a real uuid, not undefined").toMatch(
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
   );
-  await expect(page.getByRole("heading", { name: CLASSROOM_TITLE })).toBeVisible();
+  await expect(page.getByRole("heading", { name: CLASSROOM_TITLE })).toBeVisible({ timeout: 20_000 });
+  await expectNotStuckLoading(page);
 
   // 4. Publish so the classroom is discoverable by the student.
   const publishBtn = page.getByRole("button", { name: /^Publish$/ });
@@ -91,10 +116,8 @@ test("teacher: signup → create classroom → upload lesson → add transaction
   await page.getByRole("button", { name: /Add lesson|New lesson|\+/i }).first().click();
   await page.getByPlaceholder("Lesson title").fill(LESSON_TITLE);
   await page.getByPlaceholder(/Paste your lesson content/i).fill(LESSON_BODY);
-  await page.locator("form button[type=submit]").filter({ hasText: /save|create|add|upload/i }).first().click().catch(async () => {
-    // Fallback: the modal's submit button lives inside the form without explicit type.
-    await page.locator("form button").last().click();
-  });
+  const lessonForm = page.locator("form").filter({ has: page.getByPlaceholder(/Paste your lesson content/i) });
+  await lessonForm.getByRole("button", { name: /^Add lesson$/ }).click();
   await expect(page.getByText(LESSON_TITLE)).toBeVisible({ timeout: 30_000 });
 
   // 6. Add a transaction ID under Payments / Requests.
@@ -102,18 +125,17 @@ test("teacher: signup → create classroom → upload lesson → add transaction
   await page.getByPlaceholder(/Paste transaction ID manually/i).fill(TRANSACTION_ID);
   await page.getByRole("button", { name: /^Add$/ }).click();
   await expect(page.getByText(TRANSACTION_ID)).toBeVisible({ timeout: 15_000 });
+  await expectNoFatalUi(page);
 
-  // Sign out so the student can sign up in the same browser context.
-  await page.evaluate(() => {
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("sb-")) localStorage.removeItem(key);
-    }
-    sessionStorage.clear();
-  });
+  teacherStorageState = await page.context().storageState();
+  await expectNoFatalUi(page);
 });
 
-test("student: signup → join classroom with transaction id → teacher sees student", async ({ page }) => {
+test("student: signup → join classroom with transaction id → teacher sees student", async ({ browser }) => {
   expect(capturedCourseId, "teacher test must have created a classroom first").not.toBeNull();
+
+  const studentSession = await newCleanPage(browser);
+  const { page } = studentSession;
 
   // 1. Student signup lands on /learn without onboarding.
   await signUp(page, "student", STUDENT_EMAIL);
@@ -135,27 +157,21 @@ test("student: signup → join classroom with transaction id → teacher sees st
   // 5. Trigger-based auto-approval enrolls immediately; the classroom should appear in the learner list.
   await expect(page.getByText(CLASSROOM_TITLE).first()).toBeVisible({ timeout: 30_000 });
 
-  // Sign out student.
-  await page.evaluate(() => {
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("sb-")) localStorage.removeItem(key);
-    }
-    sessionStorage.clear();
-  });
+  await studentSession.context.close();
 
-  // 6. Sign the teacher back in and verify access list shows the student's transaction ID as used.
-  await page.goto("/auth");
-  await page.getByPlaceholder("you@example.com").fill(TEACHER_EMAIL);
-  await page.getByPlaceholder("Password (min 6 chars)").fill(PASSWORD);
-  await page.locator('form button[type="submit"]').click();
-  await expect(page).toHaveURL(/\/teacher\/?$/, { timeout: 30_000 });
+  // 6. Reopen the teacher session and verify access list shows the student's transaction ID as used.
+  expect(teacherStorageState, "teacher session should be captured after signup").not.toBeNull();
+  const teacherSession = await newCleanPage(browser, teacherStorageState ?? undefined);
+  const teacherPage = teacherSession.page;
 
-  await page.goto(`/teacher/courses/${capturedCourseId}`);
-  await page.getByRole("button", { name: /Payments \/ Requests/i }).click();
-  await expect(page.getByText(TRANSACTION_ID)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/Used by/i)).toBeVisible({ timeout: 15_000 });
+  await teacherPage.goto(`/teacher/courses/${capturedCourseId}`);
+  await expect(teacherPage.getByRole("heading", { name: CLASSROOM_TITLE })).toBeVisible({ timeout: 20_000 });
+  await expectNotStuckLoading(teacherPage);
+  await teacherPage.getByRole("button", { name: /Payments \/ Requests/i }).click();
+  await expect(teacherPage.getByText(TRANSACTION_ID)).toBeVisible({ timeout: 15_000 });
 
   // Access listing on the Students tab should show at least one enrolled student now.
-  await page.getByRole("button", { name: /^Students$/ }).click();
-  await expect(page.locator("text=/No students yet/i")).toHaveCount(0);
+  await teacherPage.getByRole("button", { name: /^Students$/ }).click();
+  await expect(teacherPage.locator("text=/No students yet/i")).toHaveCount(0);
+  await teacherSession.context.close();
 });

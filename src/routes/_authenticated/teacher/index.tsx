@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { getTeacherDashboard } from "@/lib/teacher.functions";
 import { getTeacherDashboardResilient } from "@/lib/client-dashboards";
 import { createCourseFromClient } from "@/lib/client-courses";
 
@@ -8,7 +7,11 @@ export const Route = createFileRoute("/_authenticated/teacher/")({
   component: TeacherHome,
 });
 
-type Dash = Awaited<ReturnType<typeof getTeacherDashboard>>;
+type Dash = Awaited<ReturnType<typeof getTeacherDashboardResilient>>;
+
+function isUuid(value: unknown) {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
 
 function normalizeDashboard(dash: any): Dash {
   return {
@@ -49,7 +52,7 @@ function TeacherHome() {
       const c = await createCourseFromClient({
         title, description: desc || undefined, subject: subject || undefined, level: level || undefined,
       });
-      if (!c?.id) throw new Error("Classroom was created but the app could not open it. Refresh and try again.");
+      if (!isUuid(c?.id)) throw new Error("Classroom was created but the app could not open it. Refresh and try again.");
       nav({ to: "/teacher/courses/$courseId", params: { courseId: c.id } });
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setBusy(false); }
