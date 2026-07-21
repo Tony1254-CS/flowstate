@@ -67,9 +67,11 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
   const onScoresRef = useRef(onScores);
   const onAttentionRef = useRef(onAttention);
   onScoresRef.current = onScores;
-  onAttentionRef.current = onAttention;
-  // For restlessness detection
+  // For restlessness detection + hysteresis on transient signals
   const centroidHistory = useRef<{ x: number; y: number }[]>([]);
+  const eyesClosedRun = useRef(0);
+  const lookingAwayRun = useRef(0);
+  const headDownRun = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
