@@ -715,6 +715,45 @@ function extractIdsFromRows(rows: any[]): string[] {
   return out;
 }
 
+async function transactionIdsFromGoogleSheet(url: string) {
+  const csvUrl = toGoogleSheetCsvUrl(url);
+  const response = await fetch(csvUrl);
+  if (!response.ok) throw new Error("Could not read the Google Sheet. Make sure it is shared with anyone who has the link.");
+  const text = await response.text();
+  const rows = parseCsvRows(text);
+  return extractIdsFromRows(rows);
+}
+
+function toGoogleSheetCsvUrl(rawUrl: string) {
+  const url = new URL(rawUrl);
+  const match = url.pathname.match(/\/spreadsheets\/d\/([^/]+)/);
+  if (!match?.[1]) throw new Error("Paste a valid Google Sheets link.");
+  const gid = url.hash.match(/gid=(\d+)/)?.[1] ?? url.searchParams.get("gid") ?? "0";
+  return `https://docs.google.com/spreadsheets/d/${match[1]}/export?format=csv&gid=${gid}`;
+}
+
+function parseCsvRows(text: string) {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quote = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const next = text[i + 1];
+    if (char === '"' && quote && next === '"') { cell += '"'; i++; continue; }
+    if (char === '"') { quote = !quote; continue; }
+    if (char === "," && !quote) { row.push(cell); cell = ""; continue; }
+    if ((char === "\n" || char === "\r") && !quote) {
+      if (char === "\r" && next === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = ""; continue;
+    }
+    cell += char;
+  }
+  row.push(cell); rows.push(row);
+  const [header = [], ...body] = rows.filter((r) => r.some((c) => c.trim()));
+  return body.map((r) => Object.fromEntries(header.map((h, i) => [h.trim() || `column_${i + 1}`, r[i] ?? ""])));
+}
+
 function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: string; initial: any | null; onClose: () => void; onSaved: () => void }) {
   const [provider, setProvider] = useState(initial?.provider ?? "bkash");
   const [accountNumber, setAccountNumber] = useState(initial?.account_number ?? "");
