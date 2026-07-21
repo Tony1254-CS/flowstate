@@ -481,7 +481,7 @@ export async function submitEnrollmentRequestFromClient(courseId: string, transa
     .maybeSingle();
   if (error) throw new Error(error.message);
 
-  const status = data?.status ?? "pending";
+  const status = ((data as { status?: string } | null)?.status) ?? "pending";
   return {
     status,
     courseId,
