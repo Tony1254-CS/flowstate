@@ -195,8 +195,8 @@ function LessonPage() {
     return () => clearInterval(t);
   }, [stableState]);
 
-  // Attention sample buffer — uses instant state so the teacher live board and
-  // final report reflect what the student is doing RIGHT NOW.
+  // Attention sample buffer — 2Hz cadence with the exact video timestamp so the
+  // teacher board and post-session report can pinpoint drops on the timeline.
   useEffect(() => {
     if (!sessionId) return;
     const tick = window.setInterval(() => {
@@ -214,9 +214,10 @@ function LessonPage() {
         raw_scores: Object.fromEntries(
           Object.entries(latest.scoresEMA ?? {}).filter(([, value]) => typeof value === "number"),
         ) as Record<string, number>,
+        video_time_sec: latest.isVideoLesson ? Math.max(0, Math.floor(latest.videoTime ?? 0)) : null,
       });
       setSamplesCaptured((n) => n + 1);
-    }, 1000);
+    }, 500);
     const flush = window.setInterval(async () => {
       await flushPendingSamples(sessionId);
     }, 1500);
