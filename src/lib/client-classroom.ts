@@ -599,3 +599,30 @@ function fmt(n: number | null | undefined) {
   const m = Math.floor(n / 60), s = n % 60;
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
+// ============ Learner classroom detail (client-side, RLS-safe) ============
+export async function getClassroomDetailFromClient(courseId: string) {
+  const userId = await getUserId();
+  const { data: course, error: cErr } = await supabase
+    .from("courses")
+    .select("id, title, description, subject, level, cover_url, teacher_id")
+    .eq("id", courseId)
+    .maybeSingle();
+  if (cErr) throw new Error(cErr.message);
+  if (!course) throw new Error("Course not found");
+
+  const [{ data: profile }, { data: lessons }, { data: prog }] = await Promise.all([
+    supabase.from("profiles").select("display_name").eq("user_id", course.teacher_id).maybeSingle(),
+    supabase.from("lessons").select("id, title, order_index, kind").eq("course_id", courseId).order("order_index"),
+    supabase.from("lesson_progress")
+      .select("lesson_id, segments_seen, segments_total, focus_rate, total_seconds, completed_at")
+      .eq("student_id", userId).eq("course_id", courseId),
+  ]);
+
+  const progressByLesson: Record<string, any> = {};
+  (prog ?? []).forEach((p: any) => { progressByLesson[p.lesson_id] = p; });
+
+  return {
+    course: { ...course, teacher_name: profile?.display_name ?? "Instructor" },
+    lessons: (lessons ?? []).map((l: any) => ({ ...l, progress: progressByLesson[l.id] ?? null })),
+  };
+}

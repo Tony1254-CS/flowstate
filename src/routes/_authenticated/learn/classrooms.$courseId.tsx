@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { getClassroomDetail } from "@/lib/learner.functions";
+import { getClassroomDetailFromClient } from "@/lib/client-classroom";
 
 export const Route = createFileRoute("/_authenticated/learn/classrooms/$courseId")({
   component: ClassroomDetail,
@@ -12,7 +12,7 @@ function ClassroomDetail() {
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    getClassroomDetail({ data: { courseId } }).then(setData).catch((e) => setErr(e.message));
+    getClassroomDetailFromClient(courseId).then(setData).catch((e) => setErr(e.message ?? String(e)));
   }, [courseId]);
 
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
