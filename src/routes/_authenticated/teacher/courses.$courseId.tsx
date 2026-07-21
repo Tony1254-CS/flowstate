@@ -19,9 +19,6 @@ import {
   upsertPaymentMethodFromClient,
 } from "@/lib/client-classroom";
 import {
-  getCourseForTeacher,
-} from "@/lib/courses.functions";
-import {
   rewriteSegmentWithAI, applySegmentRewrite,
 } from "@/lib/teacher.functions";
 import { LessonUploadModal } from "@/components/LessonUploadModal";
@@ -48,18 +45,40 @@ function CoursePage() {
   const [err, setErr] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [showUpload, setShowUpload] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
   const validCourseId = isUuid(courseId);
 
   useEffect(() => {
     if (!validCourseId) return;
     if (loading) return;
     let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     setErr(null);
-    getCourseForTeacher({ data: { courseId } })
-      .catch(() => getTeacherCourseFromClient(courseId))
-      .then((result) => { if (!cancelled) setData(result); })
-      .catch((e) => { if (!cancelled) setErr(e?.message ?? String(e)); });
-    return () => { cancelled = true; };
+    setTimedOut(false);
+    setData(null);
+    timeout = setTimeout(() => {
+      if (!cancelled) {
+        setTimedOut(true);
+        setErr("Classroom is taking too long to open. Go back and try again, or refresh the page.");
+      }
+    }, 12_000);
+
+    getTeacherCourseFromClient(courseId)
+      .then((result) => {
+        if (cancelled) return;
+        if (timeout) clearTimeout(timeout);
+        setTimedOut(false);
+        setData(result);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (timeout) clearTimeout(timeout);
+        setErr(e?.message ?? String(e));
+      });
+    return () => {
+      cancelled = true;
+      if (timeout) clearTimeout(timeout);
+    };
   }, [courseId, validCourseId, refreshKey, loading]);
 
   if (!validCourseId) {
@@ -74,7 +93,25 @@ function CoursePage() {
     );
   }
   if (loading) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
-  if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
+  if (err) {
+    return (
+      <div className="max-w-4xl mx-auto p-8 text-white/70">
+        <div className="text-red-300 font-medium">{err}</div>
+        <div className="mt-4 flex gap-2">
+          <button onClick={() => nav({ to: "/teacher" })}
+            className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+            Back to classrooms
+          </button>
+          {timedOut && (
+            <button onClick={() => setRefreshKey((k) => k + 1)}
+              className="h-10 px-4 rounded-lg bg-white/10 text-white hover:bg-white/15">
+              Try again
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   if (!data?.course) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
 
   async function togglePublish() {
