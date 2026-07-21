@@ -28,7 +28,7 @@ function LiveClassroom() {
       return;
     }
     refresh();
-    const t = setInterval(refresh, 5_000);
+    const t = setInterval(refresh, 2_000);
     return () => clearInterval(t);
   }, [courseId, loading, role, nav]);
 
