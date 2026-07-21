@@ -140,8 +140,9 @@ const sampleSchema = z.object({
       stable_state: z.enum(["focused", "confused", "overloaded", "stressed"]),
       confidence: z.number().min(0).max(1),
       raw_scores: z.record(z.string(), z.number()).optional().nullable(),
+      video_time_sec: z.number().int().min(0).nullable().optional(),
     }),
-  ).max(120),
+  ).max(240),
 });
 
 export const flushSamples = createServerFn({ method: "POST" })
