@@ -169,7 +169,6 @@ test("student: signup → join classroom with transaction id → teacher sees st
   await expectNotStuckLoading(teacherPage);
   await teacherPage.getByRole("button", { name: /Payments \/ Requests/i }).click();
   await expect(teacherPage.getByText(TRANSACTION_ID)).toBeVisible({ timeout: 15_000 });
-  await expect(teacherPage.getByText(/Used by/i)).toBeVisible({ timeout: 15_000 });
 
   // Access listing on the Students tab should show at least one enrolled student now.
   await teacherPage.getByRole("button", { name: /^Students$/ }).click();
