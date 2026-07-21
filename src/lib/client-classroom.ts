@@ -1,7 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
 import { chunkText, cleanSearch, makeWindows, normalizeTransactionId } from "./course-utils";
 
-type Json = Record<string, any>;
+type CourseUpdatePatch = {
+  title?: string;
+  description?: string | null;
+  subject?: string | null;
+  level?: string | null;
+};
 
 async function getUserId() {
   const { data, error } = await supabase.auth.getUser();
@@ -47,7 +52,7 @@ export async function publishCourseFromClient(courseId: string, isPublished: boo
 
 export async function updateCourseFromClient(input: { courseId: string; title?: string; description?: string; subject?: string; level?: string }) {
   await assertOwnsCourse(input.courseId);
-  const patch: Json = {};
+  const patch: CourseUpdatePatch = {};
   if (input.title !== undefined) patch.title = input.title.trim();
   if (input.description !== undefined) patch.description = input.description.trim() || null;
   if (input.subject !== undefined) patch.subject = input.subject.trim() || null;
