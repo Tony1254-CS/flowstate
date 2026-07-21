@@ -1,0 +1,161 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * End-to-end smoke test intended to run against a Vercel (or any) deployment.
+ *
+ *   SMOKE_BASE_URL=https://flowstate12.vercel.app npx playwright test tests/vercel-e2e-smoke.spec.ts
+ *
+ * Covers the critical revenue path that broke repeatedly on Vercel:
+ *   1. Teacher signup                       → lands on /teacher (no onboarding)
+ *   2. Classroom creation                   → navigates to /teacher/courses/:id
+ *   3. Classroom opens with the given title
+ *   4. Lesson upload (text lesson)          → appears in Lessons tab
+ *   5. Teacher adds a transaction ID        → shows in Approved list
+ *   6. Student signup                       → lands on /learn (no onboarding)
+ *   7. Student joins classroom via the transaction ID → enrollment approved
+ *   8. Teacher's Students / Access list shows the joined student
+ */
+
+test.describe.configure({ mode: "serial" });
+
+const RUN_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const TEACHER_EMAIL = `flowstate.smoke.teacher.${RUN_ID}@gmail.com`;
+const STUDENT_EMAIL = `flowstate.smoke.student.${RUN_ID}@gmail.com`;
+const PASSWORD = "SmokeTest123!";
+const CLASSROOM_TITLE = `Smoke Classroom ${RUN_ID}`;
+const LESSON_TITLE = `Smoke Lesson ${RUN_ID}`;
+const LESSON_BODY =
+  "This is a smoke-test lesson body long enough to satisfy the twenty character minimum on the text lesson form.";
+const TRANSACTION_ID = `SMOKE-TX-${RUN_ID}`.toUpperCase();
+
+let capturedCourseId: string | null = null;
+
+async function switchToSignup(page: Page) {
+  await page.goto("/auth");
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if ((await page.locator("body").innerText()).includes("Create your account")) return;
+    await page.locator("button").filter({ hasText: "New here? Create an account" }).click();
+    await page.waitForTimeout(400);
+  }
+  await expect(page.getByText("Create your account")).toBeVisible();
+}
+
+async function signUp(page: Page, role: "student" | "teacher", email: string) {
+  await switchToSignup(page);
+  await page.locator("button").filter({ hasText: role === "teacher" ? "I'm a Teacher" : "I'm a Student" }).click();
+
+  const displayName = page.getByPlaceholder("Display name");
+  if (await displayName.isVisible().catch(() => false)) {
+    await displayName.fill(`Smoke ${role} ${RUN_ID.slice(-4)}`);
+  }
+
+  await page.getByPlaceholder("you@example.com").fill(email);
+  await page.getByPlaceholder("Password (min 6 chars)").fill(PASSWORD);
+  await page.locator('form button[type="submit"]').click();
+
+  const expectedPath = role === "teacher" ? /\/teacher\/?$/ : /\/learn\/?$/;
+  await expect(page).toHaveURL(expectedPath, { timeout: 45_000 });
+  await expect(page).not.toHaveURL(/\/onboarding/);
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+}
+
+test("teacher: signup → create classroom → upload lesson → add transaction id", async ({ page }) => {
+  await signUp(page, "teacher", TEACHER_EMAIL);
+  await expect(page.getByText("Teacher command center")).toBeVisible();
+
+  // 2. Open the "New classroom" form.
+  await page.getByRole("button", { name: /New classroom/i }).click();
+  await page.getByPlaceholder(/Classroom name/i).fill(CLASSROOM_TITLE);
+  await page.getByPlaceholder("Subject").fill("Smoke Subject");
+  await page.getByPlaceholder("Level").fill("Smoke Level");
+  await page.getByRole("button", { name: /Create classroom/i }).click();
+
+  // 3. Should navigate to the freshly-created course page.
+  await expect(page).toHaveURL(/\/teacher\/courses\/[0-9a-f-]{36}/i, { timeout: 30_000 });
+  const url = new URL(page.url());
+  capturedCourseId = url.pathname.split("/").pop() ?? null;
+  expect(capturedCourseId, "course id should be a real uuid, not undefined").toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  );
+  await expect(page.getByRole("heading", { name: CLASSROOM_TITLE })).toBeVisible();
+
+  // 4. Publish so the classroom is discoverable by the student.
+  const publishBtn = page.getByRole("button", { name: /^Publish$/ });
+  if (await publishBtn.isVisible().catch(() => false)) {
+    await publishBtn.click();
+    await expect(page.getByRole("button", { name: /^Unpublish$/ })).toBeVisible({ timeout: 15_000 });
+  }
+
+  // 5. Upload a text lesson via the Lessons tab.
+  await page.getByRole("button", { name: "Lessons" }).click();
+  await page.getByRole("button", { name: /Add lesson|New lesson|\+/i }).first().click();
+  await page.getByPlaceholder("Lesson title").fill(LESSON_TITLE);
+  await page.getByPlaceholder(/Paste your lesson content/i).fill(LESSON_BODY);
+  await page.locator("form button[type=submit]").filter({ hasText: /save|create|add|upload/i }).first().click().catch(async () => {
+    // Fallback: the modal's submit button lives inside the form without explicit type.
+    await page.locator("form button").last().click();
+  });
+  await expect(page.getByText(LESSON_TITLE)).toBeVisible({ timeout: 30_000 });
+
+  // 6. Add a transaction ID under Payments / Requests.
+  await page.getByRole("button", { name: /Payments \/ Requests/i }).click();
+  await page.getByPlaceholder(/Paste transaction ID manually/i).fill(TRANSACTION_ID);
+  await page.getByRole("button", { name: /^Add$/ }).click();
+  await expect(page.getByText(TRANSACTION_ID)).toBeVisible({ timeout: 15_000 });
+
+  // Sign out so the student can sign up in the same browser context.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("sb-")) localStorage.removeItem(key);
+    }
+    sessionStorage.clear();
+  });
+});
+
+test("student: signup → join classroom with transaction id → teacher sees student", async ({ page }) => {
+  expect(capturedCourseId, "teacher test must have created a classroom first").not.toBeNull();
+
+  // 1. Student signup lands on /learn without onboarding.
+  await signUp(page, "student", STUDENT_EMAIL);
+  await expect(page.getByText(/Learner dashboard|Learn/i).first()).toBeVisible();
+
+  // 2. Open "Join classroom" flow.
+  await page.getByRole("button", { name: /Join classroom/i }).first().click();
+  await page.getByPlaceholder(/Search teacher name or classroom/i).fill(CLASSROOM_TITLE);
+  await page.getByRole("button", { name: /^Search$/ }).click();
+
+  // 3. Pick the classroom from results.
+  await page.getByRole("button", { name: new RegExp(CLASSROOM_TITLE) }).click({ timeout: 15_000 });
+
+  // 4. "I have a transaction ID" → paste it.
+  await page.getByRole("button", { name: /I have a transaction ID/i }).click();
+  await page.getByPlaceholder(/Payment transaction ID/i).fill(TRANSACTION_ID);
+  await page.getByRole("button", { name: /Submit request/i }).click();
+
+  // 5. Trigger-based auto-approval enrolls immediately; the classroom should appear in the learner list.
+  await expect(page.getByText(CLASSROOM_TITLE).first()).toBeVisible({ timeout: 30_000 });
+
+  // Sign out student.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("sb-")) localStorage.removeItem(key);
+    }
+    sessionStorage.clear();
+  });
+
+  // 6. Sign the teacher back in and verify access list shows the student's transaction ID as used.
+  await page.goto("/auth");
+  await page.getByPlaceholder("you@example.com").fill(TEACHER_EMAIL);
+  await page.getByPlaceholder("Password (min 6 chars)").fill(PASSWORD);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/teacher\/?$/, { timeout: 30_000 });
+
+  await page.goto(`/teacher/courses/${capturedCourseId}`);
+  await page.getByRole("button", { name: /Payments \/ Requests/i }).click();
+  await expect(page.getByText(TRANSACTION_ID)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Used by/i)).toBeVisible({ timeout: 15_000 });
+
+  // Access listing on the Students tab should show at least one enrolled student now.
+  await page.getByRole("button", { name: /^Students$/ }).click();
+  await expect(page.locator("text=/No students yet/i")).toHaveCount(0);
+});
