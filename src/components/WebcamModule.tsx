@@ -15,7 +15,7 @@ interface Props {
   enabled: boolean;
   demoMode: boolean;
   paused?: boolean;
-  fpsCap?: 1 | 2 | 4;
+  fpsCap?: 1 | 2 | 4 | 6;
   onScores: (scores: Partial<Record<Emotion, number>>) => void;
   onAttention?: (a: AttentionSignals | null) => void;
   onBaseline?: (baseline: Partial<Record<Emotion, number>> | null) => void;
@@ -67,9 +67,11 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
   const onScoresRef = useRef(onScores);
   const onAttentionRef = useRef(onAttention);
   onScoresRef.current = onScores;
-  onAttentionRef.current = onAttention;
-  // For restlessness detection
+  // For restlessness detection + hysteresis on transient signals
   const centroidHistory = useRef<{ x: number; y: number }[]>([]);
+  const eyesClosedRun = useRef(0);
+  const lookingAwayRun = useRef(0);
+  const headDownRun = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -213,15 +215,23 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
             const nose = pts[NOSE_TIP];
             // Head yaw estimate: horizontal nose offset / eye distance
             const gazeOffset = (nose.x - eyeMid.x) / eyeDist;
-            // Head pitch estimate: nose below eye midline
             const pitch = (nose.y - eyeMid.y) / eyeDist;
-            const lookingAway = Math.abs(gazeOffset) > 0.28;
-            const headDown = pitch > 0.95;
+            // Tightened thresholds: even a modest sideways glance or head-tilt trips the signal.
+            const lookingAwayRaw = Math.abs(gazeOffset) > 0.18;
+            const headDownRaw = pitch > 0.7;
             const earL = eyeAspectRatio(pts, LEFT_EYE);
             const earR = eyeAspectRatio(pts, RIGHT_EYE);
             const ear = (earL + earR) / 2;
-            const eyesClosed = ear < 0.18;
-            // Restlessness: variance of nose position over last frames
+            const eyesClosedRaw = ear < 0.19;
+
+            // Hysteresis: must persist ≥2 frames (~333ms at 6fps) to avoid blink / micro-glance false positives.
+            eyesClosedRun.current = eyesClosedRaw ? eyesClosedRun.current + 1 : 0;
+            lookingAwayRun.current = lookingAwayRaw ? lookingAwayRun.current + 1 : 0;
+            headDownRun.current = headDownRaw ? headDownRun.current + 1 : 0;
+            const eyesClosed = eyesClosedRun.current >= 2;
+            const lookingAway = lookingAwayRun.current >= 2;
+            const headDown = headDownRun.current >= 2;
+
             centroidHistory.current.push({ x: nose.x, y: nose.y });
             if (centroidHistory.current.length > 8) centroidHistory.current.shift();
             let vx = 0, vy = 0;
@@ -233,13 +243,15 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
               vy = h.reduce((a, b) => a + (b.y - my) ** 2, 0) / h.length;
             }
             const jitter = Math.sqrt(vx + vy) / eyeDist;
-            const restless = jitter > 0.09;
-            const attentionScore = Math.max(0, Math.min(1,
-              1 - Math.min(1, Math.abs(gazeOffset) * 2)
-                - (eyesClosed ? 0.5 : 0)
-                - (headDown ? 0.3 : 0)
-                - Math.min(0.3, jitter)
-            ));
+            const restless = jitter > 0.07;
+            // attentionScore is forced to 0 by any hard signal — no more "sensor green while looking away".
+            const attentionScore = (eyesClosed || lookingAway || headDown)
+              ? 0
+              : Math.max(0, Math.min(1,
+                  1 - Math.min(1, Math.abs(gazeOffset) * 3)
+                    - Math.min(0.4, jitter * 2)
+                    - (restless ? 0.2 : 0)
+                ));
             attention = { gazeOffset, lookingAway, headDown, eyesClosed, restless, attentionScore };
 
             // Draw landmark overlay

@@ -40,6 +40,20 @@ export function emotionToState(
 ): { state: CognitiveState; confidence: number; raw: Record<CognitiveState, number> } {
   const k = sensitivity;
 
+  // HARD OVERRIDES — physical disengagement beats every facial-expression score.
+  // If the student's eyes are off the screen, the sensor MUST say so regardless
+  // of whatever the emotion classifier is guessing about their mouth.
+  if (attention) {
+    if (attention.eyesClosed) {
+      const raw: Record<CognitiveState, number> = { focused: 0, confused: 0, overloaded: 0, stressed: 1 };
+      return { state: "stressed", confidence: 0.95, raw };
+    }
+    if (attention.lookingAway || attention.headDown) {
+      const raw: Record<CognitiveState, number> = { focused: 0, confused: 0, overloaded: 1, stressed: 0 };
+      return { state: "overloaded", confidence: 0.9, raw };
+    }
+  }
+
   const happy = scores.happy ?? 0;
   const sad = scores.sad ?? 0;
   const angry = scores.angry ?? 0;
@@ -56,25 +70,19 @@ export function emotionToState(
   let confused   = (surprised * 1.4 + disgusted * 0.6 + fearful * 0.4) * k;
   let focused    = neutral * 0.6 * neutralWeight + happy * 0.55;
 
-  // Attention overrides — these are strong, instant signals.
   if (attention) {
-    if (attention.eyesClosed) {
-      // Drowsy → stressed with high weight; kill focus.
-      stressed += 1.2;
-      focused *= 0.1;
-    }
-    if (attention.lookingAway || attention.headDown) {
-      // Not looking at screen → distracted (mapped to overloaded).
-      overloaded += 1.0;
-      focused *= 0.15;
-    }
     if (attention.restless) {
-      stressed += 0.35;
-      focused *= 0.6;
+      stressed += 0.4;
+      overloaded += 0.2;
+      focused *= 0.5;
     }
-    // Reward genuine attention.
-    if (attention.attentionScore > 0.75 && !attention.lookingAway && !attention.eyesClosed) {
-      focused += 0.35 * attention.attentionScore;
+    // Require genuine attention to reward focus, and gate on the score.
+    if (attention.attentionScore >= 0.6) {
+      focused += 0.4 * attention.attentionScore;
+    } else {
+      // Low attentionScore but no hard signal — treat as mildly overloaded.
+      focused *= attention.attentionScore;
+      overloaded += (1 - attention.attentionScore) * 0.6;
     }
   }
 
@@ -89,9 +97,11 @@ export function emotionToState(
 
 export function smoothStates(history: CognitiveState[]): CognitiveState {
   if (history.length === 0) return "focused";
+  // Only consider the last 2 frames so state flips within ~350ms at 6fps.
+  const recent = history.slice(-2);
   const weights: Record<string, number> = {};
-  history.forEach((s, i) => {
-    const w = 1 + i * 1.2; // very reactive — latest frame dominates
+  recent.forEach((s, i) => {
+    const w = 1 + i * 2.5; // latest frame dominates hard
     weights[s] = (weights[s] ?? 0) + w;
   });
   return Object.entries(weights).sort((a, b) => b[1] - a[1])[0][0] as CognitiveState;

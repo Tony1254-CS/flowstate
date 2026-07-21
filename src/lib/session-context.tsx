@@ -14,8 +14,8 @@ interface UIState {
   setDemoMode: (v: boolean) => void;
   sensingPaused: boolean;
   setSensingPaused: (v: boolean) => void;
-  fpsCap: 1 | 2 | 4;
-  setFpsCap: (v: 1 | 2 | 4) => void;
+  fpsCap: 1 | 2 | 4 | 6;
+  setFpsCap: (v: 1 | 2 | 4 | 6) => void;
   /** True when the live session is currently empty but we have a cached snapshot to fall back to. */
   hasCachedSnapshot: boolean;
   cachedSnapshotAt: number | null;
@@ -34,7 +34,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [cameraOn, setCameraOn] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [sensingPaused, setSensingPaused] = useState(false);
-  const [fpsCap, setFpsCap] = useState<1 | 2 | 4>(4);
+  const [fpsCap, setFpsCap] = useState<1 | 2 | 4 | 6>(6);
   const [cachedSnapshotAt, setCachedSnapshotAt] = useState<number | null>(null);
 
   // On mount, surface any prior session snapshot so the shell doesn't look empty

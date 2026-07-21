@@ -4,8 +4,8 @@ import { ShieldCheck, Pause, Play, Trash2, Gauge } from "lucide-react";
 interface Props {
   sensingPaused: boolean;
   onTogglePause: () => void;
-  fpsCap: 1 | 2 | 4;
-  onChangeFps: (n: 1 | 2 | 4) => void;
+ fpsCap: 1 | 2 | 4 | 6;
+ onChangeFps: (n: 1 | 2 | 4 | 6) => void;
   onWipeData: () => void;
   framesIngested: number;
 }
