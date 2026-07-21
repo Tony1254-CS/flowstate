@@ -48,6 +48,7 @@ export type Database = {
           segment_id: string
           session_id: string
           stable_state: string
+          video_time_sec: number | null
         }
         Insert: {
           confidence?: number
@@ -58,6 +59,7 @@ export type Database = {
           segment_id: string
           session_id: string
           stable_state: string
+          video_time_sec?: number | null
         }
         Update: {
           confidence?: number
@@ -68,6 +70,7 @@ export type Database = {
           segment_id?: string
           session_id?: string
           stable_state?: string
+          video_time_sec?: number | null
         }
         Relationships: [
           {

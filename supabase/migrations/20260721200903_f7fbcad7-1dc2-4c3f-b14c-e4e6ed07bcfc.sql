@@ -1,0 +1,2 @@
+ALTER TABLE public.attention_samples ADD COLUMN IF NOT EXISTS video_time_sec integer;
+CREATE INDEX IF NOT EXISTS attention_samples_segment_video_time_idx ON public.attention_samples (segment_id, video_time_sec);
