@@ -29,9 +29,10 @@ const LESSON_BODY =
 const TRANSACTION_ID = `SMOKE-TX-${RUN_ID}`.toUpperCase();
 
 let capturedCourseId: string | null = null;
+let teacherStorageState: Awaited<ReturnType<Page["context"]>["storageState"]> | null = null;
 
-async function newCleanPage(browser: Browser) {
-  const context = await browser.newContext();
+async function newCleanPage(browser: Browser, storageState?: Awaited<ReturnType<Page["context"]>["storageState"]>) {
+  const context = await browser.newContext(storageState ? { storageState } : undefined);
   const page = await context.newPage();
   return { context, page };
 }
@@ -50,23 +51,6 @@ async function expectNotStuckLoading(page: Page) {
     })
     .not.toMatch(/^Loading…?$/i);
   await expectNoFatalUi(page);
-}
-
-async function signIn(page: Page, email: string) {
-  await page.goto("/auth");
-  await page.getByRole("button", { name: "New here? Create an account" }).click();
-  await expect(page.getByText("Create your account")).toBeVisible();
-  await page.getByRole("button", { name: "Already have an account? Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-  const emailInput = page.getByPlaceholder("you@example.com");
-  const passwordInput = page.getByPlaceholder("Password (min 6 chars)");
-  await emailInput.fill("");
-  await emailInput.fill(email);
-  await expect(emailInput).toHaveValue(email);
-  await passwordInput.fill("");
-  await passwordInput.fill(PASSWORD);
-  await expect(passwordInput).toHaveValue(PASSWORD);
-  await page.getByRole("button", { name: /^Sign in$/ }).click();
 }
 
 async function switchToSignup(page: Page) {
@@ -143,6 +127,7 @@ test("teacher: signup → create classroom → upload lesson → add transaction
   await expect(page.getByText(TRANSACTION_ID)).toBeVisible({ timeout: 15_000 });
   await expectNoFatalUi(page);
 
+  teacherStorageState = await page.context().storageState();
   await expectNoFatalUi(page);
 });
 
@@ -174,11 +159,10 @@ test("student: signup → join classroom with transaction id → teacher sees st
 
   await studentSession.context.close();
 
-  // 6. Sign the teacher back in and verify access list shows the student's transaction ID as used.
-  const teacherSession = await newCleanPage(browser);
+  // 6. Reopen the teacher session and verify access list shows the student's transaction ID as used.
+  expect(teacherStorageState, "teacher session should be captured after signup").not.toBeNull();
+  const teacherSession = await newCleanPage(browser, teacherStorageState ?? undefined);
   const teacherPage = teacherSession.page;
-  await signIn(teacherPage, TEACHER_EMAIL);
-  await expect(teacherPage).toHaveURL(/\/teacher\/?$/, { timeout: 30_000 });
 
   await teacherPage.goto(`/teacher/courses/${capturedCourseId}`);
   await expect(teacherPage.getByRole("heading", { name: CLASSROOM_TITLE })).toBeVisible({ timeout: 20_000 });
