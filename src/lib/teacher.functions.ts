@@ -553,7 +553,7 @@ export const getLiveClassroom = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertOwnsCourse(supabase, userId, data.courseId);
-    const cutoff = new Date(Date.now() - 90 * 1000).toISOString();
+    const cutoff = new Date(Date.now() - 20 * 1000).toISOString();
 
     const { data: lessons } = await supabase.from("lessons").select("id, title").eq("course_id", data.courseId);
     const lessonIds = (lessons ?? []).map((l: any) => l.id);
@@ -570,14 +570,25 @@ export const getLiveClassroom = createServerFn({ method: "GET" })
 
     const { data: samples } = await supabase
       .from("attention_samples")
-      .select("session_id, segment_id, stable_state, created_at")
+      .select("session_id, segment_id, stable_state, created_at, video_time_sec")
       .in("session_id", sessIds)
       .gte("created_at", cutoff)
       .order("created_at", { ascending: false });
 
-    const latestBySession = new Map<string, { state: string; at: string; segmentId: string | null }>();
+    const latestBySession = new Map<string, { state: string; at: string; segmentId: string | null; videoTime: number | null }>();
+    const recentStates = new Map<string, string[]>();
     for (const s of samples ?? []) {
-      if (!latestBySession.has(s.session_id)) latestBySession.set(s.session_id, { state: s.stable_state, at: s.created_at, segmentId: s.segment_id ?? null });
+      if (!latestBySession.has(s.session_id)) {
+        latestBySession.set(s.session_id, {
+          state: s.stable_state,
+          at: s.created_at,
+          segmentId: s.segment_id ?? null,
+          videoTime: s.video_time_sec ?? null,
+        });
+      }
+      const arr = recentStates.get(s.session_id) ?? [];
+      if (arr.length < 20) arr.push(s.stable_state);
+      recentStates.set(s.session_id, arr);
     }
     const segmentIds = Array.from(new Set((samples ?? []).map((s: any) => s.segment_id).filter(Boolean)));
     const { data: segments } = segmentIds.length
@@ -591,23 +602,31 @@ export const getLiveClassroom = createServerFn({ method: "GET" })
 
     const students = (openSess ?? [])
       .filter((s: any) => latestBySession.has(s.id))
-      .map((s: any) => ({
-        sessionId: s.id,
-        studentId: s.student_id,
-        displayName: nameById[s.student_id]?.display_name ?? "Student",
-        avatarUrl: nameById[s.student_id]?.avatar_url ?? null,
-        state: latestBySession.get(s.id)!.state,
-        lastSampleAt: latestBySession.get(s.id)!.at,
-        currentSegment: latestBySession.get(s.id)!.segmentId ? {
-          id: latestBySession.get(s.id)!.segmentId,
-          label: segmentLabel(segmentById[latestBySession.get(s.id)!.segmentId!]),
-          orderIndex: segmentById[latestBySession.get(s.id)!.segmentId!]?.order_index ?? null,
-          preview: (segmentById[latestBySession.get(s.id)!.segmentId!]?.text ?? "").slice(0, 140),
-        } : null,
-        lessonId: s.lesson_id,
-        lessonTitle: lessonById[s.lesson_id]?.title ?? "Lesson",
-        startedAt: s.started_at,
-      }));
+      .map((s: any) => {
+        const latest = latestBySession.get(s.id)!;
+        const recent = recentStates.get(s.id) ?? [];
+        const focusedFrac = recent.length ? recent.filter((r) => r === "focused").length / recent.length : 0;
+        return {
+          sessionId: s.id,
+          studentId: s.student_id,
+          displayName: nameById[s.student_id]?.display_name ?? "Student",
+          avatarUrl: nameById[s.student_id]?.avatar_url ?? null,
+          state: latest.state,
+          lastSampleAt: latest.at,
+          videoTimeSec: latest.videoTime,
+          recentFocusRate: focusedFrac,
+          recentStates: recent.slice(0, 15).reverse(),
+          currentSegment: latest.segmentId ? {
+            id: latest.segmentId,
+            label: segmentLabel(segmentById[latest.segmentId]),
+            orderIndex: segmentById[latest.segmentId]?.order_index ?? null,
+            preview: (segmentById[latest.segmentId]?.text ?? "").slice(0, 140),
+          } : null,
+          lessonId: s.lesson_id,
+          lessonTitle: lessonById[s.lesson_id]?.title ?? "Lesson",
+          startedAt: s.started_at,
+        };
+      });
 
     return { students, updatedAt: new Date().toISOString() };
   });
