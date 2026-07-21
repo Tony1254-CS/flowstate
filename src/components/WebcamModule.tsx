@@ -15,7 +15,7 @@ interface Props {
   enabled: boolean;
   demoMode: boolean;
   paused?: boolean;
-  fpsCap?: 1 | 2 | 4;
+  fpsCap?: 1 | 2 | 4 | 6;
   onScores: (scores: Partial<Record<Emotion, number>>) => void;
   onAttention?: (a: AttentionSignals | null) => void;
   onBaseline?: (baseline: Partial<Record<Emotion, number>> | null) => void;
