@@ -85,6 +85,7 @@ function LessonPage() {
     stable_state: CognitiveState;
     confidence: number;
     raw_scores?: Record<string, number>;
+    video_time_sec?: number | null;
   }>>([]);
   const secondRef = useRef(0);
 
