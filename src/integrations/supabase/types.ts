@@ -950,6 +950,10 @@ export type Database = {
           text: string
         }[]
       }
+      submit_transaction_enrollment: {
+        Args: { _course_id: string; _transaction_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "student" | "teacher"

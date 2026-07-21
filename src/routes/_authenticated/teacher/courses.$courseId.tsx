@@ -1,15 +1,28 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import {
-  getCourseForTeacher, publishCourse, updateCourse,
-  listClassroomStudents, removeStudent, deleteLesson, listCourseAccess,
-  addCourseTransactionId, deleteCourseTransactionId,
-  listPaymentMethodsForTeacher, upsertPaymentMethod, deletePaymentMethod,
-  bulkImportTransactionIds, importTransactionIdsFromGoogleSheet,
+  addCourseTransactionIdFromClient,
+  bulkImportTransactionIdsFromClient,
+  deleteCourseTransactionIdFromClient,
+  deleteLessonFromClient,
+  deletePaymentMethodFromClient,
+  getClassroomOverviewFromClient,
+  getCourseInsightsFromClient,
+  getLessonStatsFromClient,
+  listClassroomStudentsFromClient,
+  listCourseAccessFromClient,
+  listPaymentMethodsForTeacherFromClient,
+  publishCourseFromClient,
+  removeStudentFromClient,
+  updateCourseFromClient,
+  upsertPaymentMethodFromClient,
+} from "@/lib/client-classroom";
+import {
+  getCourseForTeacher,
 } from "@/lib/courses.functions";
-import { getCourseInsights } from "@/lib/insights.functions";
 import {
-  getClassroomOverview, getLessonStats, rewriteSegmentWithAI, applySegmentRewrite,
+  rewriteSegmentWithAI, applySegmentRewrite,
 } from "@/lib/teacher.functions";
 import { LessonUploadModal } from "@/components/LessonUploadModal";
 import { useAuth } from "@/lib/use-auth";
@@ -65,7 +78,7 @@ function CoursePage() {
   if (!data?.course) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
 
   async function togglePublish() {
-    await publishCourse({ data: { courseId, isPublished: !data.course.is_published } });
+    await publishCourseFromClient(courseId, !data.course.is_published);
     setRefreshKey((k) => k + 1);
   }
 
@@ -146,7 +159,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
   const [applying, setApplying] = useState(false);
 
   async function load() {
-    try { setOv(await getClassroomOverview({ data: { courseId } })); } catch (e: any) { setErr(e?.message); }
+    try { setOv(await getClassroomOverviewFromClient(courseId)); } catch (e: any) { setErr(e?.message); }
   }
   useEffect(() => { load(); }, [courseId]);
 
@@ -353,11 +366,11 @@ function MiniKpi({ label, value }: { label: string; value: number | string }) {
 
 function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; lessons: any[]; onAdd: () => void; onChange: () => void }) {
   const [stats, setStats] = useState<Record<string, any>>({});
-  useEffect(() => { getLessonStats({ data: { courseId } }).then(setStats).catch(() => {}); }, [courseId]);
+  useEffect(() => { getLessonStatsFromClient(courseId).then(setStats).catch(() => {}); }, [courseId]);
 
   async function remove(id: string) {
     if (!confirm("Delete this lesson? Attention data stays but becomes unlinked.")) return;
-    await deleteLesson({ data: { lessonId: id } });
+    await deleteLessonFromClient(id);
     onChange();
   }
   return (
@@ -420,12 +433,12 @@ function StudentsTab({ courseId }: { courseId: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
-    listClassroomStudents({ data: { courseId } }).then(setRows).catch((e) => setErr(e.message));
+    listClassroomStudentsFromClient(courseId).then(setRows).catch((e) => setErr(e.message));
   }, [courseId, refreshKey]);
 
   async function remove(studentId: string) {
     if (!confirm("Remove this student from the classroom?")) return;
-    await removeStudent({ data: { courseId, studentId } });
+    await removeStudentFromClient(courseId, studentId);
     setRefreshKey((k) => k + 1);
   }
 
@@ -489,8 +502,8 @@ function AccessTab({ courseId }: { courseId: string }) {
   async function load() {
     try {
       const [access, m] = await Promise.all([
-        listCourseAccess({ data: { courseId } }),
-        listPaymentMethodsForTeacher({ data: { courseId } }),
+        listCourseAccessFromClient(courseId),
+        listPaymentMethodsForTeacherFromClient(courseId),
       ]);
       setData(access); setMethods(m as any[]);
     } catch (e: any) { setErr(e?.message ?? String(e)); }
@@ -502,16 +515,17 @@ function AccessTab({ courseId }: { courseId: string }) {
     if (transactionId.trim().length < 3) return;
     setSaving(true); setErr(null); setMsg(null);
     try {
-      await addCourseTransactionId({ data: { courseId, transactionId } });
-      setTransactionId(""); setMsg("Transaction ID added.");
+      await addCourseTransactionIdFromClient(courseId, transactionId);
+      setTransactionId("");
       await load();
+      setMsg("Transaction ID added.");
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setSaving(false); }
   }
 
   async function remove(id: string) {
     if (!confirm("Remove this unused transaction ID?")) return;
-    await deleteCourseTransactionId({ data: { courseId, transactionIdId: id } });
+    await deleteCourseTransactionIdFromClient(courseId, id);
     await load();
   }
 
@@ -525,9 +539,9 @@ function AccessTab({ courseId }: { courseId: string }) {
       const rows = XLSX.utils.sheet_to_json<any>(sheet, { defval: "" });
       const ids = extractIdsFromRows(rows);
       if (ids.length === 0) throw new Error("No transaction IDs found. Add a column named 'transaction_id', 'trx_id', 'txn', or 'reference'.");
-      const r = await bulkImportTransactionIds({ data: { courseId, transactionIds: ids } });
-      setMsg(`Imported ${r.added} new · skipped ${r.skipped} duplicates · auto-approved ${r.approvedRequests} pending request${r.approvedRequests === 1 ? "" : "s"}.`);
+      const r = await bulkImportTransactionIdsFromClient(courseId, ids);
       await load();
+      setMsg(`Imported ${r.added} new · skipped ${r.skipped} duplicates · auto-approved ${r.approvedRequests} pending request${r.approvedRequests === 1 ? "" : "s"}.`);
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setImporting(false); if (fileRef.current) fileRef.current.value = ""; }
   }
@@ -537,17 +551,18 @@ function AccessTab({ courseId }: { courseId: string }) {
     if (!sheetUrl.trim()) return;
     setImportingSheet(true); setErr(null); setMsg(null);
     try {
-      const r = await importTransactionIdsFromGoogleSheet({ data: { courseId, url: sheetUrl.trim() } });
+      const ids = await transactionIdsFromGoogleSheet(sheetUrl.trim());
+      const r = await bulkImportTransactionIdsFromClient(courseId, ids);
       setSheetUrl("");
-      setMsg(`Imported ${r.added} new · skipped ${r.skipped} · auto-approved ${r.approvedRequests}.`);
       await load();
+      setMsg(`Imported ${r.added} new · skipped ${r.skipped} · auto-approved ${r.approvedRequests}.`);
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setImportingSheet(false); }
   }
 
   async function removeMethod(id: string) {
     if (!confirm("Remove this payment method?")) return;
-    await deletePaymentMethod({ data: { courseId, id } });
+    await deletePaymentMethodFromClient(courseId, id);
     await load();
   }
 
@@ -701,6 +716,45 @@ function extractIdsFromRows(rows: any[]): string[] {
   return out;
 }
 
+async function transactionIdsFromGoogleSheet(url: string) {
+  const csvUrl = toGoogleSheetCsvUrl(url);
+  const response = await fetch(csvUrl);
+  if (!response.ok) throw new Error("Could not read the Google Sheet. Make sure it is shared with anyone who has the link.");
+  const text = await response.text();
+  const rows = parseCsvRows(text);
+  return extractIdsFromRows(rows);
+}
+
+function toGoogleSheetCsvUrl(rawUrl: string) {
+  const url = new URL(rawUrl);
+  const match = url.pathname.match(/\/spreadsheets\/d\/([^/]+)/);
+  if (!match?.[1]) throw new Error("Paste a valid Google Sheets link.");
+  const gid = url.hash.match(/gid=(\d+)/)?.[1] ?? url.searchParams.get("gid") ?? "0";
+  return `https://docs.google.com/spreadsheets/d/${match[1]}/export?format=csv&gid=${gid}`;
+}
+
+function parseCsvRows(text: string) {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quote = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const next = text[i + 1];
+    if (char === '"' && quote && next === '"') { cell += '"'; i++; continue; }
+    if (char === '"') { quote = !quote; continue; }
+    if (char === "," && !quote) { row.push(cell); cell = ""; continue; }
+    if ((char === "\n" || char === "\r") && !quote) {
+      if (char === "\r" && next === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = ""; continue;
+    }
+    cell += char;
+  }
+  row.push(cell); rows.push(row);
+  const [header = [], ...body] = rows.filter((r) => r.some((c) => c.trim()));
+  return body.map((r) => Object.fromEntries(header.map((h, i) => [h.trim() || `column_${i + 1}`, r[i] ?? ""])));
+}
+
 function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: string; initial: any | null; onClose: () => void; onSaved: () => void }) {
   const [provider, setProvider] = useState(initial?.provider ?? "bkash");
   const [accountNumber, setAccountNumber] = useState(initial?.account_number ?? "");
@@ -715,7 +769,7 @@ function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: 
     e.preventDefault();
     setSaving(true); setErr(null);
     try {
-      await upsertPaymentMethod({ data: {
+      await upsertPaymentMethodFromClient({
         id: initial?.id,
         courseId,
         provider,
@@ -724,7 +778,7 @@ function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: 
         instructions: instructions || undefined,
         expectedAmount: expectedAmount ? Number(expectedAmount) : null,
         currency: currency || "BDT",
-      } });
+      });
       onSaved();
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     finally { setSaving(false); }
@@ -805,7 +859,7 @@ function SettingsTab({ course, onChange }: { course: any; onChange: () => void }
     e.preventDefault();
     setErr(null); setMsg(null);
     try {
-      await updateCourse({ data: { courseId: course.id, title, description, subject, level } });
+      await updateCourseFromClient({ courseId: course.id, title, description, subject, level });
       setMsg("Saved."); onChange();
     } catch (e: any) { setErr(e?.message ?? String(e)); }
   }
@@ -846,7 +900,7 @@ function InsightsTab({ courseId }: { courseId: string }) {
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    getCourseInsights({ data: { courseId } }).then(setData).catch((e) => setErr(e.message));
+    getCourseInsightsFromClient(courseId).then(setData).catch((e) => setErr(e.message));
   }, [courseId]);
 
   if (err) return <div className="mt-6 text-red-400">{err}</div>;
