@@ -118,6 +118,8 @@ function LessonPage() {
     confidence: session.confidence,
     scoresEMA: session.scoresEMA,
     attention,
+    videoTime: playback.currentTime,
+    isVideoLesson,
   });
   captureRef.current = {
     currentSegmentId,
@@ -130,6 +132,8 @@ function LessonPage() {
     confidence: session.confidence,
     scoresEMA: session.scoresEMA,
     attention,
+    videoTime: playback.currentTime,
+    isVideoLesson,
   };
 
   useEffect(() => {
