@@ -14,8 +14,8 @@ interface UIState {
   setDemoMode: (v: boolean) => void;
   sensingPaused: boolean;
   setSensingPaused: (v: boolean) => void;
-  fpsCap: 1 | 2 | 4;
-  setFpsCap: (v: 1 | 2 | 4) => void;
+  fpsCap: 1 | 2 | 4 | 6;
+  setFpsCap: (v: 1 | 2 | 4 | 6) => void;
   /** True when the live session is currently empty but we have a cached snapshot to fall back to. */
   hasCachedSnapshot: boolean;
   cachedSnapshotAt: number | null;
