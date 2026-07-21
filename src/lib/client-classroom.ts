@@ -438,12 +438,60 @@ export async function getCoursePaymentInfoFromClient(courseId: string) {
 }
 
 export async function submitEnrollmentRequestFromClient(courseId: string, transactionId: string) {
-  const { data, error } = await (supabase as any).rpc("submit_transaction_enrollment", {
-    _course_id: courseId,
-    _transaction_id: transactionId,
-  });
+  const userId = await getUserId();
+  const clean = transactionId.trim();
+  const normalized = normalizeTransactionId(clean);
+  if (clean.length < 3 || clean.length > 160) throw new Error("Enter a valid transaction ID.");
+
+  const { data: course, error: courseError } = await supabase
+    .from("courses")
+    .select("id, title, is_published")
+    .eq("id", courseId)
+    .maybeSingle();
+  if (courseError) throw new Error(courseError.message);
+  if (!course || !course.is_published) throw new Error("Classroom not available for requests.");
+
+  const { data: enrollment } = await supabase
+    .from("enrollments")
+    .select("id")
+    .eq("course_id", courseId)
+    .eq("student_id", userId)
+    .maybeSingle();
+  if (enrollment) {
+    return {
+      status: "approved",
+      courseId,
+      title: course.title,
+      message: `You are already in ${course.title}.`,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from("enrollment_requests" as any)
+    .upsert({
+      course_id: courseId,
+      student_id: userId,
+      transaction_id: clean,
+      normalized_transaction_id: normalized,
+      status: "pending",
+      matched_transaction_id: null,
+      reviewed_at: null,
+    }, { onConflict: "course_id,student_id" })
+    .select("status")
+    .maybeSingle();
   if (error) throw new Error(error.message);
-  return data as { status: string; courseId: string; title: string; message: string };
+
+  const status = data?.status ?? "pending";
+  return {
+    status,
+    courseId,
+    title: course.title,
+    message: status === "approved"
+      ? `Joined ${course.title}.`
+      : status === "already_used"
+        ? "That transaction ID has already been used."
+        : "That transaction ID does not match this classroom yet.",
+  };
 }
 
 export async function getClassroomOverviewFromClient(courseId: string) {
