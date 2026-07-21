@@ -104,12 +104,31 @@ function LiveClassroom() {
                 </div>
               </div>
               <div className="mt-4 rounded-lg border border-white/10 bg-black/25 p-3">
-                <div className="text-[10px] uppercase tracking-widest text-white/40">Current auto-detected window</div>
+                <div className="flex items-center justify-between">
+                  <div className="text-[10px] uppercase tracking-widest text-white/40">Current window</div>
+                  {typeof s.videoTimeSec === "number" && (
+                    <div className="text-[10px] font-mono text-white/60">
+                      ▶ {Math.floor(s.videoTimeSec / 60)}:{String(s.videoTimeSec % 60).padStart(2, "0")}
+                    </div>
+                  )}
+                </div>
                 <div className="mt-1 text-sm text-white/85">{s.currentSegment?.label ?? "Waiting for segment"}</div>
                 {s.currentSegment?.preview && (
                   <div className="mt-1 text-xs text-white/45 line-clamp-2">{s.currentSegment.preview}</div>
                 )}
               </div>
+              {Array.isArray(s.recentStates) && s.recentStates.length > 0 && (
+                <div className="mt-3">
+                  <div className="text-[10px] uppercase tracking-widest text-white/40 mb-1">
+                    Last {s.recentStates.length}s · {Math.round((s.recentFocusRate ?? 0) * 100)}% focused
+                  </div>
+                  <div className="flex gap-[2px] h-2">
+                    {s.recentStates.map((st: string, i: number) => (
+                      <div key={i} className={`flex-1 rounded-sm ${bgFor(st)}`} title={st} />
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="mt-3 text-[11px] text-white/35">
                 Last sample {new Date(s.lastSampleAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
               </div>
