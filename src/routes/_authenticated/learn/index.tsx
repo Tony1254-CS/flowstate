@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { searchClassrooms, submitEnrollmentRequest, getCoursePaymentInfo } from "@/lib/courses.functions";
+import { getCoursePaymentInfoFromClient, searchClassroomsFromClient, submitEnrollmentRequestFromClient } from "@/lib/client-classroom";
 import { getStudentDashboardResilient } from "@/lib/client-dashboards";
 import { useAuth } from "@/lib/use-auth";
 
@@ -248,7 +248,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
     if (query.trim().length < 2) return;
     setBusy(true); setErr(null); setStatusMsg(null);
     try {
-      const rows = await searchClassrooms({ data: { query } });
+      const rows = await searchClassroomsFromClient(query);
       setResults(rows as any[]);
       if ((rows as any[]).length === 0) setStatusMsg("No matching classroom found.");
     } catch (e: any) { setErr(e?.message ?? String(e)); }
@@ -264,7 +264,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
     if (!selected) return;
     setBusy(true); setErr(null);
     try {
-      const info = await getCoursePaymentInfo({ data: { courseId: selected.id } });
+      const info = await getCoursePaymentInfoFromClient(selected.id);
       setPayInfo(info);
       setStep("pay");
     } catch (e: any) { setErr(e?.message ?? String(e)); }
@@ -276,7 +276,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
     if (!selected || transactionId.trim().length < 3) return;
     setBusy(true); setErr(null);
     try {
-      const r = await submitEnrollmentRequest({ data: { courseId: selected.id, transactionId } });
+      const r = await submitEnrollmentRequestFromClient(selected.id, transactionId);
       if (r.status === "approved") { onJoined(r.message ?? "Joined!"); }
       else { setStatusMsg(r.message ?? "Request submitted."); }
     } catch (e: any) { setErr(e?.message ?? String(e)); }
