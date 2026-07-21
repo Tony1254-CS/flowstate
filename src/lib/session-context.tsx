@@ -34,7 +34,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [cameraOn, setCameraOn] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [sensingPaused, setSensingPaused] = useState(false);
-  const [fpsCap, setFpsCap] = useState<1 | 2 | 4>(4);
+  const [fpsCap, setFpsCap] = useState<1 | 2 | 4 | 6>(6);
   const [cachedSnapshotAt, setCachedSnapshotAt] = useState<number | null>(null);
 
   // On mount, surface any prior session snapshot so the shell doesn't look empty
