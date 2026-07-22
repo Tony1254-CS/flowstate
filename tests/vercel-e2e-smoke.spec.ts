@@ -180,6 +180,8 @@ test("student: signup → join classroom with transaction id → teacher sees st
   await expectNotStuckLoading(page);
   await expect(page.getByText(YOUTUBE_LESSON_TITLE).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Lesson unavailable")).toHaveCount(0);
+  await page.getByRole("button", { name: /Start lesson video|READY/i }).click({ timeout: 15_000 });
+  await expect(page.getByText(/^PLAYING$/i)).toBeVisible({ timeout: 10_000 });
 
   await studentSession.context.close();
 
