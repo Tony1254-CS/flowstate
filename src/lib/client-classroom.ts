@@ -626,3 +626,59 @@ export async function getClassroomDetailFromClient(courseId: string) {
     lessons: (lessons ?? []).map((l: any) => ({ ...l, progress: progressByLesson[l.id] ?? null })),
   };
 }
+
+export async function getLessonForStudentFromClient(lessonId: string) {
+  const userId = await getUserId();
+  const { data: lesson, error } = await supabase
+    .from("lessons")
+    .select("id, title, kind, source_url, source_storage_path, course_id, courses:course_id(id, title, teacher_id)")
+    .eq("id", lessonId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!lesson) {
+    return {
+      lesson: null,
+      segments: [],
+      unavailableReason: "Lesson not found or you do not have access to it.",
+    };
+  }
+
+  const course = Array.isArray((lesson as any).courses) ? (lesson as any).courses[0] : (lesson as any).courses;
+  const isTeacherPreview = course?.teacher_id === userId;
+  const { data: enrollment } = isTeacherPreview
+    ? { data: { id: "teacher-preview" } }
+    : await supabase
+      .from("enrollments")
+      .select("id")
+      .eq("course_id", (lesson as any).course_id)
+      .eq("student_id", userId)
+      .maybeSingle();
+
+  if (!isTeacherPreview && !enrollment) {
+    return {
+      lesson: null,
+      segments: [],
+      unavailableReason: "This lesson is not available for your account.",
+    };
+  }
+
+  const segments = await rows<any>(supabase
+    .from("segments")
+    .select("id, order_index, kind, text, page_number, start_sec, end_sec, thumbnail_url")
+    .eq("lesson_id", lessonId)
+    .order("order_index"));
+
+  return {
+    lesson: { ...(lesson as any), courses: course ? { id: course.id, title: course.title } : null },
+    segments,
+  };
+}
+
+export async function getMediaSignedUrlFromClient(storagePath: string, expiresIn = 60 * 60) {
+  const boundedExpiry = Math.min(Math.max(expiresIn, 60), 60 * 60 * 4);
+  const { data, error } = await supabase.storage
+    .from("lesson-media")
+    .createSignedUrl(storagePath, boundedExpiry);
+  if (error) throw new Error(error.message);
+  return { url: data.signedUrl };
+}

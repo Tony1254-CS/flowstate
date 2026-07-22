@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react";
-import { getLessonForStudent, getMediaSignedUrl } from "@/lib/courses.functions";
+import { getLessonForStudentFromClient, getMediaSignedUrlFromClient } from "@/lib/client-classroom";
 import { startStudySession, endStudySession, flushSamples, logIntervention } from "@/lib/samples.functions";
 import { tutorReply } from "@/lib/tutor.functions";
 import { WebcamModule } from "@/components/WebcamModule";
@@ -150,7 +150,7 @@ function LessonPage() {
   useEffect(() => {
     setErr(null);
     setData(null);
-    getLessonForStudent({ data: { lessonId } }).then(setData).catch((e) => setErr(e.message));
+    getLessonForStudentFromClient(lessonId).then(setData).catch((e) => setErr(e.message));
   }, [lessonId]);
 
   useEffect(() => {
@@ -701,7 +701,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
     setErr(null);
     setStatus("loading");
     onPlayback({ playing: false, currentTime: 0, status: "loading" });
-    getMediaSignedUrl({ data: { storagePath, expiresIn: 60 * 60 * 2 } })
+    getMediaSignedUrlFromClient(storagePath, 60 * 60 * 2)
       .then((r) => setUrl(r.url)).catch((e) => {
         setStatus("error");
         setErr(e.message);
@@ -815,7 +815,7 @@ function PdfView({ storagePath, segments, onSegment }: { storagePath: string; se
   const [page, setPage] = useState(1);
   const totalPages = segments.length;
   useEffect(() => {
-    getMediaSignedUrl({ data: { storagePath, expiresIn: 60 * 60 * 2 } })
+    getMediaSignedUrlFromClient(storagePath, 60 * 60 * 2)
       .then((r) => setUrl(r.url)).catch((e) => setErr(e.message));
   }, [storagePath]);
   useEffect(() => {
@@ -853,7 +853,7 @@ function ImageGalleryView({ segments, onSegment }: { segments: any[]; onSegment:
       for (const s of segments) {
         if (s.thumbnail_url) {
           try {
-            const r = await getMediaSignedUrl({ data: { storagePath: s.thumbnail_url, expiresIn: 60 * 60 * 2 } });
+            const r = await getMediaSignedUrlFromClient(s.thumbnail_url, 60 * 60 * 2);
             map[s.id] = r.url;
           } catch { /* skip */ }
         }
