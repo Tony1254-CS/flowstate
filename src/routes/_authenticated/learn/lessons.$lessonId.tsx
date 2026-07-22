@@ -16,6 +16,8 @@ declare global {
       Player: new (elementId: string, options: Record<string, any>) => {
         getCurrentTime?: () => number;
         getPlayerState?: () => number;
+        playVideo?: () => void;
+        pauseVideo?: () => void;
         destroy?: () => void;
       };
       PlayerState?: { PLAYING: number; PAUSED: number; BUFFERING: number; ENDED: number };
@@ -524,6 +526,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
   const [active, setActive] = useState<string | null>(segments[0]?.id ?? null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [fallbackMode, setFallbackMode] = useState(true);
+  const [fallbackPlayRequested, setFallbackPlayRequested] = useState(false);
   const [status, setStatus] = useState<VideoStatus>("loading");
   const activeRef = useRef<string | null>(segments[0]?.id ?? null);
   const [currentTime, setCurrentTime] = useState(0);
@@ -556,6 +559,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
     }
     setPlayerError(null);
     setFallbackMode(true);
+    setFallbackPlayRequested(false);
     setStatus("loading");
     onPlayback({ playing: false, currentTime: 0, status: "loading" });
     let cancelled = false;
@@ -643,6 +647,23 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
   }, [videoId, playerHostId, updateSegmentForTime, onPlayback]);
 
   const activeSegment = segments.find((s) => s.id === active);
+  const startPlayback = useCallback(() => {
+    setPlayerError(null);
+    const player = playerRef.current;
+    if (player?.playVideo) {
+      player.playVideo();
+      const seconds = Math.max(0, Math.floor(player.getCurrentTime?.() ?? currentTime));
+      setCurrentTime(seconds);
+      setStatus("playing");
+      onPlayback({ playing: true, currentTime: seconds, status: "playing" });
+      updateSegmentForTime(seconds);
+      return;
+    }
+    setFallbackMode(true);
+    setFallbackPlayRequested(true);
+    setStatus("playing");
+    onPlayback({ playing: true, currentTime, status: "playing" });
+  }, [currentTime, onPlayback, updateSegmentForTime]);
 
   return (
     <div>
@@ -651,21 +672,35 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
           <div id={playerHostId} className={fallbackMode ? "absolute inset-0 h-full w-full opacity-0 pointer-events-none" : "h-full w-full"} />
           {fallbackMode && (
             <iframe
-              src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`}
+              key={`${videoId}-${fallbackPlayRequested ? "play" : "ready"}`}
+              src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&autoplay=${fallbackPlayRequested ? 1 : 0}`}
               title="Lesson video"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
               className="absolute inset-0 h-full w-full"
               onLoad={() => {
-                setStatus("ready");
-                onPlayback({ playing: false, currentTime: 0, status: "ready" });
+                const nextStatus: VideoStatus = fallbackPlayRequested ? "playing" : "ready";
+                setStatus(nextStatus);
+                onPlayback({ playing: nextStatus === "playing", currentTime: 0, status: nextStatus });
                 updateSegmentForTime(0);
               }}
             />
           )}
+          {(status === "ready" || status === "paused") && (
+            <button
+              type="button"
+              onClick={startPlayback}
+              className="absolute inset-0 grid place-items-center bg-black/25 text-white transition hover:bg-black/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+              aria-label={status === "paused" ? "Resume lesson video" : "Start lesson video"}
+            >
+              <span className="rounded-full border border-cyan-200/60 bg-cyan-300 px-5 py-2 text-sm font-semibold uppercase tracking-widest text-black shadow-lg shadow-cyan-500/20">
+                {status === "paused" ? "Resume video" : "Start video"}
+              </span>
+            </button>
+          )}
         </div>
       )}
-      <VideoStatusStrip status={status} detail={fallbackMode ? "fallback player" : "time synced"} />
+      <VideoStatusStrip status={status} detail={fallbackMode ? "fallback player" : "time synced"} onPrimaryAction={status === "ready" || status === "paused" ? startPlayback : undefined} />
       {playerError && (
         <div className="mb-4 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">
           {playerError}
@@ -767,7 +802,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
   );
 }
 
-function VideoStatusStrip({ status, detail }: { status: VideoStatus; detail: string }) {
+function VideoStatusStrip({ status, detail, onPrimaryAction }: { status: VideoStatus; detail: string; onPrimaryAction?: () => void }) {
   const tone = status === "playing" ? "bg-emerald-400 text-black"
     : status === "ready" ? "bg-cyan-300 text-black"
     : status === "error" ? "bg-red-400 text-black"
@@ -775,7 +810,18 @@ function VideoStatusStrip({ status, detail }: { status: VideoStatus; detail: str
     : "bg-white/15 text-white/75";
   return (
     <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs">
-      <span className={`rounded px-2 py-1 font-semibold uppercase tracking-widest ${tone}`}>{status}</span>
+      {onPrimaryAction ? (
+        <button
+          type="button"
+          onClick={onPrimaryAction}
+          className={`rounded px-2 py-1 font-semibold uppercase tracking-widest transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200 ${tone}`}
+          aria-label={status === "paused" ? "Resume lesson video from status bar" : "Start lesson video from status bar"}
+        >
+          {status}
+        </button>
+      ) : (
+        <span className={`rounded px-2 py-1 font-semibold uppercase tracking-widest ${tone}`}>{status}</span>
+      )}
       <span className="text-white/45">{detail}</span>
     </div>
   );
