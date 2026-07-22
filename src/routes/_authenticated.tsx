@@ -59,7 +59,8 @@ function AuthGate() {
       return;
     }
 
-    if (effectiveRole === "teacher" && loc.pathname.startsWith("/learn")) {
+    const isTeacherLessonPreview = loc.pathname.startsWith("/learn/lessons/");
+    if (effectiveRole === "teacher" && loc.pathname.startsWith("/learn") && !isTeacherLessonPreview) {
       nav({ to: "/teacher" });
       return;
     }
