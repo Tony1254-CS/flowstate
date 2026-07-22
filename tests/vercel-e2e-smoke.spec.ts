@@ -9,11 +9,12 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
  *   1. Teacher signup                       → lands on /teacher (no onboarding)
  *   2. Classroom creation                   → navigates to /teacher/courses/:id
  *   3. Classroom opens with the given title
- *   4. Lesson upload (text lesson)          → appears in Lessons tab
+ *   4. Lesson upload (text + YouTube)       → appears in Lessons tab
  *   5. Teacher adds a transaction ID        → shows in Approved list
  *   6. Student signup                       → lands on /learn (no onboarding)
  *   7. Student joins classroom via the transaction ID → enrollment approved
- *   8. Teacher's Students / Access list shows the joined student
+ *   8. Student opens classroom + YouTube lesson without “Lesson unavailable”
+ *   9. Teacher's Students / Access list shows the joined student
  */
 
 test.describe.configure({ mode: "serial" });
@@ -24,6 +25,8 @@ const STUDENT_EMAIL = `flowstate.smoke.student.${RUN_ID}@gmail.com`;
 const PASSWORD = "SmokeTest123!";
 const CLASSROOM_TITLE = `Smoke Classroom ${RUN_ID}`;
 const LESSON_TITLE = `Smoke Lesson ${RUN_ID}`;
+const YOUTUBE_LESSON_TITLE = `Smoke YouTube Lesson ${RUN_ID}`;
+const YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const LESSON_BODY =
   "This is a smoke-test lesson body long enough to satisfy the twenty character minimum on the text lesson form.";
 const TRANSACTION_ID = `SMOKE-TX-${RUN_ID}`.toUpperCase();
@@ -111,7 +114,7 @@ test("teacher: signup → create classroom → upload lesson → add transaction
     await expect(page.getByRole("button", { name: /^Unpublish$/ })).toBeVisible({ timeout: 15_000 });
   }
 
-  // 5. Upload a text lesson via the Lessons tab.
+  // 5. Upload text + YouTube lessons via the Lessons tab.
   await page.getByRole("button", { name: "Lessons" }).click();
   await page.getByRole("button", { name: /Add lesson|New lesson|\+/i }).first().click();
   await page.getByPlaceholder("Lesson title").fill(LESSON_TITLE);
@@ -119,6 +122,15 @@ test("teacher: signup → create classroom → upload lesson → add transaction
   const lessonForm = page.locator("form").filter({ has: page.getByPlaceholder(/Paste your lesson content/i) });
   await lessonForm.getByRole("button", { name: /^Add lesson$/ }).click();
   await expect(page.getByText(LESSON_TITLE)).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("button", { name: /Add lesson|New lesson|\+/i }).first().click();
+  await page.getByRole("button", { name: /^YouTube$/ }).click();
+  await page.getByPlaceholder("Lesson title").fill(YOUTUBE_LESSON_TITLE);
+  await page.getByPlaceholder("https://youtube.com/watch?v=…").fill(YOUTUBE_URL);
+  await page.locator('input[type="number"]').fill("120");
+  const youtubeForm = page.locator("form").filter({ has: page.getByPlaceholder("https://youtube.com/watch?v=…") });
+  await youtubeForm.getByRole("button", { name: /^Add lesson$/ }).click();
+  await expect(page.getByText(YOUTUBE_LESSON_TITLE)).toBeVisible({ timeout: 30_000 });
 
   // 6. Add a transaction ID under Payments / Requests.
   await page.getByRole("button", { name: /Payments \/ Requests/i }).click();
@@ -157,9 +169,21 @@ test("student: signup → join classroom with transaction id → teacher sees st
   // 5. Trigger-based auto-approval enrolls immediately; the classroom should appear in the learner list.
   await expect(page.getByText(CLASSROOM_TITLE).first()).toBeVisible({ timeout: 30_000 });
 
+  // 6. Open the enrolled classroom and the YouTube lesson. This catches Vercel-only
+  // lesson access regressions where video lessons render as “Lesson unavailable”.
+  await page.getByText(CLASSROOM_TITLE).first().click();
+  await expect(page).toHaveURL(/\/learn\/classrooms\/[0-9a-f-]{36}/i, { timeout: 15_000 });
+  await expectNotStuckLoading(page);
+  await expect(page.getByRole("heading", { name: CLASSROOM_TITLE })).toBeVisible({ timeout: 15_000 });
+  await page.getByText(YOUTUBE_LESSON_TITLE).first().click();
+  await expect(page).toHaveURL(/\/learn\/lessons\/[0-9a-f-]{36}/i, { timeout: 15_000 });
+  await expectNotStuckLoading(page);
+  await expect(page.getByText(YOUTUBE_LESSON_TITLE).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Lesson unavailable")).toHaveCount(0);
+
   await studentSession.context.close();
 
-  // 6. Reopen the teacher session and verify access list shows the student's transaction ID as used.
+  // 7. Reopen the teacher session and verify access list shows the student's transaction ID as used.
   expect(teacherStorageState, "teacher session should be captured after signup").not.toBeNull();
   const teacherSession = await newCleanPage(browser, teacherStorageState ?? undefined);
   const teacherPage = teacherSession.page;
