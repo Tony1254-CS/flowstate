@@ -1,40 +1,43 @@
 ## Goal
-Verify the full student journey on the Vercel deployment and fix anything broken along the way: login, searching classrooms, joining via transaction ID, opening a classroom, watching a lesson (video + text), and live attention sync to the teacher.
+Fix the Vercel-only student lesson access failure where video/YouTube lessons show “Lesson unavailable,” and add smoke-test coverage so this path is checked going forward.
 
-## Approach
+## Confirmed current state
+- The student lesson page `src/routes/_authenticated/learn/lessons.$lessonId.tsx` calls `getLessonForStudent` from `src/lib/courses.functions.ts`.
+- `getLessonForStudent` is a protected server function.
+- Existing RLS policies already allow authenticated enrolled students to read lessons and segments, and teachers to manage/read their own lesson rows.
+- The existing Vercel smoke test only creates and opens a text lesson; it does not verify YouTube/video lesson access.
 
-### 1. Run the existing Vercel smoke test against production
-Execute `tests/vercel-e2e-smoke.spec.ts` against `https://flowstate12.vercel.app` (via `SMOKE_BASE_URL`). This already covers:
-- Teacher signup → classroom create → publish → lesson upload → transaction ID add
-- Student signup → search → join with transaction ID → auto-enroll → teacher sees student
+## Plan
+1. Add a browser-authenticated lesson fetcher in `src/lib/client-classroom.ts`:
+   - Read the lesson through the existing browser auth session and RLS.
+   - Confirm the signed-in user is either enrolled in the lesson’s classroom or is the teacher owner previewing their own lesson.
+   - Read the lesson segments through RLS.
+   - Return the same shape currently expected by the lesson page.
 
-Capture failures with screenshots/trace to pinpoint exact break points.
+2. Add a browser-authenticated media signed URL helper in `src/lib/client-classroom.ts`:
+   - Use the existing browser storage client and current auth session.
+   - Keep the storage RLS policy as the access control.
+   - Use it for uploaded videos, PDFs, and image previews on the lesson page.
 
-### 2. Add a dedicated student-focused smoke test
-New file `tests/vercel-student-smoke.spec.ts` covering surfaces the current suite skips:
-- Login as an EXISTING student (not just signup) — hits the "remember role, skip onboarding" path
-- Learner dashboard renders enrolled classrooms (no stuck "Loading…")
-- Open an enrolled classroom → lesson list visible
-- Open a text lesson → content renders, webcam privacy prompt appears
-- Open a video lesson → video element mounts, plays, and pausing halts attention sampling
-- Review tab loads without error
-- Sign out returns to `/auth`
+3. Update `src/routes/_authenticated/learn/lessons.$lessonId.tsx`:
+   - Replace `getLessonForStudent` with the new client fetcher.
+   - Replace `getMediaSignedUrl` usages with the new client signed URL helper.
+   - Keep attention tracking, video pause gating, and sample flushing unchanged.
 
-### 3. Manual Playwright investigation for anything the specs flag
-For each failure: read the relevant route/component, check console + network in a scripted Playwright run against the live Vercel URL, and isolate whether it's:
-- A missing server env var on Vercel (server fn 500s) → migrate that path to the client RLS helpers already used elsewhere (`client-classroom.ts`, `client-courses.ts`, `client-dashboards.ts`)
-- An RLS/grant gap → migration
-- A client bug (hydration, undefined guard, dynamic import) → targeted fix
+4. Fix teacher lesson preview routing:
+   - The teacher “Preview” link currently goes to the student lesson route.
+   - Since the auth gate redirects teachers away from `/learn`, update the gate to allow `/learn/lessons/:lessonId` as a teacher-owned preview path, or adjust preview navigation so teachers can actually open their own lesson preview.
 
-### 4. Verify fixes
-Re-run both smoke suites against Vercel until green. Report exact pass/fail list back.
+5. Extend `tests/vercel-e2e-smoke.spec.ts`:
+   - Create a YouTube lesson in addition to the text lesson.
+   - After student enrollment, open the classroom lesson list and open the YouTube lesson.
+   - Assert the lesson page shows the lesson title and does not show “Lesson unavailable” or the fatal error screen.
 
-## Technical notes
-- Base URL override: `SMOKE_BASE_URL=https://flowstate12.vercel.app bunx playwright test tests/vercel-*.spec.ts`
-- Student login path exercises `getMyRoleResilient` → `goToStoredRole` in `client-auth-role.ts`; if that's the failure surface we harden it the same way teacher flows were moved to client RLS.
-- Attention sampling during video pause is already gated; the student smoke test will assert no samples flush while paused by watching network requests to the samples endpoint.
-- No changes to teacher flows unless a shared helper is at fault.
+6. Verify locally against the preview after implementation:
+   - Run the targeted smoke test flow where possible.
+   - Report whether Vercel is verified immediately or whether it needs redeploy before the Vercel test can pass.
 
 ## Out of scope
-- Teacher-only features (already covered by the existing suite)
-- New product features; this is verification + regression fixes only
+- No unrelated security finding changes.
+- No redesign of the lesson UI.
+- No changes to attention detection thresholds unless a test directly shows this lesson-access fix broke tracking.
