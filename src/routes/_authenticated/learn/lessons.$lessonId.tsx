@@ -679,8 +679,9 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
               allowFullScreen
               className="absolute inset-0 h-full w-full"
               onLoad={() => {
-                setStatus("ready");
-                onPlayback({ playing: false, currentTime: 0, status: "ready" });
+                const nextStatus: VideoStatus = fallbackPlayRequested ? "playing" : "ready";
+                setStatus(nextStatus);
+                onPlayback({ playing: nextStatus === "playing", currentTime: 0, status: nextStatus });
                 updateSegmentForTime(0);
               }}
             />
@@ -814,7 +815,7 @@ function VideoStatusStrip({ status, detail, onPrimaryAction }: { status: VideoSt
           type="button"
           onClick={onPrimaryAction}
           className={`rounded px-2 py-1 font-semibold uppercase tracking-widest transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200 ${tone}`}
-          aria-label={status === "paused" ? "Resume lesson video" : "Start lesson video"}
+          aria-label={status === "paused" ? "Resume lesson video from status bar" : "Start lesson video from status bar"}
         >
           {status}
         </button>
