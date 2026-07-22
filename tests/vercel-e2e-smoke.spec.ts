@@ -171,7 +171,7 @@ test("student: signup → join classroom with transaction id → teacher sees st
 
   // 6. Open the enrolled classroom and the YouTube lesson. This catches Vercel-only
   // lesson access regressions where video lessons render as “Lesson unavailable”.
-  await page.getByText(CLASSROOM_TITLE).first().click();
+  await page.getByRole("link", { name: new RegExp(CLASSROOM_TITLE) }).click();
   await expect(page).toHaveURL(/\/learn\/classrooms\/[0-9a-f-]{36}/i, { timeout: 15_000 });
   await expectNotStuckLoading(page);
   await expect(page.getByRole("heading", { name: CLASSROOM_TITLE })).toBeVisible({ timeout: 15_000 });
