@@ -24,8 +24,11 @@ export function useAuth() {
       if (!mounted) return;
       setSession(data.session);
       setUser(data.session?.user ?? null);
-      if (data.session) await refreshRole();
-      setLoading(false);
+      try {
+        if (data.session) await refreshRole();
+      } finally {
+        if (mounted) setLoading(false);
+      }
     });
     const { data: sub } = supabase.auth.onAuthStateChange(async (_evt, s) => {
       setSession(s);

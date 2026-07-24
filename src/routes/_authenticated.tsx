@@ -5,6 +5,7 @@ import type { AppRole } from "@/lib/auth.functions";
 import { ensureMyRole } from "@/lib/client-auth-role";
 
 export const Route = createFileRoute("/_authenticated")({
+  ssr: false,
   component: AuthGate,
 });
 

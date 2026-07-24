@@ -16,6 +16,18 @@ async function getSignedInUser() {
   return data.user;
 }
 
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error("Role lookup timed out.")), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
 export async function getMyRoleFromClient(): Promise<RoleSnapshot> {
   const user = await getSignedInUser();
   if (!user) return { role: null, displayName: null };
@@ -39,10 +51,10 @@ export async function getMyRoleFromClient(): Promise<RoleSnapshot> {
 
 export async function getMyRoleResilient(): Promise<RoleSnapshot> {
   try {
-    return await getMyRoleFromClient();
+    return await withTimeout(getMyRoleFromClient(), 4500);
   } catch {
     try {
-      return await getMyRole();
+      return await withTimeout(getMyRole(), 3500);
     } catch {
       return { role: null, displayName: null };
     }
