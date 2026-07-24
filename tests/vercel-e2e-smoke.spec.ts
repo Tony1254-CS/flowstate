@@ -184,7 +184,7 @@ test("student: signup → join classroom with transaction id → teacher sees st
   await expect(page.getByText(YOUTUBE_LESSON_TITLE).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Lesson unavailable")).toHaveCount(0);
   await page.getByRole("button", { name: "Start lesson video" }).click({ timeout: 15_000 });
-  await expect(page.getByText(/^PLAYING$/i)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("article").getByText(/^PLAYING$/i)).toBeVisible({ timeout: 10_000 });
   await expect.poll(async () => await page.locator("body").innerText(), {
     timeout: 12_000,
     message: "student lesson should emit attention samples during active playback",
