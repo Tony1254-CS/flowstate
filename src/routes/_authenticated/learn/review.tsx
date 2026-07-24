@@ -46,7 +46,7 @@ function ReviewPage() {
     <div className="max-w-2xl mx-auto p-8 text-center">
       <div className="text-red-400 mb-4">{err}</div>
       <div className="flex justify-center gap-3">
-        <button onClick={() => setReloadTick((t) => t + 1)} className="px-4 py-2 rounded-lg bg-cyan-400 text-black font-semibold">Retry</button>
+        <button onClick={() => setReloadTick((t) => t + 1)} className="px-4 py-2 rounded-lg bg-cyan-400 text-primary-foreground font-semibold">Retry</button>
         <Link to="/learn" className="px-4 py-2 rounded-lg border border-border hover:bg-foreground/5">Back to dashboard</Link>
       </div>
     </div>
@@ -58,7 +58,7 @@ function ReviewPage() {
         <div className="text-5xl">🎉</div>
         <h1 className="text-2xl font-semibold mt-3">Nothing to review — you're all caught up!</h1>
         <p className="text-muted-foreground mt-2">New review items appear when the sensor catches you struggling.</p>
-        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-cyan-400 text-black font-semibold">Back to dashboard</Link>
+        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-cyan-400 text-primary-foreground font-semibold">Back to dashboard</Link>
       </div>
     );
   }
@@ -70,7 +70,7 @@ function ReviewPage() {
         <div className="text-5xl">✨</div>
         <h1 className="text-2xl font-semibold mt-3">Review complete</h1>
         <p className="text-muted-foreground mt-2">{done} segment{done === 1 ? "" : "s"} reviewed. Come back tomorrow.</p>
-        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-cyan-400 text-black font-semibold">Back to dashboard</Link>
+        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-cyan-400 text-primary-foreground font-semibold">Back to dashboard</Link>
       </div>
     );
   }
@@ -107,7 +107,7 @@ function ReviewPage() {
         <div className="h-full bg-fuchsia-400" style={{ width: `${(idx / items.length) * 100}%` }} />
       </div>
 
-      <div className="mt-6 rounded-2xl border border-border bg-white/[0.03] p-6">
+      <div className="mt-6 rounded-2xl border border-border bg-foreground/5 p-6">
         <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">From: {cur.lesson?.title}</div>
         <div className="mt-3 whitespace-pre-wrap text-foreground/90 leading-relaxed">{cur.segment?.text}</div>
 
@@ -127,7 +127,7 @@ function ReviewPage() {
         <button onClick={() => mark(false)}
           className="px-4 py-2 rounded-lg border border-border hover:bg-foreground/5 text-sm">Still fuzzy</button>
         <button onClick={() => mark(true)}
-          className="px-5 py-2 rounded-lg bg-emerald-400 text-black font-semibold hover:bg-emerald-300 text-sm">Got it ✓</button>
+          className="px-5 py-2 rounded-lg bg-emerald-400 text-primary-foreground font-semibold hover:bg-emerald-300 text-sm">Got it ✓</button>
       </div>
     </div>
   );

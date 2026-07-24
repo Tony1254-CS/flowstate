@@ -481,7 +481,7 @@ function LessonPage() {
         <div className="mt-4 rounded-xl border border-cyan-300/40 bg-cyan-300/5 p-3 flex items-center justify-between gap-3 flex-wrap">
           <div className="text-sm text-cyan-100">{banner.text}</div>
           <div className="flex gap-2">
-            <button onClick={banner.action} className="px-3 py-1.5 rounded bg-cyan-400 text-black text-sm font-medium">Yes, help</button>
+            <button onClick={banner.action} className="px-3 py-1.5 rounded bg-cyan-400 text-primary-foreground text-sm font-medium">Yes, help</button>
             <button onClick={() => setBanner(null)} className="px-3 py-1.5 rounded bg-foreground/10 text-sm">No thanks</button>
           </div>
         </div>
@@ -493,7 +493,7 @@ function LessonPage() {
 
 
       <div className="mt-5 grid lg:grid-cols-[1.4fr_1fr] gap-6">
-        <article className="rounded-2xl border border-border bg-white/[0.02] p-4 sm:p-6 leading-relaxed"
+        <article className="rounded-2xl border border-border bg-foreground/5 p-4 sm:p-6 leading-relaxed"
           style={{ borderColor: currentSegmentId ? meta.color + "55" : undefined, transition: "border-color 600ms" }}>
           {isVideoLesson && noFacePauseNotice && (
             <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">
@@ -510,7 +510,7 @@ function LessonPage() {
                 <button
                   type="button"
                   onClick={() => { videoControlRef.current?.seek(Math.max(0, skipNotice.from)); setSkipNotice(null); }}
-                  className="rounded bg-orange-300 px-2 py-0.5 font-semibold text-black hover:brightness-110"
+                  className="rounded bg-orange-300 px-2 py-0.5 font-semibold text-primary-foreground hover:brightness-110"
                 >
                   Jump back
                 </button>
@@ -536,7 +536,7 @@ function LessonPage() {
         </article>
 
         <aside className="space-y-4">
-          <div className="rounded-2xl border border-border bg-white/[0.03] p-4">
+          <div className="rounded-2xl border border-border bg-foreground/5 p-4">
             <div className="flex items-center justify-between">
               <div className="font-semibold text-sm">Cognitive sensor</div>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -573,7 +573,7 @@ function LessonPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border bg-white/[0.03] p-4 flex flex-col" style={{ minHeight: 420 }}>
+          <div className="rounded-2xl border border-border bg-foreground/5 p-4 flex flex-col" style={{ minHeight: 420 }}>
             <div className="font-semibold text-sm">AI tutor</div>
             <div className="text-xs text-muted-foreground/70">Answers from THIS classroom only. Adapts to your current state ({meta.label}).</div>
             <div className="mt-3 flex-1 overflow-y-auto space-y-3 pr-1" style={{ maxHeight: 360 }}>
@@ -590,8 +590,8 @@ function LessonPage() {
             <form onSubmit={(e) => { e.preventDefault(); if (inp.trim()) void send(inp.trim()); }}
               className="mt-3 flex gap-2">
               <input value={inp} onChange={(e) => setInp(e.target.value)} placeholder="Ask about this lesson…"
-                className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-border text-sm" />
-              <button disabled={tutorBusy || !inp.trim()} className="h-10 px-3 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+                className="flex-1 h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
+              <button disabled={tutorBusy || !inp.trim()} className="h-10 px-3 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold disabled:opacity-50">
                 Ask
               </button>
             </form>
@@ -650,7 +650,7 @@ function TeacherPreviewPage({ lessonId }: { lessonId: string }) {
         </div>
       </div>
 
-      <article className="mt-5 rounded-2xl border border-border bg-white/[0.02] p-4 sm:p-6 leading-relaxed">
+      <article className="mt-5 rounded-2xl border border-border bg-foreground/5 p-4 sm:p-6 leading-relaxed">
         {kind === "video_youtube" && data.lesson.source_url && (
           <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
         )}
@@ -931,10 +931,10 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
             <button
               type="button"
               onClick={play}
-              className="absolute inset-0 grid place-items-center bg-black/40 text-foreground transition hover:bg-black/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+              className="absolute inset-0 grid place-items-center bg-foreground/10 text-foreground transition hover:bg-black/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
               aria-label={status === "paused" ? "Resume lesson video" : "Start lesson video"}
             >
-              <span className="rounded-full border border-cyan-200/60 bg-cyan-300 px-6 py-2.5 text-sm font-semibold uppercase tracking-widest text-black shadow-lg shadow-cyan-500/20">
+              <span className="rounded-full border border-cyan-200/60 bg-cyan-300 px-6 py-2.5 text-sm font-semibold uppercase tracking-widest text-primary-foreground shadow-lg shadow-cyan-500/20">
                 ▶ {status === "paused" ? "Resume video" : "Start video"}
               </span>
             </button>
@@ -947,7 +947,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
           <button
             type="button"
             onClick={pause}
-            className="rounded bg-amber-300 px-3 py-1 font-semibold uppercase tracking-widest text-black hover:brightness-110"
+            className="rounded bg-amber-300 px-3 py-1 font-semibold uppercase tracking-widest text-primary-foreground hover:brightness-110"
             aria-label="Pause lesson video"
           >
             ❚❚ Pause
@@ -957,7 +957,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
             type="button"
             onClick={play}
             disabled={status === "loading" || status === "error"}
-            className="rounded bg-cyan-300 px-3 py-1 font-semibold uppercase tracking-widest text-black hover:brightness-110 disabled:opacity-40"
+            className="rounded bg-cyan-300 px-3 py-1 font-semibold uppercase tracking-widest text-primary-foreground hover:brightness-110 disabled:opacity-40"
             aria-label={status === "paused" ? "Resume lesson video" : "Play lesson video"}
           >
             ▶ {status === "paused" ? "Resume" : "Play"}
@@ -1082,10 +1082,10 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback, onContr
 }
 
 function VideoStatusStrip({ status, detail, onPrimaryAction }: { status: VideoStatus; detail: string; onPrimaryAction?: () => void }) {
-  const tone = status === "playing" ? "bg-emerald-400 text-black"
-    : status === "ready" ? "bg-cyan-300 text-black"
-    : status === "error" ? "bg-red-400 text-black"
-    : status === "loading" ? "bg-amber-300 text-black"
+  const tone = status === "playing" ? "bg-emerald-400 text-primary-foreground"
+    : status === "ready" ? "bg-cyan-300 text-primary-foreground"
+    : status === "error" ? "bg-red-400 text-primary-foreground"
+    : status === "loading" ? "bg-amber-300 text-primary-foreground"
     : "bg-foreground/10 text-foreground/75";
   return (
     <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-black/25 px-3 py-2 text-xs">
@@ -1199,7 +1199,7 @@ function ImageGalleryView({ segments, onSegment }: { segments: any[]; onSegment:
         </div>
       </div>
       {urls[cur.id]
-        ? <img src={urls[cur.id]} alt={cur.text} className="w-full max-h-[70vh] object-contain rounded-lg border border-border bg-black/30" />
+        ? <img src={urls[cur.id]} alt={cur.text} className="w-full max-h-[70vh] object-contain rounded-lg border border-border bg-foreground/5" />
         : <div className="aspect-video rounded-lg bg-foreground/5 grid place-items-center text-muted-foreground/60">Loading image…</div>}
       {cur.text && <p className="mt-3 text-sm text-foreground/80 whitespace-pre-wrap">{cur.text}</p>}
     </div>

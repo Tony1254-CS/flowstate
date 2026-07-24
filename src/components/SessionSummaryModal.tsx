@@ -28,7 +28,7 @@ export function SessionSummaryModal({ sessionId, onClose }: { sessionId: string;
   }, [sessionId]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm grid place-items-center p-4">
+    <div className="fixed inset-0 z-50 bg-foreground/70 backdrop-blur-sm grid place-items-center p-4">
       <div className="w-full max-w-md rounded-2xl border border-border bg-gradient-to-b from-[#0e1520] to-[#0a0d13] p-6 shadow-2xl">
         {err && <div className="text-red-400 text-sm">{err}</div>}
         {!data && !err && <div className="text-muted-foreground text-sm py-8 text-center">Analyzing your session…</div>}
@@ -91,7 +91,7 @@ export function SessionSummaryModal({ sessionId, onClose }: { sessionId: string;
               <button onClick={onClose}
                 className="flex-1 h-10 rounded-lg bg-foreground/10 hover:bg-foreground/10 text-sm">Close</button>
               <Link to="/learn/review" onClick={onClose}
-                className="flex-1 h-10 rounded-lg bg-cyan-400 text-black text-sm font-semibold grid place-items-center">
+                className="flex-1 h-10 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold grid place-items-center">
                 Review pack →
               </Link>
             </div>

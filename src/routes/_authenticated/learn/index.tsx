@@ -111,13 +111,13 @@ function LearnHome() {
             </div>
           </Link>
         ) : (
-          <div className="rounded-2xl border border-border bg-white/[0.02] p-5">
+          <div className="rounded-2xl border border-border bg-foreground/5 p-5">
             <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">Continue learning</div>
             <div className="mt-3 text-muted-foreground text-sm">Join a classroom below to start studying.</div>
           </div>
         )}
 
-        <div className="rounded-2xl border border-border bg-white/[0.02] p-5">
+        <div className="rounded-2xl border border-border bg-foreground/5 p-5">
           <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">This week</div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             <Stat label="Focus" value={`${Math.round(week.focusRate * 100)}%`} />
@@ -149,7 +149,7 @@ function LearnHome() {
             </p>
           </div>
           <button onClick={() => setJoinOpen(true)}
-            className="mt-4 h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 self-start">
+            className="mt-4 h-11 px-5 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 self-start">
             Join classroom →
           </button>
           {joinMsg && <div className="mt-3 text-xs text-emerald-300">{joinMsg}</div>}
@@ -168,7 +168,7 @@ function LearnHome() {
           <div className="grid md:grid-cols-2 gap-3">
             {classrooms.map((c: any) => (
               <Link key={c.course.id} to="/learn/classrooms/$courseId" params={{ courseId: c.course.id }}
-                className="rounded-2xl border border-border bg-white/[0.03] p-4 hover:border-cyan-300/40 transition-colors block">
+                className="rounded-2xl border border-border bg-foreground/5 p-4 hover:border-cyan-300/40 transition-colors block">
                 <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">
                   {c.course.subject || ""}{c.course.level && ` · ${c.course.level}`}
                 </div>
@@ -193,7 +193,7 @@ function LearnHome() {
           <h2 className="text-lg font-semibold mb-3">Access requests</h2>
           <div className="grid gap-2">
             {accessRequests.map((r: any) => (
-              <div key={r.id} className="rounded-xl border border-border bg-white/[0.03] p-4 flex items-center justify-between gap-3">
+              <div key={r.id} className="rounded-xl border border-border bg-foreground/5 p-4 flex items-center justify-between gap-3">
                 <div>
                   <div className="font-medium">{r.course?.title ?? "Classroom"}</div>
                   <div className="text-xs text-foreground/45">by {r.course?.teacher_name ?? "Instructor"} · requested {new Date(r.createdAt).toLocaleDateString()}</div>
@@ -313,9 +313,9 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
             <form onSubmit={doSearch} className="flex gap-2">
               <input value={query} onChange={(e) => setQuery(e.target.value)} autoFocus
                 placeholder="Search teacher name or classroom" maxLength={80}
-                className="flex-1 h-11 px-3 rounded-lg bg-black/40 border border-border text-sm" />
+                className="flex-1 h-11 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
               <button disabled={busy || query.trim().length < 2}
-                className="h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                className="h-11 px-5 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 disabled:opacity-50">
                 {busy ? "…" : "Search"}
               </button>
             </form>
@@ -342,7 +342,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
               <div className="text-xs text-muted-foreground/70 mt-1">Paste it to request access.</div>
             </button>
             <button onClick={loadPay} disabled={busy}
-              className="rounded-xl border border-border bg-white/[0.03] hover:bg-white/[0.07] p-5 text-left disabled:opacity-50">
+              className="rounded-xl border border-border bg-foreground/5 hover:bg-foreground/10 p-5 text-left disabled:opacity-50">
               <div className="text-2xl">💸</div>
               <div className="mt-2 font-semibold">View payment details</div>
               <div className="text-xs text-muted-foreground/70 mt-1">Available after you submit a request.</div>
@@ -384,7 +384,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
             <div className="flex justify-between">
               <button onClick={() => setStep("hasTx")} className="text-xs text-muted-foreground/70 hover:text-foreground">← Back</button>
               <button onClick={() => setStep("enterTx")}
-                className="h-10 px-5 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300">
+                className="h-10 px-5 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold hover:bg-cyan-300">
                 Enter transaction ID
               </button>
             </div>
@@ -395,11 +395,11 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
           <form onSubmit={submit} className="mt-4 space-y-3">
             <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)} autoFocus
               placeholder="Payment transaction ID" maxLength={160}
-              className="w-full h-11 px-3 rounded-lg bg-black/40 border border-border text-sm font-mono" />
+              className="w-full h-11 px-3 rounded-lg bg-foreground/10 border border-border text-sm font-mono" />
             <div className="flex justify-between items-center">
               <button type="button" onClick={() => setStep("hasTx")} className="text-xs text-muted-foreground/70 hover:text-foreground">← Back</button>
               <button disabled={busy || transactionId.trim().length < 3}
-                className="h-10 px-5 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                className="h-10 px-5 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
                 {busy ? "Submitting…" : "Submit request"}
               </button>
             </div>
@@ -429,7 +429,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 function StreakBadge({ streak }: { streak: number }) {
   const on = streak > 0;
   return (
-    <div className={`rounded-full px-4 py-2 border ${on ? "border-orange-400/40 bg-orange-400/10 text-orange-200" : "border-border bg-white/[0.03] text-muted-foreground/70"} flex items-center gap-2`}>
+    <div className={`rounded-full px-4 py-2 border ${on ? "border-orange-400/40 bg-orange-400/10 text-orange-200" : "border-border bg-foreground/5 text-muted-foreground/70"} flex items-center gap-2`}>
       <span className="text-lg">🔥</span>
       <div>
         <div className="text-lg font-semibold leading-none">{streak}</div>
@@ -444,7 +444,7 @@ function ReviewCard({ count }: { count: number }) {
     <Link to="/learn/review"
       className={`rounded-2xl border p-5 block transition-colors ${count > 0
         ? "border-fuchsia-400/30 bg-fuchsia-500/[0.06] hover:border-fuchsia-400/60"
-        : "border-border bg-white/[0.02]"}`}>
+        : "border-border bg-foreground/5"}`}>
       <div className="text-[10px] uppercase tracking-widest text-fuchsia-300/80">Review queue</div>
       <div className="mt-1 text-xl font-semibold">
         {count > 0 ? `${count} segments to review` : "You're all caught up"}

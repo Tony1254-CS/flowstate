@@ -93,7 +93,7 @@ function LiveClassroom() {
                 <span className={`text-[10px] font-semibold uppercase tracking-widest ${textFor(s.state)}`}>{s.state}</span>
               </div>
               <div className="mt-3 flex items-center gap-3">
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center text-black font-bold ${bgFor(s.state)}`}>
+                <div className={`w-12 h-12 rounded-full flex items-center justify-center text-primary-foreground font-bold ${bgFor(s.state)}`}>
                   {(s.displayName?.[0] ?? "S").toUpperCase()}
                 </div>
                 <div className="min-w-0">

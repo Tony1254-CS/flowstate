@@ -61,7 +61,7 @@ function StudentDrilldown() {
       </Link>
 
       <div className="mt-3 flex items-center gap-4">
-        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-cyan-300 to-cyan-700 flex items-center justify-center text-black text-2xl font-bold">
+        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-cyan-300 to-cyan-700 flex items-center justify-center text-primary-foreground text-2xl font-bold">
           {(data.student.displayName?.[0] ?? "S").toUpperCase()}
         </div>
         <div>
@@ -71,7 +71,7 @@ function StudentDrilldown() {
       </div>
 
       {/* State distribution */}
-      <section className="mt-8 rounded-2xl border border-border bg-white/[0.03] p-5">
+      <section className="mt-8 rounded-2xl border border-border bg-foreground/5 p-5">
         <h3 className="font-semibold">Cognitive state distribution</h3>
         <p className="text-xs text-muted-foreground/70">Across their last {Math.min(20, sessionsList.length)} sessions.</p>
         {total === 0 ? (
@@ -132,14 +132,14 @@ function StudentDrilldown() {
       </section>
 
       {/* Per-lesson progress */}
-      <section className="mt-6 rounded-2xl border border-border bg-white/[0.03] p-5">
+      <section className="mt-6 rounded-2xl border border-border bg-foreground/5 p-5">
         <h3 className="font-semibold">Per-lesson progress</h3>
         <ul className="mt-3 space-y-2">
           {lessonsList.map((l: any) => {
             const p = progressByLesson[l.id];
             const pctSeen = p?.segments_total ? Math.round((p.segments_seen / p.segments_total) * 100) : 0;
             return (
-              <li key={l.id} className="rounded-lg bg-black/30 border border-border p-3">
+              <li key={l.id} className="rounded-lg bg-foreground/5 border border-border p-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-[11px] text-muted-foreground/60">Lesson {l.order_index + 1}</div>
@@ -167,7 +167,7 @@ function StudentDrilldown() {
       </section>
 
       {/* Recent sessions */}
-      <section className="mt-6 rounded-2xl border border-border bg-white/[0.03] p-5">
+      <section className="mt-6 rounded-2xl border border-border bg-foreground/5 p-5">
         <h3 className="font-semibold">Recent study sessions</h3>
         {sessionsList.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground/70">No sessions yet.</p>
@@ -217,22 +217,22 @@ function StudentDrilldown() {
       </section>
 
       {/* Private notes */}
-      <section className="mt-6 rounded-2xl border border-border bg-white/[0.03] p-5">
+      <section className="mt-6 rounded-2xl border border-border bg-foreground/5 p-5">
         <h3 className="font-semibold">Private notes</h3>
         <p className="text-xs text-muted-foreground/70">Only you can see these.</p>
         <div className="mt-3 flex gap-2">
           <input value={newNote} onChange={(e) => setNewNote(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") addNote(); }}
             placeholder="Add a note about this student…"
-            className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-border" />
+            className="flex-1 h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
           <button onClick={addNote} disabled={saving || !newNote.trim()}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50">
+            className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 disabled:opacity-50">
             {saving ? "Saving…" : "Add"}
           </button>
         </div>
         <ul className="mt-4 space-y-2">
           {notesList.map((n: any) => (
-            <li key={n.id} className="rounded-lg bg-black/30 border border-border p-3 flex items-start gap-3">
+            <li key={n.id} className="rounded-lg bg-foreground/5 border border-border p-3 flex items-start gap-3">
               <div className="flex-1">
                 <div className="text-sm whitespace-pre-wrap">{n.body}</div>
                 <div className="text-[11px] text-muted-foreground/60 mt-1">{new Date(n.created_at).toLocaleString()}</div>
@@ -248,7 +248,7 @@ function StudentDrilldown() {
 
 function StatePill({ label, pct, color }: { label: string; pct: number; color: string }) {
   return (
-    <div className="rounded-lg bg-black/30 border border-border p-2 text-center">
+    <div className="rounded-lg bg-foreground/5 border border-border p-2 text-center">
       <div className={`text-lg font-semibold ${color}`}>{pct}%</div>
       <div className="text-[10px] text-muted-foreground/70 uppercase tracking-widest">{label}</div>
     </div>
@@ -257,7 +257,7 @@ function StatePill({ label, pct, color }: { label: string; pct: number; color: s
 
 function ReportMetric({ label, value, tone }: { label: string; value: string; tone: string }) {
   return (
-    <div className="rounded-md bg-white/[0.04] border border-border p-2 text-center">
+    <div className="rounded-md bg-foreground/5 border border-border p-2 text-center">
       <div className={`font-semibold ${tone}`}>{value}</div>
       <div className="mt-0.5 uppercase tracking-widest text-foreground/35">{label}</div>
     </div>

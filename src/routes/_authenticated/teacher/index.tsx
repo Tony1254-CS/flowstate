@@ -73,14 +73,14 @@ function TeacherHome() {
         </div>
         <div className="flex gap-2">
           <button onClick={() => setShowCreate((v) => !v)}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+            className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">
             {showCreate ? "Cancel" : "+ New classroom"}
           </button>
         </div>
       </div>
 
       {showCreate && (
-        <form onSubmit={create} className="rounded-2xl border border-border bg-white/[0.03] p-5 grid gap-3 sm:grid-cols-2">
+        <form onSubmit={create} className="rounded-2xl border border-border bg-foreground/5 p-5 grid gap-3 sm:grid-cols-2">
           {err && (
             <div className="sm:col-span-2 rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-sm text-red-100">
               {err}
@@ -88,16 +88,16 @@ function TeacherHome() {
           )}
           <input required value={title} onChange={(e) => setTitle(e.target.value)}
             placeholder="Classroom name (e.g. Physics 101)"
-            className="h-10 px-3 rounded-lg bg-black/40 border border-border sm:col-span-2" />
+            className="h-10 px-3 rounded-lg bg-foreground/10 border border-border sm:col-span-2" />
           <input value={subject} onChange={(e) => setSubject(e.target.value)}
-            placeholder="Subject" className="h-10 px-3 rounded-lg bg-black/40 border border-border" />
+            placeholder="Subject" className="h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
           <input value={level} onChange={(e) => setLevel(e.target.value)}
-            placeholder="Level" className="h-10 px-3 rounded-lg bg-black/40 border border-border" />
+            placeholder="Level" className="h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
           <textarea value={desc} onChange={(e) => setDesc(e.target.value)}
             placeholder="Description (optional)" rows={3}
-            className="px-3 py-2 rounded-lg bg-black/40 border border-border sm:col-span-2" />
+            className="px-3 py-2 rounded-lg bg-foreground/10 border border-border sm:col-span-2" />
           <button disabled={busy || !title.trim()}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50 sm:col-span-2">
+            className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 disabled:opacity-50 sm:col-span-2">
             {busy ? "Creating…" : "Create classroom"}
           </button>
         </form>
@@ -126,7 +126,7 @@ function TeacherHome() {
         ) : (
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {safeDash.liveNow.slice(0, 9).map((s) => (
-              <div key={s.sessionId} className="rounded-lg bg-black/30 border border-border p-3 flex items-center gap-3">
+              <div key={s.sessionId} className="rounded-lg bg-foreground/5 border border-border p-3 flex items-center gap-3">
                 <StateDot state={s.state} />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium truncate">{s.studentName}</div>
@@ -141,7 +141,7 @@ function TeacherHome() {
 
       {/* Needs your attention */}
       {safeDash.needsAttention.length > 0 && (
-        <section className="rounded-2xl border border-border bg-white/[0.03] p-5">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5">
           <h2 className="font-semibold">Needs your attention</h2>
           <ul className="mt-3 space-y-2">
             {safeDash.needsAttention.map((item, i) => (
@@ -171,7 +171,7 @@ function TeacherHome() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {safeDash.perCourse.map((c) => (
             <Link key={c.id} to="/teacher/courses/$courseId" params={{ courseId: c.id }}
-              className="group rounded-xl border border-border bg-white/[0.03] hover:bg-white/[0.07] hover:border-border p-4 transition-colors">
+              className="group rounded-xl border border-border bg-foreground/5 hover:bg-foreground/10 hover:border-border p-4 transition-colors">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="font-semibold truncate">{c.title}</div>

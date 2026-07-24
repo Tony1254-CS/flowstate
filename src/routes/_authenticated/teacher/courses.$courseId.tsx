@@ -86,7 +86,7 @@ function CoursePage() {
       <div className="max-w-4xl mx-auto p-8 text-muted-foreground">
         <div className="text-red-300 font-medium">Invalid classroom link.</div>
         <button onClick={() => nav({ to: "/teacher" })}
-          className="mt-4 h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+          className="mt-4 h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">
           Back to classrooms
         </button>
       </div>
@@ -99,7 +99,7 @@ function CoursePage() {
         <div className="text-red-300 font-medium">{err}</div>
         <div className="mt-4 flex gap-2">
           <button onClick={() => nav({ to: "/teacher" })}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+            className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">
             Back to classrooms
           </button>
           {timedOut && (
@@ -140,7 +140,7 @@ function CoursePage() {
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live
             </Link>
             <button onClick={togglePublish}
-              className={`h-9 px-4 rounded-lg font-medium ${data.course.is_published ? "bg-foreground/10 text-foreground" : "bg-cyan-400 text-black"}`}>
+              className={`h-9 px-4 rounded-lg font-medium ${data.course.is_published ? "bg-foreground/10 text-foreground" : "bg-cyan-400 text-primary-foreground"}`}>
               {data.course.is_published ? "Unpublish" : "Publish"}
             </button>
           </div>
@@ -233,7 +233,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
       </section>
 
       {/* Sparkline */}
-      <section className="rounded-2xl border border-border bg-white/[0.03] p-5">
+      <section className="rounded-2xl border border-border bg-foreground/5 p-5">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Last 7 days · study minutes</h3>
           <div className="text-xs text-muted-foreground/70">Focus % per day</div>
@@ -251,7 +251,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
       </section>
 
       {/* Hotspots */}
-      <section className="rounded-2xl border border-border bg-white/[0.03] p-5">
+      <section className="rounded-2xl border border-border bg-foreground/5 p-5">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Top confusion hotspots</h3>
           <span className="text-xs text-muted-foreground/60">live synced from student playback</span>
@@ -275,7 +275,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => suggestRewrite(h.segmentId)}
                     disabled={rewriting === h.segmentId}
-                    className="h-8 px-3 rounded-md bg-cyan-400 text-black text-xs font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                    className="h-8 px-3 rounded-md bg-cyan-400 text-primary-foreground text-xs font-semibold hover:bg-cyan-300 disabled:opacity-50">
                     {rewriting === h.segmentId ? "Rewriting…" : "✨ AI Rewrite"}
                   </button>
                 </div>
@@ -286,7 +286,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
       </section>
 
       {ov.heatmap?.length > 0 && (
-        <section className="rounded-2xl border border-border bg-white/[0.03] p-5">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <h3 className="font-semibold">Video attention heatmap</h3>
             <span className="text-xs text-muted-foreground/60">Red windows = confused + overloaded + stressed</span>
@@ -322,7 +322,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
 
       {/* Engagement grid */}
       {ov.grid.rows.length > 0 && (
-        <section className="rounded-2xl border border-border bg-white/[0.03] p-5 overflow-x-auto">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5 overflow-x-auto">
           <h3 className="font-semibold">Engagement grid</h3>
           <p className="text-xs text-muted-foreground/70">Each cell = a student's focus % on a lesson. Empty = not started.</p>
           <table className="mt-4 border-separate border-spacing-1 text-xs">
@@ -361,25 +361,25 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
 
       {/* AI rewrite modal */}
       {preview && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setPreview(null)}>
+        <div className="fixed inset-0 z-50 bg-foreground/70 flex items-center justify-center p-4" onClick={() => setPreview(null)}>
           <div className="max-w-3xl w-full rounded-2xl border border-border bg-[#0f1216] p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold text-lg">AI-suggested rewrite</h3>
             <p className="text-xs text-muted-foreground/70 mt-1">Compare, tweak if you like, then apply.</p>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <div>
                 <div className="text-[11px] uppercase tracking-widest text-muted-foreground/60 mb-1">Original</div>
-                <div className="rounded-lg bg-black/40 border border-border p-3 text-sm text-muted-foreground whitespace-pre-wrap max-h-60 overflow-auto">{preview.original}</div>
+                <div className="rounded-lg bg-foreground/10 border border-border p-3 text-sm text-muted-foreground whitespace-pre-wrap max-h-60 overflow-auto">{preview.original}</div>
               </div>
               <div>
                 <div className="text-[11px] uppercase tracking-widest text-cyan-300 mb-1">Suggested rewrite</div>
                 <textarea value={preview.suggestion} onChange={(e) => setPreview({ ...preview, suggestion: e.target.value })}
-                  className="w-full rounded-lg bg-black/40 border border-cyan-400/30 p-3 text-sm text-foreground h-60" />
+                  className="w-full rounded-lg bg-foreground/10 border border-cyan-400/30 p-3 text-sm text-foreground h-60" />
               </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setPreview(null)} className="h-9 px-4 rounded-lg bg-foreground/10 hover:bg-foreground/10 text-sm">Discard</button>
               <button onClick={applyRewrite} disabled={applying}
-                className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                className="h-9 px-4 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
                 {applying ? "Applying…" : "Apply rewrite"}
               </button>
             </div>
@@ -392,7 +392,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
 
 function MiniKpi({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-xl border border-border bg-white/[0.03] p-4">
+    <div className="rounded-xl border border-border bg-foreground/5 p-4">
       <div className="text-[10px] uppercase tracking-widest text-muted-foreground/70">{label}</div>
       <div className="text-2xl font-semibold mt-1">{value}</div>
     </div>
@@ -414,7 +414,7 @@ function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; 
     <div className="mt-6">
       <div className="flex justify-between items-center">
         <h2 className="font-semibold text-foreground/90">Lessons ({lessons.length})</h2>
-        <button onClick={onAdd} className="h-9 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+        <button onClick={onAdd} className="h-9 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">
           + Add lesson
         </button>
       </div>
@@ -427,7 +427,7 @@ function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; 
         {lessons.map((l) => {
           const st = stats[l.id];
           return (
-            <li key={l.id} className="rounded-lg border border-border bg-white/[0.03] p-3 flex items-center justify-between gap-3">
+            <li key={l.id} className="rounded-lg border border-border bg-foreground/5 p-3 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="text-xs text-muted-foreground/60">#{l.order_index + 1} · {kindLabel(l.kind)}</div>
                 <div className="font-medium truncate">{l.title}</div>
@@ -490,9 +490,9 @@ function StudentsTab({ courseId }: { courseId: string }) {
       )}
       <ul className="grid gap-2">
         {rows?.map((s) => (
-          <li key={s.studentId} className="rounded-lg border border-border bg-white/[0.03] p-3 flex items-center justify-between">
+          <li key={s.studentId} className="rounded-lg border border-border bg-foreground/5 p-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-300 to-cyan-700 flex items-center justify-center text-black text-sm font-bold">
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-300 to-cyan-700 flex items-center justify-center text-primary-foreground text-sm font-bold">
                 {(s.displayName?.[0] ?? "S").toUpperCase()}
               </div>
               <div>
@@ -608,14 +608,14 @@ function AccessTab({ courseId }: { courseId: string }) {
   return (
     <div className="mt-6 space-y-6">
       {/* Payment methods */}
-      <section className="rounded-2xl border border-border bg-white/[0.03] p-5">
+      <section className="rounded-2xl border border-border bg-foreground/5 p-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h3 className="font-semibold">Payment receiving methods</h3>
             <p className="mt-1 text-xs text-muted-foreground/70">Students who don't have a transaction ID yet see these numbers with instructions to send money.</p>
           </div>
           <button onClick={() => { setEditingMethod(null); setShowMethodForm(true); }}
-            className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300">
+            className="h-9 px-4 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold hover:bg-cyan-300">
             + Add method
           </button>
         </div>
@@ -648,16 +648,16 @@ function AccessTab({ courseId }: { courseId: string }) {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
         {/* Transaction IDs (add + bulk import) */}
-        <section className="rounded-2xl border border-border bg-white/[0.03] p-5">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5">
           <h3 className="font-semibold">Approved transaction IDs</h3>
           <p className="mt-1 text-xs text-muted-foreground/70">Students auto-enroll the moment their submitted ID matches any of these.</p>
 
           <form onSubmit={add} className="mt-4 flex gap-2">
             <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)}
               placeholder="Paste transaction ID manually" maxLength={160}
-              className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-border text-sm" />
+              className="flex-1 h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
             <button disabled={saving || transactionId.trim().length < 3}
-              className="h-10 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+              className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold disabled:opacity-50">
               {saving ? "Adding…" : "Add"}
             </button>
           </form>
@@ -678,9 +678,9 @@ function AccessTab({ courseId }: { courseId: string }) {
             <form onSubmit={importFromSheet} className="mt-2 flex gap-2">
               <input value={sheetUrl} onChange={(e) => setSheetUrl(e.target.value)}
                 placeholder="https://docs.google.com/spreadsheets/… (shared)" maxLength={500}
-                className="flex-1 h-9 px-3 rounded-md bg-black/40 border border-border text-xs" />
+                className="flex-1 h-9 px-3 rounded-md bg-foreground/10 border border-border text-xs" />
               <button disabled={importingSheet || !sheetUrl.trim()}
-                className="h-9 px-3 rounded-md bg-cyan-400 text-black text-xs font-semibold disabled:opacity-50">
+                className="h-9 px-3 rounded-md bg-cyan-400 text-primary-foreground text-xs font-semibold disabled:opacity-50">
                 {importingSheet ? "…" : "Import Sheet"}
               </button>
             </form>
@@ -702,7 +702,7 @@ function AccessTab({ courseId }: { courseId: string }) {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-border bg-white/[0.03] p-5">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5">
           <h3 className="font-semibold">Student requests</h3>
           <p className="mt-1 text-xs text-muted-foreground/70">Approved requests are enrolled automatically after a matching transaction ID is found.</p>
           <div className="mt-4 space-y-2 max-h-[500px] overflow-auto pr-1">
@@ -822,13 +822,13 @@ function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: 
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-foreground/70 flex items-center justify-center p-4" onClick={onClose}>
       <form onClick={(e) => e.stopPropagation()} onSubmit={save}
         className="max-w-md w-full rounded-2xl border border-border bg-[#0f1216] p-6 space-y-3">
         <h3 className="font-semibold text-lg">{initial ? "Edit payment method" : "Add payment method"}</h3>
         <label className="text-xs text-muted-foreground block">Provider
           <select value={provider} onChange={(e) => setProvider(e.target.value)}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-border text-sm">
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm">
             <option value="bkash">Bkash</option>
             <option value="nagad">Nagad</option>
             <option value="rocket">Rocket</option>
@@ -841,31 +841,31 @@ function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: 
         </label>
         <label className="text-xs text-muted-foreground block">Account / phone number *
           <input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} required maxLength={120}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-border text-sm font-mono" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm font-mono" />
         </label>
         <label className="text-xs text-muted-foreground block">Account holder name
           <input value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-border text-sm" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
         </label>
         <div className="grid grid-cols-[1fr_100px] gap-2">
           <label className="text-xs text-muted-foreground block">Expected amount
             <input value={expectedAmount} onChange={(e) => setExpectedAmount(e.target.value)} type="number" min="0" step="0.01"
-              className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-border text-sm" />
+              className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
           </label>
           <label className="text-xs text-muted-foreground block">Currency
             <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={6}
-              className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-border text-sm" />
+              className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
           </label>
         </div>
         <label className="text-xs text-muted-foreground block">Instructions
           <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} maxLength={500}
             placeholder="e.g. Send as Personal (not Merchant). Reference: your name."
-            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-border text-sm" />
+            className="mt-1 w-full px-3 py-2 rounded-lg bg-foreground/10 border border-border text-sm" />
         </label>
         {err && <div className="text-xs text-red-400">{err}</div>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="h-9 px-4 rounded-lg bg-foreground/10 hover:bg-foreground/10 text-sm">Cancel</button>
-          <button disabled={saving} className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+          <button disabled={saving} className="h-9 px-4 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold disabled:opacity-50">
             {saving ? "Saving…" : "Save"}
           </button>
         </div>
@@ -906,22 +906,22 @@ function SettingsTab({ course, onChange }: { course: any; onChange: () => void }
       <form onSubmit={save} className="grid gap-3">
         <label className="text-xs text-muted-foreground">Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} required
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-border" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
         </label>
         <label className="text-xs text-muted-foreground">Subject
           <input value={subject} onChange={(e) => setSubject(e.target.value)}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-border" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
         </label>
         <label className="text-xs text-muted-foreground">Level
           <input value={level} onChange={(e) => setLevel(e.target.value)}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-border" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
         </label>
         <label className="text-xs text-muted-foreground">Description
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4}
-            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-border" />
+            className="mt-1 w-full px-3 py-2 rounded-lg bg-foreground/10 border border-border" />
         </label>
         <div className="flex gap-3 items-center">
-          <button className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">Save changes</button>
+          <button className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">Save changes</button>
         </div>
         {msg && <div className="text-sm text-emerald-300">{msg}</div>}
         {err && <div className="text-sm text-red-400">{err}</div>}
@@ -951,7 +951,7 @@ function InsightsTab({ courseId }: { courseId: string }) {
 
   return (
     <div className="mt-6 space-y-6">
-      <div className="rounded-xl border border-border bg-white/[0.03] p-4 text-sm text-muted-foreground">
+      <div className="rounded-xl border border-border bg-foreground/5 p-4 text-sm text-muted-foreground">
         <div className="flex flex-wrap gap-6">
           <div><div className="text-muted-foreground/60">Enrolled students</div><div className="text-foreground text-lg font-semibold">{data.enrollmentCount}</div></div>
           <div><div className="text-muted-foreground/60">Segments with data</div><div className="text-foreground text-lg font-semibold">{data.stats.length}</div></div>
@@ -960,7 +960,7 @@ function InsightsTab({ courseId }: { courseId: string }) {
       </div>
 
       {lessonsWithSegs.map((l: any) => (
-        <div key={l.id} className="rounded-2xl border border-border bg-white/[0.03] p-5">
+        <div key={l.id} className="rounded-2xl border border-border bg-foreground/5 p-5">
           <div className="font-semibold">{l.title}</div>
           <div className="text-xs text-muted-foreground/60 mb-3">{kindLabel(l.kind)}</div>
           <div className="grid gap-1">

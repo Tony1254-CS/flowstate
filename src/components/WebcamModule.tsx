@@ -354,7 +354,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
       className="glass-strong relative overflow-hidden rounded-2xl p-3"
     >
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-black/60">
+      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-foreground/10">
         {!demoMode && (
           <>
             <video ref={videoRef} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
@@ -453,7 +453,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       </div>
 
       {status === "ready" && (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-white/[0.02] px-3 py-2">
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-foreground/5 px-3 py-2">
           <div className="flex items-center gap-3 text-[10px] font-mono text-muted-foreground">
             <span title="Frames per second">
               <span className="text-cyan/80">FPS</span> {fps.toString().padStart(2, "0")}
@@ -473,7 +473,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
               {calibrated ? (
                 <button
                   onClick={resetCalibration}
-                  className="rounded-full border border-border bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
+                  className="rounded-full border border-border bg-foreground/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
                 >
                   Reset
                 </button>

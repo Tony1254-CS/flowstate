@@ -23,7 +23,7 @@ export function LessonUploadModal({
   const [err, setErr] = useState<string | null>(null);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-foreground/70 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="w-full max-w-2xl rounded-2xl border border-border bg-[#0b1016] p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold">Add a lesson</h3>
@@ -33,7 +33,7 @@ export function LessonUploadModal({
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           {(["text","pdf","images","video","youtube"] as Kind[]).map((k) => (
             <button key={k} onClick={() => setKind(k)}
-              className={`px-3 py-1.5 rounded-md ${kind === k ? "bg-cyan-400 text-black" : "bg-foreground/10 text-muted-foreground hover:bg-foreground/10"}`}>
+              className={`px-3 py-1.5 rounded-md ${kind === k ? "bg-cyan-400 text-primary-foreground" : "bg-foreground/10 text-muted-foreground hover:bg-foreground/10"}`}>
               {kindLabel(k)}
             </button>
           ))}
@@ -41,7 +41,7 @@ export function LessonUploadModal({
 
         <input value={title} onChange={(e) => setTitle(e.target.value)}
           placeholder="Lesson title" required
-          className="mt-4 w-full h-10 px-3 rounded-lg bg-black/40 border border-border" />
+          className="mt-4 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
 
         <div className="mt-4">
           {kind === "text" && (
@@ -92,7 +92,7 @@ function TextForm(props: Common) {
       <textarea value={body} onChange={(e) => setBody(e.target.value)} required minLength={20}
         placeholder="Paste your lesson content. It will be split into segments and indexed for the AI tutor."
         rows={10}
-        className="w-full px-3 py-2 rounded-lg bg-black/40 border border-border font-mono text-sm" />
+        className="w-full px-3 py-2 rounded-lg bg-foreground/10 border border-border font-mono text-sm" />
       <SubmitBtn />
     </form>
   );
@@ -117,10 +117,10 @@ function YoutubeForm(props: Common) {
     <form onSubmit={submit}>
       <input required value={url} onChange={(e) => setUrl(e.target.value)}
         placeholder="https://youtube.com/watch?v=…"
-        className="w-full h-10 px-3 rounded-lg bg-black/40 border border-border" />
+        className="w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
       <label className="mt-3 block text-xs text-muted-foreground">Video length (seconds)</label>
       <input type="number" min={30} max={21600} value={duration} onChange={(e) => setDuration(+e.target.value)}
-        className="mt-1 w-40 h-10 px-3 rounded-lg bg-black/40 border border-border" />
+        className="mt-1 w-40 h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
       <SubmitBtn />
     </form>
   );
@@ -228,11 +228,11 @@ function PdfUploadForm(props: Common & { userId: string }) {
           </div>
           <label className="mt-3 block text-xs text-muted-foreground">Page count</label>
           <input type="number" min={1} max={500} value={pageCount} onChange={(e) => setPageCount(+e.target.value)}
-            className="mt-1 w-32 h-10 px-3 rounded-lg bg-black/40 border border-border" />
+            className="mt-1 w-32 h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
           <label className="mt-3 block text-xs text-muted-foreground">Optional per-page notes (one paragraph per page, separated by blank lines)</label>
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={5}
             placeholder="Notes for page 1&#10;&#10;Notes for page 2&#10;&#10;…"
-            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-border text-sm" />
+            className="mt-1 w-full px-3 py-2 rounded-lg bg-foreground/10 border border-border text-sm" />
         </>
       )}
       <SubmitBtn />
@@ -290,7 +290,7 @@ function ImageUploadForm(props: Common & { userId: string }) {
                 <input value={captions[i]} onChange={(e) => {
                   const next = [...captions]; next[i] = e.target.value; setCaptions(next);
                 }} placeholder="Caption (helps the AI tutor)"
-                  className="mt-1 w-full h-8 px-2 rounded bg-black/40 border border-border text-xs" />
+                  className="mt-1 w-full h-8 px-2 rounded bg-foreground/10 border border-border text-xs" />
               </div>
             </div>
           ))}
@@ -303,7 +303,7 @@ function ImageUploadForm(props: Common & { userId: string }) {
 
 function SubmitBtn() {
   return (
-    <button className="mt-4 w-full h-10 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50">
+    <button className="mt-4 w-full h-10 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 disabled:opacity-50">
       Add lesson
     </button>
   );

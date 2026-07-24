@@ -61,7 +61,7 @@ export function AnalyticsSidebar({ session, onExport }: { session: CognitiveSess
                   <span className="text-foreground/80">{d.label}</span>
                   <span className="font-mono text-muted-foreground">{pct.toFixed(0)}%</span>
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/[0.04]">
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-foreground/5">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${pct}%` }}
@@ -97,7 +97,7 @@ export function AnalyticsSidebar({ session, onExport }: { session: CognitiveSess
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-border/60 bg-white/[0.02] p-3">
+    <div className="rounded-xl border border-border/60 bg-foreground/5 p-3">
       <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{label}</p>
       <p className="mt-1 font-mono text-base text-foreground/95">{value}</p>
     </div>

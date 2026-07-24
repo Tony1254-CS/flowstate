@@ -52,9 +52,9 @@ function ClassroomDetail() {
                        : percent > 0 ? "in_progress" : "not_started";
           return (
             <Link key={l.id} to="/learn/lessons/$lessonId" params={{ lessonId: l.id }}
-              className="block rounded-xl border border-border bg-white/[0.03] p-4 hover:border-cyan-300/40 transition-colors">
+              className="block rounded-xl border border-border bg-foreground/5 p-4 hover:border-cyan-300/40 transition-colors">
               <div className="flex items-center gap-4">
-                <div className="w-8 h-8 rounded-full grid place-items-center text-xs font-mono border border-border bg-black/40">
+                <div className="w-8 h-8 rounded-full grid place-items-center text-xs font-mono border border-border bg-foreground/10">
                   {i + 1}
                 </div>
                 <div className="flex-1 min-w-0">

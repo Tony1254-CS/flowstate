@@ -41,7 +41,7 @@ function Onboarding() {
 
       <label className="block mt-8 text-sm text-muted-foreground">Display name</label>
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Priya S."
-        className="mt-1 w-full max-w-sm h-10 px-3 rounded-lg bg-black/30 border border-border" />
+        className="mt-1 w-full max-w-sm h-10 px-3 rounded-lg bg-foreground/5 border border-border" />
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         {[
@@ -50,7 +50,7 @@ function Onboarding() {
         ].map((opt) => (
           <motion.button key={opt.id} whileHover={{ y: -2 }} onClick={() => pick(opt.id)}
             disabled={busy !== null}
-            className="text-left rounded-2xl border border-border bg-white/[0.03] hover:bg-white/[0.06] p-6 disabled:opacity-50">
+            className="text-left rounded-2xl border border-border bg-foreground/5 hover:bg-foreground/10 p-6 disabled:opacity-50">
             <div className="text-lg font-semibold">{opt.title}</div>
             <div className="mt-2 text-sm text-muted-foreground">{opt.body}</div>
             <div className="mt-4 text-cyan-300 text-sm">{busy === opt.id ? "Setting up…" : "Continue →"}</div>

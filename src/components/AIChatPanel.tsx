@@ -186,7 +186,7 @@ export function AIChatPanel({ state, liveState, mode, prefs }: Props) {
 
       <div
         ref={scrollerRef}
-        className="mt-4 max-h-[380px] min-h-[120px] space-y-3 overflow-y-auto rounded-2xl border border-white/8 bg-black/30 p-3"
+        className="mt-4 max-h-[380px] min-h-[120px] space-y-3 overflow-y-auto rounded-2xl border border-border bg-foreground/5 p-3"
       >
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center py-8 text-center">
@@ -204,7 +204,7 @@ export function AIChatPanel({ state, liveState, mode, prefs }: Props) {
                 <button
                   key={s}
                   onClick={() => send(s)}
-                  className="rounded-full border border-border bg-white/[0.03] px-3 py-1.5 text-[11px] text-foreground/80 transition hover:bg-white/[0.06]"
+                  className="rounded-full border border-border bg-foreground/5 px-3 py-1.5 text-[11px] text-foreground/80 transition hover:bg-foreground/10"
                 >
                   {s}
                 </button>
@@ -221,11 +221,11 @@ export function AIChatPanel({ state, liveState, mode, prefs }: Props) {
                 className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
                   m.role === "user"
                     ? "bg-cyan/15 text-foreground"
-                    : "border border-white/8 bg-white/[0.03] text-foreground/90"
+                    : "border border-border bg-foreground/5 text-foreground/90"
                 }`}
               >
                 {m.role === "assistant" ? (
-                  <div className="prose prose-invert prose-sm max-w-none prose-p:my-1.5 prose-pre:my-2 prose-code:text-cyan prose-pre:bg-black/50 prose-pre:border prose-pre:border-white/8">
+                  <div className="prose prose-invert prose-sm max-w-none prose-p:my-1.5 prose-pre:my-2 prose-code:text-cyan prose-pre:bg-foreground/10 prose-pre:border prose-pre:border-border">
                     {m.content ? (
                       <ReactMarkdown>{m.content}</ReactMarkdown>
                     ) : (
@@ -254,7 +254,7 @@ export function AIChatPanel({ state, liveState, mode, prefs }: Props) {
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
           placeholder="Ask your AI tutor anything…"
           disabled={loading}
-          className="w-full flex-1 rounded-2xl border border-white/8 bg-black/30 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none disabled:opacity-60"
+          className="w-full flex-1 rounded-2xl border border-border bg-foreground/5 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none disabled:opacity-60"
         />
         <div className="flex gap-2">
           <button
@@ -268,7 +268,7 @@ export function AIChatPanel({ state, liveState, mode, prefs }: Props) {
           {messages.length > 0 && (
             <button
               onClick={() => { setMessages([]); abortRef.current?.abort(); }}
-              className="inline-flex items-center justify-center rounded-2xl border border-border bg-white/[0.03] px-3 py-3 text-muted-foreground transition hover:text-foreground"
+              className="inline-flex items-center justify-center rounded-2xl border border-border bg-foreground/5 px-3 py-3 text-muted-foreground transition hover:text-foreground"
               title="Clear chat"
               aria-label="Clear chat"
             >
