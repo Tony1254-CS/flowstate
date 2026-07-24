@@ -424,7 +424,7 @@ function LessonPage() {
     ? playback.status ?? (playback.playing ? "playing" : playback.ended ? "ended" : currentSegmentId ? "ready" : "loading")
     : "reading";
   const videoTone = videoStatus === "playing" ? "text-emerald-300"
-    : videoStatus === "ready" ? "text-cyan-300"
+    : videoStatus === "ready" ? "text-primary"
     : videoStatus === "error" ? "text-red-300"
     : videoStatus === "loading" ? "text-amber-300"
     : "text-muted-foreground";
@@ -452,7 +452,7 @@ function LessonPage() {
       {/* Progress bar */}
       <div className="mt-3 flex items-center gap-3">
         <div className="flex-1 h-1.5 rounded-full bg-foreground/10 overflow-hidden">
-          <div className="h-full bg-gradient-to-r from-cyan-400 to-cyan-200 transition-all duration-500"
+          <div className="h-full bg-gradient-to-r from-primary to-primary transition-all duration-500"
             style={{ width: `${percent}%` }} />
         </div>
         <span className="text-[10px] uppercase tracking-widest text-muted-foreground/60">{seenCount}/{totalSegs}</span>
@@ -478,10 +478,10 @@ function LessonPage() {
       )}
 
       {banner && (
-        <div className="mt-4 rounded-xl border border-cyan-300/40 bg-cyan-300/5 p-3 flex items-center justify-between gap-3 flex-wrap">
-          <div className="text-sm text-cyan-100">{banner.text}</div>
+        <div className="mt-4 rounded-xl border border-primary/40 bg-primary/5 p-3 flex items-center justify-between gap-3 flex-wrap">
+          <div className="text-sm text-primary-foreground">{banner.text}</div>
           <div className="flex gap-2">
-            <button onClick={banner.action} className="px-3 py-1.5 rounded bg-cyan-400 text-primary-foreground text-sm font-medium">Yes, help</button>
+            <button onClick={banner.action} className="px-3 py-1.5 rounded bg-primary text-primary-foreground text-sm font-medium">Yes, help</button>
             <button onClick={() => setBanner(null)} className="px-3 py-1.5 rounded bg-foreground/10 text-sm">No thanks</button>
           </div>
         </div>
@@ -559,7 +559,7 @@ function LessonPage() {
               <SensorMetric label="Video" value={videoStatus} tone={videoTone} />
               <SensorMetric label="Tracking" value={trackingActive ? "active" : "paused"} tone={trackingActive ? "text-emerald-300" : "text-amber-300"} />
               <SensorMetric label="Face" value={demoMode ? "demo" : perf.faceFound ? "detected" : cameraOn ? "searching" : "off"} tone={demoMode || perf.faceFound ? "text-emerald-300" : "text-amber-300"} />
-              <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-cyan-300" : "text-muted-foreground"} />
+              <SensorMetric label="Samples" value={`${samplesCaptured}`} tone={samplesCaptured > 0 ? "text-primary" : "text-muted-foreground"} />
               <SensorMetric label="State" value={instantState} tone={instantState === "focused" ? "text-emerald-300" : instantState === "stressed" ? "text-violet-300" : instantState === "overloaded" ? "text-amber-300" : "text-red-300"} />
             </div>
             {lastFlushAt && <div className="mt-2 text-[11px] text-foreground/35">Last report sync {new Date(lastFlushAt).toLocaleTimeString()}</div>}
@@ -579,7 +579,7 @@ function LessonPage() {
             <div className="mt-3 flex-1 overflow-y-auto space-y-3 pr-1" style={{ maxHeight: 360 }}>
               {chat.length === 0 && <div className="text-sm text-muted-foreground/70">Ask anything about this lesson. I'll cite course material.</div>}
               {chat.map((m, i) => (
-                <div key={i} className={`text-sm rounded-lg p-3 ${m.role === "user" ? "bg-cyan-400/10 text-cyan-50" : "bg-foreground/5 text-foreground/85"}`}>
+                <div key={i} className={`text-sm rounded-lg p-3 ${m.role === "user" ? "bg-primary/10 text-cyan-50" : "bg-foreground/5 text-foreground/85"}`}>
                   <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60 mb-1">{m.role}</div>
                   <div className="whitespace-pre-wrap">{m.content}</div>
                 </div>
@@ -591,7 +591,7 @@ function LessonPage() {
               className="mt-3 flex gap-2">
               <input value={inp} onChange={(e) => setInp(e.target.value)} placeholder="Ask about this lesson…"
                 className="flex-1 h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
-              <button disabled={tutorBusy || !inp.trim()} className="h-10 px-3 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold disabled:opacity-50">
+              <button disabled={tutorBusy || !inp.trim()} className="h-10 px-3 rounded-lg bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
                 Ask
               </button>
             </form>
@@ -645,7 +645,7 @@ function TeacherPreviewPage({ lessonId }: { lessonId: string }) {
           <div className="text-xs text-muted-foreground/60 uppercase tracking-widest">{data.lesson.courses?.title}</div>
           <h1 className="text-2xl font-semibold">{data.lesson.title}</h1>
         </div>
-        <div className="px-3 py-1.5 rounded-full text-xs font-medium border border-cyan-300/40 text-cyan-200 bg-cyan-300/5">
+        <div className="px-3 py-1.5 rounded-full text-xs font-medium border border-primary/40 text-primary bg-primary/5">
           Teacher preview · no attention tracking
         </div>
       </div>
@@ -695,7 +695,7 @@ function TextView({ segments, onSegment }: { segments: any[]; onSegment: (id: st
         <section key={seg.id}
           ref={(el) => { if (el) refs.current.set(seg.id, el); }}
           data-segment-id={seg.id}
-          className={`py-4 border-l-2 pl-4 my-2 transition-colors ${active === seg.id ? "border-cyan-300 bg-cyan-300/[0.03]" : "border-border/60"}`}>
+          className={`py-4 border-l-2 pl-4 my-2 transition-colors ${active === seg.id ? "border-primary bg-primary/[0.03]" : "border-border/60"}`}>
           <div className="text-[10px] uppercase tracking-widest text-foreground/30">#{seg.order_index + 1}</div>
           <p className="mt-1 whitespace-pre-wrap text-foreground/85">{seg.text}</p>
         </section>
@@ -934,7 +934,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
               className="absolute inset-0 grid place-items-center bg-foreground/10 text-foreground transition hover:bg-foreground/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
               aria-label={status === "paused" ? "Resume lesson video" : "Start lesson video"}
             >
-              <span className="rounded-full border border-cyan-200/60 bg-cyan-300 px-6 py-2.5 text-sm font-semibold uppercase tracking-widest text-primary-foreground shadow-lg shadow-cyan-500/20">
+              <span className="rounded-full border border-primary/60 bg-primary px-6 py-2.5 text-sm font-semibold uppercase tracking-widest text-primary-foreground shadow-lg shadow-cyan-500/20">
                 ▶ {status === "paused" ? "Resume video" : "Start video"}
               </span>
             </button>
@@ -957,7 +957,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
             type="button"
             onClick={play}
             disabled={status === "loading" || status === "error"}
-            className="rounded bg-cyan-300 px-3 py-1 font-semibold uppercase tracking-widest text-primary-foreground hover:brightness-110 disabled:opacity-40"
+            className="rounded bg-primary px-3 py-1 font-semibold uppercase tracking-widest text-primary-foreground hover:brightness-110 disabled:opacity-40"
             aria-label={status === "paused" ? "Resume lesson video" : "Play lesson video"}
           >
             ▶ {status === "paused" ? "Resume" : "Play"}
@@ -976,9 +976,9 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
           {playerError}
         </div>
       )}
-      <div className="rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3">
+      <div className="rounded-lg border border-primary/20 bg-primary/[0.04] p-3">
         <div className="flex items-center justify-between gap-3 text-xs">
-          <span className="uppercase tracking-widest text-cyan-200">Auto-synced segment</span>
+          <span className="uppercase tracking-widest text-primary">Auto-synced segment</span>
           <span className="font-mono text-muted-foreground">{fmt(currentTime)}</span>
         </div>
         <div className="mt-2 text-sm text-foreground/80">
@@ -1068,9 +1068,9 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback, onContr
         onPlayback({ playing: false, currentTime, status: "error" });
       }} className="w-full rounded-lg border border-border aspect-video bg-black" />
       <VideoStatusStrip status={status} detail="time synced" />
-      <div className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3 text-xs text-muted-foreground">
+      <div className="mt-3 rounded-lg border border-primary/20 bg-primary/[0.04] p-3 text-xs text-muted-foreground">
         <div className="flex items-center justify-between gap-3">
-          <span className="uppercase tracking-widest text-cyan-200">Auto-synced window</span>
+          <span className="uppercase tracking-widest text-primary">Auto-synced window</span>
           <span className="font-mono text-muted-foreground">{fmt(currentTime)}</span>
         </div>
         <div className="mt-2">
@@ -1083,7 +1083,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback, onContr
 
 function VideoStatusStrip({ status, detail, onPrimaryAction }: { status: VideoStatus; detail: string; onPrimaryAction?: () => void }) {
   const tone = status === "playing" ? "bg-emerald-400 text-primary-foreground"
-    : status === "ready" ? "bg-cyan-300 text-primary-foreground"
+    : status === "ready" ? "bg-primary text-primary-foreground"
     : status === "error" ? "bg-red-400 text-primary-foreground"
     : status === "loading" ? "bg-amber-300 text-primary-foreground"
     : "bg-foreground/10 text-foreground/75";

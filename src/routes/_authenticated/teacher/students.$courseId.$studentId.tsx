@@ -61,7 +61,7 @@ function StudentDrilldown() {
       </Link>
 
       <div className="mt-3 flex items-center gap-4">
-        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-cyan-300 to-cyan-700 flex items-center justify-center text-primary-foreground text-2xl font-bold">
+        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-primary to-primary flex items-center justify-center text-primary-foreground text-2xl font-bold">
           {(data.student.displayName?.[0] ?? "S").toUpperCase()}
         </div>
         <div>
@@ -93,7 +93,7 @@ function StudentDrilldown() {
       </section>
 
       {/* Automatic report */}
-      <section className="mt-6 rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.035] p-5">
+      <section className="mt-6 rounded-2xl border border-primary/20 bg-primary/[0.035] p-5">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h3 className="font-semibold">Automatic attention report</h3>
@@ -111,7 +111,7 @@ function StudentDrilldown() {
               <div key={seg.segmentId} className="rounded-lg border border-border bg-foreground/5 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-[11px] uppercase tracking-widest text-cyan-200">{seg.lessonTitle} · {seg.label}</div>
+                    <div className="text-[11px] uppercase tracking-widest text-primary">{seg.lessonTitle} · {seg.label}</div>
                     <div className="mt-1 text-sm text-foreground/80 line-clamp-2">{seg.preview || "Untitled segment"}</div>
                   </div>
                   <div className="text-right shrink-0">
@@ -157,7 +157,7 @@ function StudentDrilldown() {
                 </div>
                 {p && (
                   <div className="mt-2 h-1.5 rounded-full bg-foreground/10 overflow-hidden">
-                    <div className="h-full bg-cyan-400" style={{ width: `${pctSeen}%` }} />
+                    <div className="h-full bg-primary" style={{ width: `${pctSeen}%` }} />
                   </div>
                 )}
               </li>
@@ -226,7 +226,7 @@ function StudentDrilldown() {
             placeholder="Add a note about this student…"
             className="flex-1 h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
           <button onClick={addNote} disabled={saving || !newNote.trim()}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 disabled:opacity-50">
+            className="h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary disabled:opacity-50">
             {saving ? "Saving…" : "Add"}
           </button>
         </div>

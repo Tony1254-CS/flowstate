@@ -86,7 +86,7 @@ function CoursePage() {
       <div className="max-w-4xl mx-auto p-8 text-muted-foreground">
         <div className="text-red-300 font-medium">Invalid classroom link.</div>
         <button onClick={() => nav({ to: "/teacher" })}
-          className="mt-4 h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">
+          className="mt-4 h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">
           Back to classrooms
         </button>
       </div>
@@ -99,7 +99,7 @@ function CoursePage() {
         <div className="text-red-300 font-medium">{err}</div>
         <div className="mt-4 flex gap-2">
           <button onClick={() => nav({ to: "/teacher" })}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">
+            className="h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">
             Back to classrooms
           </button>
           {timedOut && (
@@ -131,7 +131,7 @@ function CoursePage() {
           <p className="text-muted-foreground mt-1">{data.course.description}</p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <div className="rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] px-3 py-2 text-xs text-cyan-100">
+          <div className="rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2 text-xs text-primary-foreground">
             Access is transaction-verified from the Payments tab.
           </div>
           <div className="flex gap-2">
@@ -140,7 +140,7 @@ function CoursePage() {
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live
             </Link>
             <button onClick={togglePublish}
-              className={`h-9 px-4 rounded-lg font-medium ${data.course.is_published ? "bg-foreground/10 text-foreground" : "bg-cyan-400 text-primary-foreground"}`}>
+              className={`h-9 px-4 rounded-lg font-medium ${data.course.is_published ? "bg-foreground/10 text-foreground" : "bg-primary text-primary-foreground"}`}>
               {data.course.is_published ? "Unpublish" : "Publish"}
             </button>
           </div>
@@ -150,7 +150,7 @@ function CoursePage() {
       <div className="mt-6 flex gap-2 border-b border-border overflow-x-auto">
         {(["overview", "lessons", "students", "access", "insights", "settings"] as Tab[]).map((t) => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm border-b-2 -mb-px whitespace-nowrap ${tab === t ? "border-cyan-300 text-foreground" : "border-transparent text-muted-foreground/70 hover:text-foreground/80"}`}>
+            className={`px-4 py-2 text-sm border-b-2 -mb-px whitespace-nowrap ${tab === t ? "border-primary text-foreground" : "border-transparent text-muted-foreground/70 hover:text-foreground/80"}`}>
             {tabLabel(t)}
           </button>
         ))}
@@ -242,7 +242,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
           {ov.sparkline.map((d: any, i: number) => (
             <div key={i} className="flex-1 flex flex-col items-center gap-1">
               <div className="text-[9px] text-muted-foreground/70">{d.focusPct}%</div>
-              <div className="w-full rounded-t bg-gradient-to-t from-cyan-500 to-cyan-300"
+              <div className="w-full rounded-t bg-gradient-to-t from-primary to-primary"
                    style={{ height: `${(d.minutes / maxMin) * 90}%`, minHeight: 2 }} />
               <div className="text-[10px] text-muted-foreground/60">{d.day.slice(5)}</div>
             </div>
@@ -275,7 +275,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => suggestRewrite(h.segmentId)}
                     disabled={rewriting === h.segmentId}
-                    className="h-8 px-3 rounded-md bg-cyan-400 text-primary-foreground text-xs font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                    className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary disabled:opacity-50">
                     {rewriting === h.segmentId ? "Rewriting…" : "✨ AI Rewrite"}
                   </button>
                 </div>
@@ -371,15 +371,15 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
                 <div className="rounded-lg bg-foreground/10 border border-border p-3 text-sm text-muted-foreground whitespace-pre-wrap max-h-60 overflow-auto">{preview.original}</div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-widest text-cyan-300 mb-1">Suggested rewrite</div>
+                <div className="text-[11px] uppercase tracking-widest text-primary mb-1">Suggested rewrite</div>
                 <textarea value={preview.suggestion} onChange={(e) => setPreview({ ...preview, suggestion: e.target.value })}
-                  className="w-full rounded-lg bg-foreground/10 border border-cyan-400/30 p-3 text-sm text-foreground h-60" />
+                  className="w-full rounded-lg bg-foreground/10 border border-primary/30 p-3 text-sm text-foreground h-60" />
               </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setPreview(null)} className="h-9 px-4 rounded-lg bg-foreground/10 hover:bg-foreground/10 text-sm">Discard</button>
               <button onClick={applyRewrite} disabled={applying}
-                className="h-9 px-4 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary disabled:opacity-50">
                 {applying ? "Applying…" : "Apply rewrite"}
               </button>
             </div>
@@ -414,7 +414,7 @@ function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; 
     <div className="mt-6">
       <div className="flex justify-between items-center">
         <h2 className="font-semibold text-foreground/90">Lessons ({lessons.length})</h2>
-        <button onClick={onAdd} className="h-9 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">
+        <button onClick={onAdd} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">
           + Add lesson
         </button>
       </div>
@@ -442,7 +442,7 @@ function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; 
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <Link to="/learn/lessons/$lessonId" params={{ lessonId: l.id }} className="text-xs text-cyan-300 hover:text-cyan-100">
+                <Link to="/learn/lessons/$lessonId" params={{ lessonId: l.id }} className="text-xs text-primary hover:text-primary-foreground">
                   Preview
                 </Link>
                 <button onClick={() => remove(l.id)} className="text-xs text-muted-foreground/60 hover:text-red-400">Delete</button>
@@ -492,7 +492,7 @@ function StudentsTab({ courseId }: { courseId: string }) {
         {rows?.map((s) => (
           <li key={s.studentId} className="rounded-lg border border-border bg-foreground/5 p-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-300 to-cyan-700 flex items-center justify-center text-primary-foreground text-sm font-bold">
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-primary flex items-center justify-center text-primary-foreground text-sm font-bold">
                 {(s.displayName?.[0] ?? "S").toUpperCase()}
               </div>
               <div>
@@ -510,7 +510,7 @@ function StudentsTab({ courseId }: { courseId: string }) {
             </div>
             <div className="flex items-center gap-3">
               <Link to="/teacher/students/$courseId/$studentId" params={{ courseId, studentId: s.studentId }}
-                className="text-xs text-cyan-300 hover:underline">View progress →</Link>
+                className="text-xs text-primary hover:underline">View progress →</Link>
               <button onClick={() => remove(s.studentId)} className="text-xs text-muted-foreground/60 hover:text-red-400">Remove</button>
             </div>
           </li>
@@ -615,7 +615,7 @@ function AccessTab({ courseId }: { courseId: string }) {
             <p className="mt-1 text-xs text-muted-foreground/70">Students who don't have a transaction ID yet see these numbers with instructions to send money.</p>
           </div>
           <button onClick={() => { setEditingMethod(null); setShowMethodForm(true); }}
-            className="h-9 px-4 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold hover:bg-cyan-300">
+            className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary">
             + Add method
           </button>
         </div>
@@ -627,14 +627,14 @@ function AccessTab({ courseId }: { courseId: string }) {
             <div key={m.id} className="rounded-lg border border-border bg-foreground/5 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">{m.provider}</div>
+                  <div className="text-[10px] uppercase tracking-widest text-primary/80">{m.provider}</div>
                   <div className="font-mono text-sm text-foreground/90 truncate">{m.account_number}</div>
                   {m.account_name && <div className="text-xs text-muted-foreground/70 truncate">{m.account_name}</div>}
                   {m.expected_amount && <div className="text-xs text-amber-300 mt-0.5">Send {m.currency ?? "BDT"} {m.expected_amount}</div>}
                   {m.instructions && <div className="text-xs text-muted-foreground/70 mt-1">{m.instructions}</div>}
                 </div>
                 <div className="flex flex-col gap-1 shrink-0">
-                  <button onClick={() => { setEditingMethod(m); setShowMethodForm(true); }} className="text-xs text-cyan-300 hover:underline">Edit</button>
+                  <button onClick={() => { setEditingMethod(m); setShowMethodForm(true); }} className="text-xs text-primary hover:underline">Edit</button>
                   <button onClick={() => removeMethod(m.id)} className="text-xs text-muted-foreground/60 hover:text-red-300">Remove</button>
                 </div>
               </div>
@@ -657,14 +657,14 @@ function AccessTab({ courseId }: { courseId: string }) {
               placeholder="Paste transaction ID manually" maxLength={160}
               className="flex-1 h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
             <button disabled={saving || transactionId.trim().length < 3}
-              className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold disabled:opacity-50">
+              className="h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
               {saving ? "Adding…" : "Add"}
             </button>
           </form>
 
           {/* Bulk import */}
-          <div className="mt-5 rounded-lg border border-dashed border-cyan-400/25 bg-cyan-400/[0.03] p-3">
-            <div className="text-xs font-semibold text-cyan-200">Bulk import</div>
+          <div className="mt-5 rounded-lg border border-dashed border-primary/25 bg-primary/[0.03] p-3">
+            <div className="text-xs font-semibold text-primary">Bulk import</div>
             <p className="mt-1 text-[11px] text-muted-foreground/70">Excel / CSV or a shared Google Sheet. Detects columns named transaction_id, trx_id, txn, reference, etc.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button onClick={() => fileRef.current?.click()} disabled={importing}
@@ -680,7 +680,7 @@ function AccessTab({ courseId }: { courseId: string }) {
                 placeholder="https://docs.google.com/spreadsheets/… (shared)" maxLength={500}
                 className="flex-1 h-9 px-3 rounded-md bg-foreground/10 border border-border text-xs" />
               <button disabled={importingSheet || !sheetUrl.trim()}
-                className="h-9 px-3 rounded-md bg-cyan-400 text-primary-foreground text-xs font-semibold disabled:opacity-50">
+                className="h-9 px-3 rounded-md bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50">
                 {importingSheet ? "…" : "Import Sheet"}
               </button>
             </form>
@@ -865,7 +865,7 @@ function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: 
         {err && <div className="text-xs text-red-400">{err}</div>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="h-9 px-4 rounded-lg bg-foreground/10 hover:bg-foreground/10 text-sm">Cancel</button>
-          <button disabled={saving} className="h-9 px-4 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold disabled:opacity-50">
+          <button disabled={saving} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
             {saving ? "Saving…" : "Save"}
           </button>
         </div>
@@ -921,7 +921,7 @@ function SettingsTab({ course, onChange }: { course: any; onChange: () => void }
             className="mt-1 w-full px-3 py-2 rounded-lg bg-foreground/10 border border-border" />
         </label>
         <div className="flex gap-3 items-center">
-          <button className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">Save changes</button>
+          <button className="h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">Save changes</button>
         </div>
         {msg && <div className="text-sm text-emerald-300">{msg}</div>}
         {err && <div className="text-sm text-red-400">{err}</div>}

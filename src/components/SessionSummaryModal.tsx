@@ -34,7 +34,7 @@ export function SessionSummaryModal({ sessionId, onClose }: { sessionId: string;
         {!data && !err && <div className="text-muted-foreground text-sm py-8 text-center">Analyzing your session…</div>}
         {data && (
           <>
-            <div className="text-[10px] uppercase tracking-widest text-cyan-300/70">Session complete</div>
+            <div className="text-[10px] uppercase tracking-widest text-primary/70">Session complete</div>
             <h2 className="text-2xl font-semibold mt-1">
               {data.durMin > 0 ? `Great ${data.durMin}-min session` : "Session recorded"}
             </h2>
@@ -55,7 +55,7 @@ export function SessionSummaryModal({ sessionId, onClose }: { sessionId: string;
             </div>
 
             <div className="mt-4 h-2 rounded-full bg-foreground/10 overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-300"
+              <div className="h-full bg-gradient-to-r from-primary to-emerald-300"
                 style={{ width: `${Math.round(data.focusRate * 100)}%` }} />
             </div>
 
@@ -79,7 +79,7 @@ export function SessionSummaryModal({ sessionId, onClose }: { sessionId: string;
                 <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60 mb-2">Unlocked</div>
                 <div className="flex flex-wrap gap-1.5">
                   {data.unlockedAchievements.map((a: any) => (
-                    <span key={a.code} className="text-xs px-2 py-1 rounded-full border border-cyan-300/30 bg-cyan-300/10">
+                    <span key={a.code} className="text-xs px-2 py-1 rounded-full border border-primary/30 bg-primary/10">
                       {BADGE_LABEL[a.code] ?? a.code}
                     </span>
                   ))}
@@ -91,7 +91,7 @@ export function SessionSummaryModal({ sessionId, onClose }: { sessionId: string;
               <button onClick={onClose}
                 className="flex-1 h-10 rounded-lg bg-foreground/10 hover:bg-foreground/10 text-sm">Close</button>
               <Link to="/learn/review" onClick={onClose}
-                className="flex-1 h-10 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold grid place-items-center">
+                className="flex-1 h-10 rounded-lg bg-primary text-primary-foreground text-sm font-semibold grid place-items-center">
                 Review pack →
               </Link>
             </div>

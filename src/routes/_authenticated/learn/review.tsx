@@ -46,7 +46,7 @@ function ReviewPage() {
     <div className="max-w-2xl mx-auto p-8 text-center">
       <div className="text-red-400 mb-4">{err}</div>
       <div className="flex justify-center gap-3">
-        <button onClick={() => setReloadTick((t) => t + 1)} className="px-4 py-2 rounded-lg bg-cyan-400 text-primary-foreground font-semibold">Retry</button>
+        <button onClick={() => setReloadTick((t) => t + 1)} className="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold">Retry</button>
         <Link to="/learn" className="px-4 py-2 rounded-lg border border-border hover:bg-foreground/5">Back to dashboard</Link>
       </div>
     </div>
@@ -58,7 +58,7 @@ function ReviewPage() {
         <div className="text-5xl">🎉</div>
         <h1 className="text-2xl font-semibold mt-3">Nothing to review — you're all caught up!</h1>
         <p className="text-muted-foreground mt-2">New review items appear when the sensor catches you struggling.</p>
-        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-cyan-400 text-primary-foreground font-semibold">Back to dashboard</Link>
+        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold">Back to dashboard</Link>
       </div>
     );
   }
@@ -70,7 +70,7 @@ function ReviewPage() {
         <div className="text-5xl">✨</div>
         <h1 className="text-2xl font-semibold mt-3">Review complete</h1>
         <p className="text-muted-foreground mt-2">{done} segment{done === 1 ? "" : "s"} reviewed. Come back tomorrow.</p>
-        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-cyan-400 text-primary-foreground font-semibold">Back to dashboard</Link>
+        <Link to="/learn" className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold">Back to dashboard</Link>
       </div>
     );
   }
@@ -112,7 +112,7 @@ function ReviewPage() {
         <div className="mt-3 whitespace-pre-wrap text-foreground/90 leading-relaxed">{cur.segment?.text}</div>
 
         {hint && (
-          <div className="mt-4 rounded-lg border border-cyan-300/25 bg-cyan-300/5 p-3 text-sm text-cyan-50 whitespace-pre-wrap">
+          <div className="mt-4 rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm text-cyan-50 whitespace-pre-wrap">
             {hint}
           </div>
         )}

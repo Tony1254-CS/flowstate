@@ -67,13 +67,13 @@ function TeacherHome() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <div className="text-xs uppercase tracking-widest text-cyan-300">Teacher command center</div>
+          <div className="text-xs uppercase tracking-widest text-primary">Teacher command center</div>
           <h1 className="text-3xl font-semibold">Welcome back</h1>
           <p className="text-muted-foreground mt-1">Everything happening across your classrooms — live.</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => setShowCreate((v) => !v)}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300">
+            className="h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">
             {showCreate ? "Cancel" : "+ New classroom"}
           </button>
         </div>
@@ -97,7 +97,7 @@ function TeacherHome() {
             placeholder="Description (optional)" rows={3}
             className="px-3 py-2 rounded-lg bg-foreground/10 border border-border sm:col-span-2" />
           <button disabled={busy || !title.trim()}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 disabled:opacity-50 sm:col-span-2">
+            className="h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary disabled:opacity-50 sm:col-span-2">
             {busy ? "Creating…" : "Create classroom"}
           </button>
         </form>
@@ -152,7 +152,7 @@ function TeacherHome() {
                 <span className="text-foreground/80 flex-1">{item.message}</span>
                 {item.courseId && (
                   <Link to="/teacher/courses/$courseId" params={{ courseId: item.courseId }}
-                    className="text-cyan-300 hover:underline whitespace-nowrap">Open →</Link>
+                    className="text-primary hover:underline whitespace-nowrap">Open →</Link>
                 )}
               </li>
             ))}
@@ -165,7 +165,7 @@ function TeacherHome() {
         <h2 className="font-semibold mb-3">Your classrooms ({safeDash.courses.length})</h2>
         {safeDash.perCourse.length === 0 && (
           <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground/70">
-            No classrooms yet. Click <span className="text-cyan-300">+ New classroom</span> to publish your first lesson.
+            No classrooms yet. Click <span className="text-primary">+ New classroom</span> to publish your first lesson.
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -203,7 +203,7 @@ function TeacherHome() {
 
 function Kpi({ label, value, accent }: { label: string; value: number | string; accent: string }) {
   const map: Record<string, string> = {
-    cyan: "from-cyan-400/20 to-cyan-400/5 text-cyan-200 border-cyan-400/20",
+    cyan: "from-primary/20 to-primary/5 text-primary border-primary/20",
     blue: "from-blue-400/20 to-blue-400/5 text-blue-200 border-blue-400/20",
     emerald: "from-emerald-400/20 to-emerald-400/5 text-emerald-200 border-emerald-400/20",
     amber: "from-amber-400/20 to-amber-400/5 text-amber-200 border-amber-400/20",

@@ -98,16 +98,16 @@ function LearnHome() {
       <div className="grid md:grid-cols-[1.6fr_1fr] gap-4">
         {continueCard ? (
           <Link to="/learn/lessons/$lessonId" params={{ lessonId: continueCard.lesson.id }}
-            className="rounded-2xl border border-cyan-300/25 bg-gradient-to-br from-cyan-500/[0.08] via-transparent to-transparent p-5 hover:border-cyan-300/50 transition-all group">
-            <div className="text-[10px] uppercase tracking-widest text-cyan-300/70">Continue learning</div>
+            className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.08] via-transparent to-transparent p-5 hover:border-primary/50 transition-all group">
+            <div className="text-[10px] uppercase tracking-widest text-primary/70">Continue learning</div>
             <div className="mt-1 text-xs text-muted-foreground/70">{continueCard.courseTitle}</div>
             <div className="mt-1 text-xl font-semibold">{continueCard.lesson.title}</div>
             <div className="mt-4 h-2 rounded-full bg-foreground/10 overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-cyan-400 to-cyan-200" style={{ width: `${continueCard.percent}%` }} />
+              <div className="h-full bg-gradient-to-r from-primary to-primary" style={{ width: `${continueCard.percent}%` }} />
             </div>
             <div className="mt-2 flex items-center justify-between text-sm">
               <span className="text-muted-foreground">{continueCard.percent}% complete</span>
-              <span className="text-cyan-300 group-hover:translate-x-0.5 transition-transform">Resume →</span>
+              <span className="text-primary group-hover:translate-x-0.5 transition-transform">Resume →</span>
             </div>
           </Link>
         ) : (
@@ -127,7 +127,7 @@ function LearnHome() {
           <div className="mt-4 flex items-end justify-between gap-1 h-14">
             {sparkline.map((d: any) => (
               <div key={d.day} className="flex-1 flex flex-col items-center gap-1">
-                <div className="w-full rounded-t bg-cyan-400/70"
+                <div className="w-full rounded-t bg-primary/70"
                   style={{ height: `${(d.minutes / maxMin) * 100}%`, minHeight: 2 }}
                   title={`${d.day}: ${d.minutes} min`} />
                 <div className="text-[9px] text-muted-foreground/60">{d.day.slice(-2)}</div>
@@ -140,16 +140,16 @@ function LearnHome() {
       {/* Review + join */}
       <div className="grid md:grid-cols-[1fr_1fr] gap-4">
         <ReviewCard count={reviewCount} />
-        <section className="rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/[0.06] to-transparent p-5 flex flex-col justify-between">
+        <section className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.06] to-transparent p-5 flex flex-col justify-between">
           <div>
-            <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">Join a classroom</div>
+            <div className="text-[10px] uppercase tracking-widest text-primary/80">Join a classroom</div>
             <div className="mt-2 text-lg font-semibold">Enroll with a payment transaction ID</div>
             <p className="text-xs text-foreground/55 mt-1">
               Search your teacher, then submit your payment transaction ID for verified enrollment.
             </p>
           </div>
           <button onClick={() => setJoinOpen(true)}
-            className="mt-4 h-11 px-5 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 self-start">
+            className="mt-4 h-11 px-5 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary self-start">
             Join classroom →
           </button>
           {joinMsg && <div className="mt-3 text-xs text-emerald-300">{joinMsg}</div>}
@@ -168,19 +168,19 @@ function LearnHome() {
           <div className="grid md:grid-cols-2 gap-3">
             {classrooms.map((c: any) => (
               <Link key={c.course.id} to="/learn/classrooms/$courseId" params={{ courseId: c.course.id }}
-                className="rounded-2xl border border-border bg-foreground/5 p-4 hover:border-cyan-300/40 transition-colors block">
+                className="rounded-2xl border border-border bg-foreground/5 p-4 hover:border-primary/40 transition-colors block">
                 <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">
                   {c.course.subject || ""}{c.course.level && ` · ${c.course.level}`}
                 </div>
                 <div className="font-semibold mt-0.5">{c.course.title}</div>
                 <div className="text-xs text-muted-foreground/70">by {c.course.teacher_name ?? "Instructor"}</div>
                 <div className="mt-3 h-1.5 rounded-full bg-foreground/10 overflow-hidden">
-                  <div className="h-full bg-cyan-400"
+                  <div className="h-full bg-primary"
                     style={{ width: `${c.totalLessons > 0 ? (c.completedLessons / c.totalLessons) * 100 : 0}%` }} />
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                   <span>{c.completedLessons} / {c.totalLessons} lessons</span>
-                  {c.avgFocus != null && <span className="text-cyan-300">Focus {Math.round(c.avgFocus * 100)}%</span>}
+                  {c.avgFocus != null && <span className="text-primary">Focus {Math.round(c.avgFocus * 100)}%</span>}
                 </div>
               </Link>
             ))}
@@ -285,10 +285,10 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="max-w-xl w-full rounded-2xl border border-cyan-400/20 bg-card p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="max-w-xl w-full rounded-2xl border border-primary/20 bg-card p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">
+            <div className="text-[10px] uppercase tracking-widest text-primary/80">
               {step === "search" ? "Step 1 · Find classroom" : step === "hasTx" ? "Step 2 · Verification" : step === "pay" ? "Payment details" : "Enter transaction ID"}
             </div>
             <h3 className="text-lg font-semibold mt-0.5">
@@ -302,7 +302,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
         </div>
 
         {selected && step !== "search" && (
-          <div className="mt-3 rounded-lg border border-cyan-400/15 bg-cyan-400/[0.04] p-2 text-xs">
+          <div className="mt-3 rounded-lg border border-primary/15 bg-primary/[0.04] p-2 text-xs">
             <span className="text-muted-foreground/70">Classroom:</span> <span className="font-medium">{selected.title}</span>
             <span className="text-muted-foreground/60"> · by {selected.teacher_name ?? "Instructor"}</span>
           </div>
@@ -315,7 +315,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
                 placeholder="Search teacher name or classroom" maxLength={80}
                 className="flex-1 h-11 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
               <button disabled={busy || query.trim().length < 2}
-                className="h-11 px-5 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                className="h-11 px-5 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary disabled:opacity-50">
                 {busy ? "…" : "Search"}
               </button>
             </form>
@@ -323,7 +323,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
               <div className="mt-3 grid gap-2 max-h-72 overflow-auto pr-1">
                 {results.map((r) => (
                   <button key={r.id} type="button" onClick={() => pick(r)}
-                    className="text-left rounded-lg border border-border bg-foreground/5 hover:border-cyan-300/40 p-3">
+                    className="text-left rounded-lg border border-border bg-foreground/5 hover:border-primary/40 p-3">
                     <div className="font-medium">{r.title}</div>
                     <div className="text-xs text-muted-foreground/70">by {r.teacher_name ?? "Instructor"}{r.subject && ` · ${r.subject}`}</div>
                   </button>
@@ -336,7 +336,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
         {step === "hasTx" && (
           <div className="mt-5 grid grid-cols-2 gap-3">
             <button onClick={() => setStep("enterTx")}
-              className="rounded-xl border border-cyan-300/40 bg-cyan-400/[0.06] hover:bg-cyan-400/[0.12] p-5 text-left">
+              className="rounded-xl border border-primary/40 bg-primary/[0.06] hover:bg-primary/[0.12] p-5 text-left">
               <div className="text-2xl">✅</div>
               <div className="mt-2 font-semibold">I have a transaction ID</div>
               <div className="text-xs text-muted-foreground/70 mt-1">Paste it to request access.</div>
@@ -363,10 +363,10 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
             ) : (
               <div className="grid gap-2">
                 {payInfo.methods.map((m: any) => (
-                  <div key={m.id} className="rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] p-3">
+                  <div key={m.id} className="rounded-lg border border-primary/20 bg-primary/[0.04] p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-[10px] uppercase tracking-widest text-cyan-300/90">{m.provider}</div>
+                        <div className="text-[10px] uppercase tracking-widest text-primary/90">{m.provider}</div>
                         <div className="font-mono text-base text-foreground truncate">{m.account_number}</div>
                         {m.account_name && <div className="text-xs text-muted-foreground">{m.account_name}</div>}
                       </div>
@@ -384,7 +384,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
             <div className="flex justify-between">
               <button onClick={() => setStep("hasTx")} className="text-xs text-muted-foreground/70 hover:text-foreground">← Back</button>
               <button onClick={() => setStep("enterTx")}
-                className="h-10 px-5 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold hover:bg-cyan-300">
+                className="h-10 px-5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary">
                 Enter transaction ID
               </button>
             </div>
@@ -399,7 +399,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
             <div className="flex justify-between items-center">
               <button type="button" onClick={() => setStep("hasTx")} className="text-xs text-muted-foreground/70 hover:text-foreground">← Back</button>
               <button disabled={busy || transactionId.trim().length < 3}
-                className="h-10 px-5 rounded-lg bg-cyan-400 text-primary-foreground text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                className="h-10 px-5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary disabled:opacity-50">
                 {busy ? "Submitting…" : "Submit request"}
               </button>
             </div>
@@ -478,7 +478,7 @@ const BADGE_LABEL: Record<string, { label: string; emoji: string }> = {
 function BadgeChip({ code, meta }: { code: string; meta: any }) {
   const b = BADGE_LABEL[code] ?? { label: code, emoji: "⭐" };
   return (
-    <div className="px-3 py-1.5 rounded-full border border-cyan-300/25 bg-cyan-300/[0.05] text-sm flex items-center gap-2">
+    <div className="px-3 py-1.5 rounded-full border border-primary/25 bg-primary/[0.05] text-sm flex items-center gap-2">
       <span>{b.emoji}</span>
       <span>{b.label}</span>
       {meta?.streak && <span className="text-xs text-muted-foreground/70">×{meta.streak}</span>}

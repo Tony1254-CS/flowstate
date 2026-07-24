@@ -53,7 +53,7 @@ function Onboarding() {
             className="text-left rounded-2xl border border-border bg-foreground/5 hover:bg-foreground/10 p-6 disabled:opacity-50">
             <div className="text-lg font-semibold">{opt.title}</div>
             <div className="mt-2 text-sm text-muted-foreground">{opt.body}</div>
-            <div className="mt-4 text-cyan-300 text-sm">{busy === opt.id ? "Setting up…" : "Continue →"}</div>
+            <div className="mt-4 text-primary text-sm">{busy === opt.id ? "Setting up…" : "Continue →"}</div>
           </motion.button>
         ))}
       </div>

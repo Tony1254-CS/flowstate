@@ -33,7 +33,7 @@ export function LessonUploadModal({
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           {(["text","pdf","images","video","youtube"] as Kind[]).map((k) => (
             <button key={k} onClick={() => setKind(k)}
-              className={`px-3 py-1.5 rounded-md ${kind === k ? "bg-cyan-400 text-primary-foreground" : "bg-foreground/10 text-muted-foreground hover:bg-foreground/10"}`}>
+              className={`px-3 py-1.5 rounded-md ${kind === k ? "bg-primary text-primary-foreground" : "bg-foreground/10 text-muted-foreground hover:bg-foreground/10"}`}>
               {kindLabel(k)}
             </button>
           ))}
@@ -61,7 +61,7 @@ export function LessonUploadModal({
           )}
         </div>
 
-        {busy && <div className="mt-4 text-sm text-cyan-300">{progress ?? "Working…"}</div>}
+        {busy && <div className="mt-4 text-sm text-primary">{progress ?? "Working…"}</div>}
         {err && <div className="mt-4 text-sm text-red-400">{err}</div>}
       </div>
     </div>
@@ -303,7 +303,7 @@ function ImageUploadForm(props: Common & { userId: string }) {
 
 function SubmitBtn() {
   return (
-    <button className="mt-4 w-full h-10 rounded-lg bg-cyan-400 text-primary-foreground font-semibold hover:bg-cyan-300 disabled:opacity-50">
+    <button className="mt-4 w-full h-10 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary disabled:opacity-50">
       Add lesson
     </button>
   );

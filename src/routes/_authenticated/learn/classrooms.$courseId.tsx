@@ -28,8 +28,8 @@ function ClassroomDetail() {
     <div className="max-w-5xl mx-auto px-4 py-8">
       <Link to="/learn" className="text-sm text-muted-foreground/70 hover:text-foreground">← Dashboard</Link>
 
-      <div className="mt-3 rounded-2xl border border-border bg-gradient-to-br from-cyan-500/[0.06] to-transparent p-6">
-        <div className="text-[10px] uppercase tracking-widest text-cyan-300/70">
+      <div className="mt-3 rounded-2xl border border-border bg-gradient-to-br from-primary/[0.06] to-transparent p-6">
+        <div className="text-[10px] uppercase tracking-widest text-primary/70">
           {course.subject || "Classroom"}{course.level && ` · ${course.level}`}
         </div>
         <h1 className="text-2xl font-semibold mt-1">{course.title}</h1>
@@ -52,7 +52,7 @@ function ClassroomDetail() {
                        : percent > 0 ? "in_progress" : "not_started";
           return (
             <Link key={l.id} to="/learn/lessons/$lessonId" params={{ lessonId: l.id }}
-              className="block rounded-xl border border-border bg-foreground/5 p-4 hover:border-cyan-300/40 transition-colors">
+              className="block rounded-xl border border-border bg-foreground/5 p-4 hover:border-primary/40 transition-colors">
               <div className="flex items-center gap-4">
                 <div className="w-8 h-8 rounded-full grid place-items-center text-xs font-mono border border-border bg-foreground/10">
                   {i + 1}
@@ -62,7 +62,7 @@ function ClassroomDetail() {
                   <div className="text-xs text-muted-foreground/70 capitalize">{l.kind.replace(/_/g, " ")}</div>
                   {p && p.segments_total > 0 && (
                     <div className="mt-2 h-1 rounded-full bg-foreground/10 overflow-hidden">
-                      <div className="h-full bg-cyan-400" style={{ width: `${percent}%` }} />
+                      <div className="h-full bg-primary" style={{ width: `${percent}%` }} />
                     </div>
                   )}
                 </div>
@@ -89,7 +89,7 @@ function StatusPill({ status }: { status: string }) {
   const map: Record<string, { text: string; cls: string }> = {
     mastered: { text: "★ Mastered", cls: "border-amber-300/40 bg-amber-300/10 text-amber-200" },
     completed: { text: "Completed", cls: "border-emerald-300/40 bg-emerald-300/10 text-emerald-200" },
-    in_progress: { text: "In progress", cls: "border-cyan-300/40 bg-cyan-300/10 text-cyan-200" },
+    in_progress: { text: "In progress", cls: "border-primary/40 bg-primary/10 text-primary" },
     not_started: { text: "Start", cls: "border-border bg-foreground/5 text-muted-foreground" },
   };
   const m = map[status];
