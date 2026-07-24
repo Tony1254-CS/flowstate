@@ -86,7 +86,7 @@ function ReviewPage() {
   }
 
   async function mark(gotIt: boolean) {
-    try { await markReviewed({ data: { reviewItemId: cur.id, gotIt } }); } catch { /* noop */ }
+    try { await markReviewedFromClient(cur.id, gotIt); } catch { /* noop */ }
     setDone((d) => d + 1); setHint(null); setIdx((i) => i + 1);
   }
 
