@@ -254,10 +254,10 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
       <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Top confusion hotspots</h3>
-          <span className="text-xs text-white/40">n≥3 samples · privacy-safe aggregate</span>
+          <span className="text-xs text-white/40">live synced from student playback</span>
         </div>
         {ov.hotspots.length === 0 ? (
-          <p className="mt-3 text-sm text-white/50">No hotspots yet — either nobody is confused, or not enough students have studied a segment for a signal.</p>
+          <p className="mt-3 text-sm text-white/50">No hotspots yet — students may not have reached a difficult window.</p>
         ) : (
           <ul className="mt-4 space-y-3">
             {ov.hotspots.map((h: any) => (
@@ -956,7 +956,7 @@ function InsightsTab({ courseId }: { courseId: string }) {
           <div><div className="text-white/40">Enrolled students</div><div className="text-white text-lg font-semibold">{data.enrollmentCount}</div></div>
           <div><div className="text-white/40">Segments with data</div><div className="text-white text-lg font-semibold">{data.stats.length}</div></div>
         </div>
-        <p className="mt-3 text-xs text-white/40">Privacy: aggregate rows only appear once at least 3 different students have contributed samples.</p>
+        <p className="mt-3 text-xs text-white/40">Playback samples sync here as students study, so teachers can see attention windows without waiting for a large cohort.</p>
       </div>
 
       {lessonsWithSegs.map((l: any) => (

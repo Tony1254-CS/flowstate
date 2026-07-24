@@ -1,7 +1,14 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react";
-import { getLessonForStudentFromClient, getMediaSignedUrlFromClient } from "@/lib/client-classroom";
-import { startStudySession, endStudySession, flushSamples, logIntervention } from "@/lib/samples.functions";
+import {
+  endStudySessionFromClient,
+  flushAttentionSamplesFromClient,
+  getLessonForStudentFromClient,
+  getMediaSignedUrlFromClient,
+  startStudySessionFromClient,
+  syncLessonProgressFromClient,
+} from "@/lib/client-classroom";
+import { logIntervention } from "@/lib/samples.functions";
 import { tutorReply } from "@/lib/tutor.functions";
 import { WebcamModule } from "@/components/WebcamModule";
 import { SessionSummaryModal } from "@/components/SessionSummaryModal";
@@ -98,7 +105,8 @@ function LessonPage() {
     if (!sid || bufferRef.current.length === 0) return 0;
     const batch = bufferRef.current.splice(0, bufferRef.current.length);
     try {
-      const r = await flushSamples({ data: { sessionId: sid, batch } });
+      const r = await flushAttentionSamplesFromClient(sid, batch);
+      if ((r.inserted ?? batch.length) > 0) void syncLessonProgressFromClient(sid).catch(() => null);
       setLastFlushAt(Date.now());
       return r.inserted ?? batch.length;
     } catch {
@@ -194,7 +202,7 @@ function LessonPage() {
 
   useEffect(() => {
     if (!data?.lesson) return;
-    startStudySession({ data: { lessonId } }).then((r) => setSessionId(r.sessionId)).catch(() => {});
+    startStudySessionFromClient(lessonId).then((r) => setSessionId(r.sessionId)).catch(() => {});
   }, [lessonId, data?.lesson]);
 
   // Session summary modal state
@@ -205,14 +213,14 @@ function LessonPage() {
     endedRef.current = true;
     setTrackingActive(false);
     await flushPendingSamples(sid);
-    try { await endStudySession({ data: { sessionId: sid } }); } catch { /* noop */ }
+    try { await endStudySessionFromClient(sid); } catch { /* noop */ }
     setSessionId(null);
     setEndedSessionId(sid);
   }, [flushPendingSamples, setTrackingActive]);
 
   useEffect(() => {
     if (!sessionId) return;
-    const endSilently = () => { void flushPendingSamples(sessionId).then(() => endStudySession({ data: { sessionId } })); };
+    const endSilently = () => { void flushPendingSamples(sessionId).then(() => endStudySessionFromClient(sessionId)); };
     window.addEventListener("pagehide", endSilently);
     return () => {
       window.removeEventListener("pagehide", endSilently);
