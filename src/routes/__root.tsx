@@ -4,8 +4,8 @@ import appCss from "../styles.css?url";
 import { SessionProvider } from "@/lib/session-context";
 import { ThemeProvider } from "@/lib/theme";
 import { OfflineBanner } from "@/components/OfflineBanner";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { ServiceWorkerRegistrar } from "@/lib/register-sw";
+
 
 function NotFoundComponent() {
   return (
