@@ -233,14 +233,33 @@
 
 .dark { --background-alt: oklch(0.19 0.01 235); --card-elevated: oklch(0.23 0.012 235); }
 
-/* Light-mode glass: no blur (blur on white = gray dust), no inner gradient highlight (reads as smudge) */
+/* Light-mode glass: paper elevation — no blur (blur on white = gray dust),
+   soft ink hairline highlight instead of white gradient smudge, ink-tinted specular. */
 .light .glass,
 .light .glass-strong {
   backdrop-filter: none;
+  background: var(--glass-bg);
+}
+.light .glass-strong {
+  background: var(--glass-bg-strong);
 }
 .light .glass::before,
 .light .glass-strong::before {
-  display: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--foreground) 8%, transparent) 0%,
+    transparent 55%
+  );
+  opacity: 0.55;
+}
+/* Ink-tinted specular sweep for light mode (white sweep is invisible on paper) */
+.light .specular::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--foreground) 6%, transparent),
+    transparent
+  );
 }
 
 /* Light-mode grid + noise: subtle ink tint, not cyan */
@@ -249,7 +268,8 @@
     linear-gradient(to right, color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px),
     linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px);
 }
-.light .noise { mix-blend-mode: multiply; opacity: 0.5; }
+.light .noise { mix-blend-mode: multiply; opacity: 0.4; }
+
 
 /* Kill the Word-Art cyan fade on white — solid ink with a hint of primary */
 .light .text-gradient-cyan {
