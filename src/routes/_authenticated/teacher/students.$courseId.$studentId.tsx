@@ -46,8 +46,8 @@ function StudentDrilldown() {
   const dist = data.stateDistribution ?? EMPTY_DIST;
   const total = dist.focused + dist.confused + dist.overloaded + dist.stressed;
   const pct = (n: number) => total ? Math.round((n / total) * 100) : 0;
-  const weakSegments = data.weakSegments ?? [];
-  const sessionReports = data.sessionReports ?? [];
+  const weakSegments = weakSegments ?? [];
+  const sessionReports = sessionReports ?? [];
   const sessionsList = data.sessions ?? [];
   const lessonsList = data.lessons ?? [];
   const notesList = data.notes ?? [];
@@ -73,22 +73,22 @@ function StudentDrilldown() {
       {/* State distribution */}
       <section className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <h3 className="font-semibold">Cognitive state distribution</h3>
-        <p className="text-xs text-white/50">Across their last {Math.min(20, data.sessions.length)} sessions.</p>
+        <p className="text-xs text-white/50">Across their last {Math.min(20, sessionsList.length)} sessions.</p>
         {total === 0 ? (
           <p className="mt-3 text-sm text-white/50">No attention samples yet.</p>
         ) : (
           <div className="mt-4 flex w-full h-6 rounded-lg overflow-hidden border border-white/10">
-            <div className="bg-emerald-500" style={{ width: `${pct(data.stateDistribution.focused)}%` }} title={`focused ${pct(data.stateDistribution.focused)}%`} />
-            <div className="bg-red-500" style={{ width: `${pct(data.stateDistribution.confused)}%` }} title={`confused ${pct(data.stateDistribution.confused)}%`} />
-            <div className="bg-amber-500" style={{ width: `${pct(data.stateDistribution.overloaded)}%` }} title={`overloaded ${pct(data.stateDistribution.overloaded)}%`} />
-            <div className="bg-violet-500" style={{ width: `${pct(data.stateDistribution.stressed)}%` }} title={`stressed ${pct(data.stateDistribution.stressed)}%`} />
+            <div className="bg-emerald-500" style={{ width: `${pct(dist.focused)}%` }} title={`focused ${pct(dist.focused)}%`} />
+            <div className="bg-red-500" style={{ width: `${pct(dist.confused)}%` }} title={`confused ${pct(dist.confused)}%`} />
+            <div className="bg-amber-500" style={{ width: `${pct(dist.overloaded)}%` }} title={`overloaded ${pct(dist.overloaded)}%`} />
+            <div className="bg-violet-500" style={{ width: `${pct(dist.stressed)}%` }} title={`stressed ${pct(dist.stressed)}%`} />
           </div>
         )}
         <div className="mt-3 grid grid-cols-4 gap-2 text-xs">
-          <StatePill label="Focused" pct={pct(data.stateDistribution.focused)} color="text-emerald-300" />
-          <StatePill label="Confused" pct={pct(data.stateDistribution.confused)} color="text-red-300" />
-          <StatePill label="Overload" pct={pct(data.stateDistribution.overloaded)} color="text-amber-300" />
-          <StatePill label="Stressed" pct={pct(data.stateDistribution.stressed)} color="text-violet-300" />
+          <StatePill label="Focused" pct={pct(dist.focused)} color="text-emerald-300" />
+          <StatePill label="Confused" pct={pct(dist.confused)} color="text-red-300" />
+          <StatePill label="Overload" pct={pct(dist.overloaded)} color="text-amber-300" />
+          <StatePill label="Stressed" pct={pct(dist.stressed)} color="text-violet-300" />
         </div>
       </section>
 
@@ -103,11 +103,11 @@ function StudentDrilldown() {
             {total} sample{total === 1 ? "" : "s"} captured
           </div>
         </div>
-        {data.weakSegments.length === 0 ? (
+        {weakSegments.length === 0 ? (
           <p className="mt-4 text-sm text-white/55">No weak segments yet. Reports appear after the learner studies with the camera sensor active.</p>
         ) : (
           <div className="mt-4 grid gap-3">
-            {data.weakSegments.map((seg: any) => (
+            {weakSegments.map((seg: any) => (
               <div key={seg.segmentId} className="rounded-lg border border-white/10 bg-black/25 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -135,7 +135,7 @@ function StudentDrilldown() {
       <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <h3 className="font-semibold">Per-lesson progress</h3>
         <ul className="mt-3 space-y-2">
-          {data.lessons.map((l: any) => {
+          {lessonsList.map((l: any) => {
             const p = progressByLesson[l.id];
             const pctSeen = p?.segments_total ? Math.round((p.segments_seen / p.segments_total) * 100) : 0;
             return (
@@ -169,11 +169,11 @@ function StudentDrilldown() {
       {/* Recent sessions */}
       <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <h3 className="font-semibold">Recent study sessions</h3>
-        {data.sessions.length === 0 ? (
+        {sessionsList.length === 0 ? (
           <p className="mt-3 text-sm text-white/50">No sessions yet.</p>
         ) : (
           <ul className="mt-3 space-y-1 text-sm">
-            {data.sessionReports.slice(0, 10).map((s: any) => {
+            {sessionReports.slice(0, 10).map((s: any) => {
               const activeMinutes = Math.round((s.sampleCount || 0) / 60);
               return (
                 <li key={s.id} className="rounded-lg border border-white/10 bg-black/25 p-3 text-white/70">
@@ -231,7 +231,7 @@ function StudentDrilldown() {
           </button>
         </div>
         <ul className="mt-4 space-y-2">
-          {data.notes.map((n: any) => (
+          {notesList.map((n: any) => (
             <li key={n.id} className="rounded-lg bg-black/30 border border-white/10 p-3 flex items-start gap-3">
               <div className="flex-1">
                 <div className="text-sm whitespace-pre-wrap">{n.body}</div>
