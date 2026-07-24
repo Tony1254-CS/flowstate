@@ -285,7 +285,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="max-w-xl w-full rounded-2xl border border-cyan-400/20 bg-[#0b1116] p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="max-w-xl w-full rounded-2xl border border-cyan-400/20 bg-card p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">
