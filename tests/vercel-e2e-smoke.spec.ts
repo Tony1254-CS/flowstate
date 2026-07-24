@@ -61,12 +61,18 @@ async function expectNotStuckLoading(page: Page) {
 
 async function switchToSignup(page: Page) {
   await page.goto("/auth");
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    if ((await page.locator("body").innerText()).includes("Create your account")) return;
-    await page.locator("button").filter({ hasText: "New here? Create an account" }).click();
-    await page.waitForTimeout(400);
+  const signupToggle = page.getByRole("button", { name: "New here? Create an account" });
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    if ((await page.getByRole("heading", { name: "Create your account" }).isVisible().catch(() => false))) return;
+    await signupToggle.click({ timeout: 10_000 });
+    try {
+      await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible({ timeout: 1_500 });
+      return;
+    } catch {
+      await page.waitForTimeout(500);
+    }
   }
-  await expect(page.getByText("Create your account")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
 }
 
 async function signUp(page: Page, role: "student" | "teacher", email: string) {
