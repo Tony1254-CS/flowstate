@@ -686,8 +686,11 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
       window.clearTimeout(apiTimeout);
       if (poll) window.clearInterval(poll);
       onPlayback({ playing: false, currentTime: 0, status: "paused" });
-      playerRef.current?.destroy?.();
+      try { playerRef.current?.destroy?.(); } catch { /* YT may have already detached */ }
       playerRef.current = null;
+      // Reset host so a re-mount starts clean without React ever touching YT's swapped node
+      const host = document.getElementById(playerHostId);
+      if (host) { try { host.innerHTML = ""; } catch { /* noop */ } }
     };
   }, [videoId, playerHostId, updateSegmentForTime, onPlayback]);
 
