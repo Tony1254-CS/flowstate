@@ -1,26 +1,29 @@
-## Problem
+## Goal
+Stop `/learn/review` from getting stuck on “Loading review pack…” after a session ends, on both Lovable and Vercel.
 
-After a lesson session ends, the student is sent to `/learn/review`, which hangs on “Loading review pack…”. Same Vercel-only symptom we've fixed elsewhere: the page calls `getReviewPack` / `markReviewed` server functions (`requireSupabaseAuth`) which don't work on the Vercel deployment (no bearer/env), so the promise never resolves with data — no error is shown either because `.catch` isn't reliably triggered by the middleware's 401 JSON response.
+## Confirmed current state
+- The review page currently uses the browser client (`getReviewPackFromClient`) rather than the old protected server function.
+- The database has due review rows (`review_items`: 3 total, 2 currently due).
+- Policies exist for `review_items`, `segments`, and `lessons`, but database grants for `anon`, `authenticated`, and `service_role` are currently missing for those tables. Without grants, RLS policies alone are not enough for browser reads/writes.
 
-## Fix
+## Plan
+1. **Fix database access for the exact review flow**
+   - Add a migration granting the needed table privileges:
+     - `review_items`: `SELECT, INSERT, UPDATE, DELETE` to authenticated users.
+     - `segments`: `SELECT` to authenticated users.
+     - `lessons`: `SELECT` to authenticated users.
+     - `ALL` to service role for the same tables.
+   - Do not make these tables publicly readable.
 
-Mirror the pattern already used in `src/lib/client-classroom.ts`: do the reads/writes directly from the browser via the Supabase client under RLS. `review_items`, `segments`, and `lessons` are already readable by the owning student under existing RLS policies.
+2. **Make review loading impossible to hang silently**
+   - Update `src/routes/_authenticated/learn/review.tsx` so the timeout does not depend on stale React state.
+   - Race the review fetch against a 10-second timeout and always resolve into either content, empty state, or a visible retry error.
+   - Reset `idx`, `done`, and `hint` on retry/reload so the page cannot reuse stale session state.
 
-### Changes
+3. **Surface partial database failures clearly**
+   - Update `src/lib/client-review.ts` to check errors from the `segments` and `lessons` batch reads, not just `review_items`.
+   - Preserve the same returned shape so the UI behavior stays unchanged.
 
-1. **New `src/lib/client-review.ts`**
-   - `getReviewPackFromClient(limit = 8)` — replicates the server handler using the browser `supabase` client: select due `review_items` for `auth.uid()`, then batch-fetch matching `segments` and `lessons`, return the same `{ items: [...] }` shape.
-   - `markReviewedFromClient(reviewItemId, gotIt)` — same SM-2-lite update logic (interval/streak/archived/due_at) done via `supabase.from('review_items').update(...).eq('id', ...).eq('student_id', uid)`.
-
-2. **`src/routes/_authenticated/learn/review.tsx`**
-   - Swap the two server-function imports for the new client helpers.
-   - Add a proper error surface + a "Back to dashboard" fallback so it can never sit on the loading text silently.
-   - Add a safety timeout (e.g. 10s) that flips to an error state with a retry button if the fetch never resolves.
-
-3. **No DB / schema / RLS changes.** Existing student-scoped policies on `review_items`, `segments`, `lessons` already permit these reads/writes.
-
-### Verification
-
-- Load `/learn/review` on Vercel as a signed-in student → content or the "all caught up" empty state renders (no infinite loading).
-- "Got it" / "Still fuzzy" buttons update `review_items` and advance.
-- Add a smoke assertion in `tests/vercel-student-smoke.spec.ts` that `/learn/review` reaches a non-loading state within a few seconds.
+4. **Verify**
+   - Run the student review smoke path locally after changes.
+   - Confirm `/learn/review` reaches one of: review card, all-caught-up state, or a visible retryable error within 10 seconds.
