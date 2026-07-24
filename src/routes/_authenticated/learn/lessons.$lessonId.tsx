@@ -26,6 +26,7 @@ declare global {
         getPlayerState?: () => number;
         playVideo?: () => void;
         pauseVideo?: () => void;
+        seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
         destroy?: () => void;
       };
       PlayerState?: { PLAYING: number; PAUSED: number; BUFFERING: number; ENDED: number };
