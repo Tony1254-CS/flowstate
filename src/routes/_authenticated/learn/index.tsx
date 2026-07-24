@@ -81,112 +81,180 @@ function LearnHome() {
 
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+    <div className="mx-auto max-w-6xl space-y-8 px-4 py-10">
       {/* Header */}
-      <div className="flex items-end justify-between flex-wrap gap-3">
-        <div>
-          <div className="text-xs uppercase tracking-widest text-muted-foreground/60">Learner dashboard</div>
-          <h1 className="text-3xl font-semibold">Welcome back{displayName ? `, ${displayName.split(" ")[0]}` : ""}</h1>
-          <p className="text-muted-foreground text-sm mt-1">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+        <div className="min-w-0">
+          <div className="text-[10px] uppercase tracking-[0.28em] text-primary">Learner dashboard</div>
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+            Welcome back{displayName ? `, ${displayName.split(" ")[0]}` : ""}.
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
             FlowState is tracking your focus, mapping what you understand, and building your review pack in real time.
           </p>
         </div>
         <StreakBadge streak={streak} />
-      </div>
+      </header>
 
       {/* Top row: continue + week */}
-      <div className="grid md:grid-cols-[1.6fr_1fr] gap-4">
+      <div className="grid gap-4 md:grid-cols-[1.6fr_1fr]">
         {continueCard ? (
-          <Link to="/learn/lessons/$lessonId" params={{ lessonId: continueCard.lesson.id }}
-            className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.08] via-transparent to-transparent p-5 hover:border-primary/50 transition-all group">
-            <div className="text-[10px] uppercase tracking-widest text-primary/70">Continue learning</div>
-            <div className="mt-1 text-xs text-muted-foreground/70">{continueCard.courseTitle}</div>
-            <div className="mt-1 text-xl font-semibold">{continueCard.lesson.title}</div>
-            <div className="mt-4 h-2 rounded-full bg-foreground/10 overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-primary to-primary" style={{ width: `${continueCard.percent}%` }} />
+          <Link
+            to="/learn/lessons/$lessonId"
+            params={{ lessonId: continueCard.lesson.id }}
+            className="glass-strong specular group relative flex flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform hover:-translate-y-px"
+          >
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 opacity-70"
+              style={{
+                background:
+                  "radial-gradient(ellipse 60% 60% at 100% 0%, color-mix(in oklab, var(--cyan) 18%, transparent), transparent 60%)",
+              }}
+            />
+            <div className="relative">
+              <div className="text-[10px] uppercase tracking-[0.28em] text-primary">Continue learning</div>
+              <div className="mt-2 text-xs uppercase tracking-[0.22em] text-muted-foreground">{continueCard.courseTitle}</div>
+              <div className="mt-2 font-display text-2xl font-semibold tracking-tight text-foreground">{continueCard.lesson.title}</div>
             </div>
-            <div className="mt-2 flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">{continueCard.percent}% complete</span>
-              <span className="text-primary group-hover:translate-x-0.5 transition-transform">Resume →</span>
+            <div className="relative mt-8 flex flex-wrap items-center gap-5">
+              <ProgressRing percent={continueCard.percent} />
+              <div className="min-w-[140px] flex-1">
+                <div className="text-sm text-muted-foreground">
+                  <span className="font-medium tabular-nums text-foreground">{continueCard.percent}%</span> complete
+                </div>
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/10">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${continueCard.percent}%`,
+                      background: "var(--gradient-cyan)",
+                      boxShadow: "0 0 12px -2px var(--cyan-glow)",
+                    }}
+                  />
+                </div>
+              </div>
+              <span
+                className="specular inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-transform group-hover:translate-x-0.5"
+                style={{ boxShadow: "var(--shadow-glow)" }}
+              >
+                Resume →
+              </span>
             </div>
           </Link>
         ) : (
-          <div className="rounded-2xl border border-border bg-foreground/5 p-5">
-            <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">Continue learning</div>
-            <div className="mt-3 text-muted-foreground text-sm">Join a classroom below to start studying.</div>
+          <div className="glass flex flex-col justify-between rounded-3xl p-6">
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.28em] text-primary">Continue learning</div>
+              <div className="mt-3 font-display text-xl font-semibold text-foreground">Nothing in progress yet</div>
+              <p className="mt-2 text-sm text-muted-foreground">Join a classroom below to start your first lesson.</p>
+            </div>
           </div>
         )}
 
-        <div className="rounded-2xl border border-border bg-foreground/5 p-5">
-          <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">This week</div>
-          <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+        <div className="glass rounded-3xl p-6">
+          <div className="text-[10px] uppercase tracking-[0.28em] text-primary">This week</div>
+          <div className="mt-4 grid grid-cols-3 gap-3">
             <Stat label="Focus" value={`${Math.round(week.focusRate * 100)}%`} />
             <Stat label="Minutes" value={`${week.minutes}`} />
             <Stat label="Sessions" value={`${week.sessions}`} />
           </div>
-          <div className="mt-4 flex items-end justify-between gap-1 h-14">
-            {sparkline.map((d: any) => (
-              <div key={d.day} className="flex-1 flex flex-col items-center gap-1">
-                <div className="w-full rounded-t bg-primary/70"
-                  style={{ height: `${(d.minutes / maxMin) * 100}%`, minHeight: 2 }}
-                  title={`${d.day}: ${d.minutes} min`} />
-                <div className="text-[9px] text-muted-foreground/60">{d.day.slice(-2)}</div>
-              </div>
-            ))}
+          <div className="mt-5 flex h-16 items-end justify-between gap-1.5">
+            {sparkline.map((d: any) => {
+              const h = Math.max(6, (d.minutes / maxMin) * 100);
+              const tone =
+                d.focusRate >= 0.7 ? "var(--state-focused)" :
+                d.focusRate >= 0.4 ? "var(--cyan)" :
+                "color-mix(in oklab, var(--foreground) 20%, transparent)";
+              return (
+                <div key={d.day} className="flex flex-1 flex-col items-center gap-1.5">
+                  <div
+                    className="w-full rounded-md transition-all"
+                    style={{ height: `${h}%`, background: tone, boxShadow: d.minutes > 0 ? `0 0 10px -3px ${tone}` : "none" }}
+                    title={`${d.day}: ${d.minutes} min · focus ${Math.round(d.focusRate * 100)}%`}
+                  />
+                  <div className="font-mono text-[9px] text-muted-foreground">{d.day.slice(-2)}</div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
       {/* Review + join */}
-      <div className="grid md:grid-cols-[1fr_1fr] gap-4">
+      <div className="grid gap-4 md:grid-cols-2">
         <ReviewCard count={reviewCount} />
-        <section className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.06] to-transparent p-5 flex flex-col justify-between">
-          <div>
-            <div className="text-[10px] uppercase tracking-widest text-primary/80">Join a classroom</div>
-            <div className="mt-2 text-lg font-semibold">Enroll with a payment transaction ID</div>
-            <p className="text-xs text-foreground/55 mt-1">
+        <section className="glass-strong specular relative flex flex-col justify-between overflow-hidden rounded-3xl p-6">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 opacity-80"
+            style={{
+              background:
+                "radial-gradient(ellipse 70% 60% at 0% 100%, color-mix(in oklab, var(--cyan) 16%, transparent), transparent 60%)",
+            }}
+          />
+          <div className="relative">
+            <div className="text-[10px] uppercase tracking-[0.28em] text-primary">Join a classroom</div>
+            <div className="mt-2 font-display text-xl font-semibold tracking-tight text-foreground">
+              Enroll with a payment transaction ID
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
               Search your teacher, then submit your payment transaction ID for verified enrollment.
             </p>
           </div>
-          <button onClick={() => setJoinOpen(true)}
-            className="mt-4 h-11 px-5 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary self-start">
-            Join classroom →
-          </button>
-          {joinMsg && <div className="mt-3 text-xs text-emerald-300">{joinMsg}</div>}
+          <div className="relative mt-6 flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => setJoinOpen(true)}
+              className="specular inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-transform hover:-translate-y-px"
+              style={{ boxShadow: "var(--shadow-glow)" }}
+            >
+              Join classroom →
+            </button>
+            {joinMsg && <div className="text-xs text-muted-foreground">{joinMsg}</div>}
+          </div>
         </section>
       </div>
 
 
       {/* Classrooms */}
       <section>
-        <h2 className="text-lg font-semibold mb-3">Your classrooms</h2>
+        <h2 className="font-display text-lg font-semibold tracking-tight text-foreground">Your classrooms</h2>
         {classrooms.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground/70">
-            No classrooms yet. Search for your teacher or classroom and submit your transaction ID.
+          <div className="mt-3 rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            No classrooms yet. Search for your teacher and submit your transaction ID.
           </div>
         ) : (
-          <div className="grid md:grid-cols-2 gap-3">
-            {classrooms.map((c: any) => (
-              <Link key={c.course.id} to="/learn/classrooms/$courseId" params={{ courseId: c.course.id }}
-                className="rounded-2xl border border-border bg-foreground/5 p-4 hover:border-primary/40 transition-colors block">
-                <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">
-                  {c.course.subject || ""}{c.course.level && ` · ${c.course.level}`}
-                </div>
-                <div className="font-semibold mt-0.5">{c.course.title}</div>
-                <div className="text-xs text-muted-foreground/70">by {c.course.teacher_name ?? "Instructor"}</div>
-                <div className="mt-3 h-1.5 rounded-full bg-foreground/10 overflow-hidden">
-                  <div className="h-full bg-primary"
-                    style={{ width: `${c.totalLessons > 0 ? (c.completedLessons / c.totalLessons) * 100 : 0}%` }} />
-                </div>
-                <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{c.completedLessons} / {c.totalLessons} lessons</span>
-                  {c.avgFocus != null && <span className="text-primary">Focus {Math.round(c.avgFocus * 100)}%</span>}
-                </div>
-              </Link>
-            ))}
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {classrooms.map((c: any) => {
+              const pct = c.totalLessons > 0 ? (c.completedLessons / c.totalLessons) * 100 : 0;
+              return (
+                <Link
+                  key={c.course.id}
+                  to="/learn/classrooms/$courseId"
+                  params={{ courseId: c.course.id }}
+                  className="glass specular block rounded-2xl p-5 transition-transform hover:-translate-y-px"
+                >
+                  <div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                    {c.course.subject || "Classroom"}{c.course.level && ` · ${c.course.level}`}
+                  </div>
+                  <div className="mt-1 font-display text-lg font-semibold tracking-tight text-foreground">{c.course.title}</div>
+                  <div className="text-xs text-muted-foreground">by {c.course.teacher_name ?? "Instructor"}</div>
+                  <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-foreground/10">
+                    <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--gradient-cyan)" }} />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="tabular-nums">{c.completedLessons} / {c.totalLessons} lessons</span>
+                    {c.avgFocus != null && (
+                      <span className="tabular-nums text-primary">Focus {Math.round(c.avgFocus * 100)}%</span>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
       </section>
+
 
       {accessRequests?.length > 0 && (
         <section>
