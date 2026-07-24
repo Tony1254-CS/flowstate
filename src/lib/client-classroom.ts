@@ -196,6 +196,42 @@ export async function flushAttentionSamplesFromClient(sessionId: string, batch: 
   return { inserted: insertRows.length };
 }
 
+export type VideoSkipEventInput = {
+  from_sec: number;
+  to_sec: number;
+  skipped_sec: number;
+  kind: "forward" | "rewind" | "fast_forward";
+  from_segment_id?: string | null;
+  to_segment_id?: string | null;
+};
+
+export async function flushSkipEventsFromClient(sessionId: string, batch: VideoSkipEventInput[]) {
+  if (!batch.length) return { inserted: 0 };
+  const userId = await getUserId();
+  const { data: sessionRow, error: sessionError } = await supabase
+    .from("study_sessions")
+    .select("id, lesson_id, student_id")
+    .eq("id", sessionId)
+    .eq("student_id", userId)
+    .maybeSingle();
+  if (sessionError) throw new Error(sessionError.message);
+  if (!sessionRow) return { inserted: 0 };
+  const insertRows = batch.map((ev) => ({
+    session_id: sessionId,
+    lesson_id: (sessionRow as any).lesson_id,
+    student_id: userId,
+    from_sec: Math.max(0, Math.floor(ev.from_sec)),
+    to_sec: Math.max(0, Math.floor(ev.to_sec)),
+    skipped_sec: Math.max(0, Math.floor(ev.skipped_sec)),
+    kind: ev.kind,
+    from_segment_id: ev.from_segment_id ?? null,
+    to_segment_id: ev.to_segment_id ?? null,
+  }));
+  const { error } = await supabase.from("video_skip_events" as any).insert(insertRows as any);
+  if (error) throw new Error(error.message);
+  return { inserted: insertRows.length };
+}
+
 export async function syncLessonProgressFromClient(sessionId: string) {
   const userId = await getUserId();
   const { data: sessionRow, error: sessionError } = await supabase
