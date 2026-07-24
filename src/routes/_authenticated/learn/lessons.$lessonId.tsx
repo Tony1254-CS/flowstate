@@ -385,10 +385,10 @@ function LessonPage() {
         <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-6 leading-relaxed"
           style={{ borderColor: currentSegmentId ? meta.color + "55" : undefined, transition: "border-color 600ms" }}>
           {kind === "video_youtube" && data.lesson.source_url && (
-            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
+            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} onControls={(c) => { videoControlRef.current = c; }} />
           )}
           {kind === "video_upload" && data.lesson.source_storage_path && (
-            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
+            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} onControls={(c) => { videoControlRef.current = c; }} />
           )}
           {kind === "pdf" && data.lesson.source_storage_path && (
             <PdfView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
