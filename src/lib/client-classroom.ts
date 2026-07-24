@@ -243,10 +243,12 @@ export async function syncLessonProgressFromClient(sessionId: string) {
   if (sessionError) throw new Error(sessionError.message);
   if (!sessionRow) return { ok: false, reason: "session_not_found" };
 
-  const [{ data: lesson }, samples, segments] = await Promise.all([
-    supabase.from("lessons").select("id, course_id").eq("id", (sessionRow as any).lesson_id).maybeSingle(),
+  const lessonId = (sessionRow as any).lesson_id as string;
+  const [{ data: lesson }, samples, segments, allSessions] = await Promise.all([
+    supabase.from("lessons").select("id, course_id").eq("id", lessonId).maybeSingle(),
     rows<RawAttentionSample>(supabase.from("attention_samples").select("session_id, segment_id, stable_state, second_index, created_at, video_time_sec").eq("session_id", sessionId)),
-    rows<any>(supabase.from("segments").select("id").eq("lesson_id", (sessionRow as any).lesson_id)),
+    rows<any>(supabase.from("segments").select("id, start_sec, end_sec").eq("lesson_id", lessonId)),
+    rows<any>(supabase.from("study_sessions").select("id").eq("student_id", userId).eq("lesson_id", lessonId)),
   ]);
   if (!lesson) return { ok: false, reason: "lesson_not_found" };
   const totalSamples = samples.length;
@@ -256,28 +258,47 @@ export async function syncLessonProgressFromClient(sessionId: string) {
   const segmentsSeen = new Set(samples.map((sample) => sample.segment_id).filter(Boolean)).size;
   const segmentsTotal = segments.length;
 
+  // Skip events across ALL sessions for this student+lesson (skips accumulate historically).
+  const allSessionIds = allSessions.map((s: any) => s.id);
+  const skipRows = allSessionIds.length
+    ? await rows<any>(supabase.from("video_skip_events" as any).select("skipped_sec, kind, to_segment_id").in("session_id", allSessionIds))
+    : [];
+  const forwardSkipRows = skipRows.filter((r) => r.kind === "forward" || r.kind === "fast_forward");
+  const skippedSeconds = forwardSkipRows.reduce((sum, r) => sum + (r.skipped_sec ?? 0), 0);
+  const skippedSegmentIds = new Set(forwardSkipRows.map((r) => r.to_segment_id).filter(Boolean));
+  const segmentsSkipped = skippedSegmentIds.size;
+
+  const lessonDurationSec = segments.reduce((max: number, s: any) => Math.max(max, s.end_sec ?? 0), 0);
+  const skipRatio = lessonDurationSec > 0 ? skippedSeconds / lessonDurationSec : 0;
+
   const { data: prev } = await supabase
     .from("lesson_progress")
     .select("segments_seen, focus_rate, total_seconds, completed_at")
     .eq("student_id", userId)
-    .eq("lesson_id", (sessionRow as any).lesson_id)
+    .eq("lesson_id", lessonId)
     .maybeSingle();
-  const completedAt = segmentsSeen >= segmentsTotal && segmentsTotal > 0
+
+  // Completion gate: ≥90% of segments seen AND forward-skipped <25% of duration.
+  const meetsSeenBar = segmentsTotal > 0 && segmentsSeen / segmentsTotal >= 0.9;
+  const meetsSkipBar = skipRatio < 0.25;
+  const completedAt = (meetsSeenBar && meetsSkipBar)
     ? ((prev as any)?.completed_at ?? new Date().toISOString())
     : ((prev as any)?.completed_at ?? null);
 
   const { error } = await supabase.from("lesson_progress").upsert({
     student_id: userId,
-    lesson_id: (sessionRow as any).lesson_id,
+    lesson_id: lessonId,
     course_id: (lesson as any).course_id,
     segments_seen: Math.max((prev as any)?.segments_seen ?? 0, segmentsSeen),
     segments_total: segmentsTotal,
     focus_rate: totalSamples ? focusRate : ((prev as any)?.focus_rate ?? 0),
     total_seconds: Math.max((prev as any)?.total_seconds ?? 0, totalSeconds),
     completed_at: completedAt,
-  }, { onConflict: "student_id,lesson_id" });
+    segments_skipped: segmentsSkipped,
+    skipped_seconds: skippedSeconds,
+  } as any, { onConflict: "student_id,lesson_id" });
   if (error) throw new Error(error.message);
-  return { ok: true, totalSeconds, focusRate, segmentsSeen, segmentsTotal };
+  return { ok: true, totalSeconds, focusRate, segmentsSeen, segmentsTotal, segmentsSkipped, skippedSeconds };
 }
 
 export async function endStudySessionFromClient(sessionId: string) {
