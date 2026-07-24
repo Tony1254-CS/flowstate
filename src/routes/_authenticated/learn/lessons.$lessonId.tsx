@@ -288,6 +288,59 @@ function LessonPage() {
     if (isVideoLesson && currentSegmentId && !cameraOn && !demoMode) setCameraOn(true);
   }, [isVideoLesson, currentSegmentId, cameraOn, demoMode, setCameraOn]);
 
+  // Video-skip detector: watch (currentTime, wall clock) deltas. Forward skip = > +1.5s
+  // beyond real elapsed while playing. Rewind = < -1.5s. Buffered & flushed every 2s.
+  const skipBufferRef = useRef<VideoSkipEventInput[]>([]);
+  const lastVideoTimeRef = useRef<number>(0);
+  const lastWallRef = useRef<number>(Date.now());
+  const [skipNotice, setSkipNotice] = useState<{ from: number; to: number } | null>(null);
+  useEffect(() => {
+    if (!isVideoLesson) return;
+    lastVideoTimeRef.current = playback.currentTime ?? 0;
+    lastWallRef.current = Date.now();
+  }, [isVideoLesson, sessionId]);
+  useEffect(() => {
+    if (!isVideoLesson || !sessionId) return;
+    const now = Date.now();
+    const wallDelta = (now - lastWallRef.current) / 1000;
+    const videoDelta = (playback.currentTime ?? 0) - lastVideoTimeRef.current;
+    const prevTime = lastVideoTimeRef.current;
+    const curTime = playback.currentTime ?? 0;
+    lastVideoTimeRef.current = curTime;
+    lastWallRef.current = now;
+    if (!playback.playing) return;
+    if (wallDelta > 5 || wallDelta <= 0) return; // ignore long gaps (pause/tab switch)
+    const segs = data?.segments ?? [];
+    const fromSeg = findSegmentAtTime(segs, prevTime)?.id ?? null;
+    const toSeg = findSegmentAtTime(segs, curTime)?.id ?? null;
+    if (videoDelta > wallDelta + 1.5) {
+      const skipped = Math.max(0, Math.floor(videoDelta - wallDelta));
+      const kind: VideoSkipEventInput["kind"] = skipped >= 20 ? "forward" : "fast_forward";
+      skipBufferRef.current.push({
+        from_sec: prevTime, to_sec: curTime, skipped_sec: skipped, kind,
+        from_segment_id: fromSeg, to_segment_id: toSeg,
+      });
+      if (skipped >= 20) setSkipNotice({ from: prevTime, to: curTime });
+    } else if (videoDelta < -1.5) {
+      skipBufferRef.current.push({
+        from_sec: prevTime, to_sec: curTime, skipped_sec: Math.floor(-videoDelta),
+        kind: "rewind", from_segment_id: fromSeg, to_segment_id: toSeg,
+      });
+    }
+  }, [playback.currentTime, playback.playing, isVideoLesson, sessionId, data?.segments]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const t = window.setInterval(() => {
+      if (!skipBufferRef.current.length) return;
+      const batch = skipBufferRef.current.splice(0, skipBufferRef.current.length);
+      void flushSkipEventsFromClient(sessionId, batch).catch(() => {
+        skipBufferRef.current.unshift(...batch);
+      });
+    }, 2000);
+    return () => clearInterval(t);
+  }, [sessionId]);
+
   // AI tutor
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [inp, setInp] = useState("");
