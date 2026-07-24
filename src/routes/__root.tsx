@@ -90,11 +90,9 @@ function RootComponent() {
       <SessionProvider>
         <ServiceWorkerRegistrar />
         <OfflineBanner />
-        <div className="fixed right-4 top-4 z-40">
-          <ThemeToggle />
-        </div>
         <Outlet />
       </SessionProvider>
     </ThemeProvider>
   );
 }
+
