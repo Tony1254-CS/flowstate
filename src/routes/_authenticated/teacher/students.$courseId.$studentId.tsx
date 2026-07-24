@@ -46,8 +46,8 @@ function StudentDrilldown() {
   const dist = data.stateDistribution ?? EMPTY_DIST;
   const total = dist.focused + dist.confused + dist.overloaded + dist.stressed;
   const pct = (n: number) => total ? Math.round((n / total) * 100) : 0;
-  const weakSegments = weakSegments ?? [];
-  const sessionReports = sessionReports ?? [];
+  const weakSegments = data.weakSegments ?? [];
+  const sessionReports = data.sessionReports ?? [];
   const sessionsList = data.sessions ?? [];
   const lessonsList = data.lessons ?? [];
   const notesList = data.notes ?? [];
