@@ -621,6 +621,45 @@ student_notes (
 );
 ```
 
+**`lesson_progress`** — cumulative per-student progress used for completion
+gating and streak logic. Updated live every 1.5 s from the client
+(`syncLessonProgressFromClient`) and on session end.
+```sql
+lesson_progress (
+  id                uuid PK,
+  student_id        uuid NOT NULL REFERENCES auth.users(id),
+  lesson_id         uuid NOT NULL REFERENCES lessons(id),
+  segments_seen     int  NOT NULL DEFAULT 0,   -- segments with ≥ N attention samples
+  segments_total    int  NOT NULL DEFAULT 0,
+  segments_skipped  int  NOT NULL DEFAULT 0,   -- distinct segments jumped over
+  skipped_seconds   int  NOT NULL DEFAULT 0,   -- cumulative forward-skipped video seconds
+  completed_at      timestamptz,               -- set only when the gate passes
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (student_id, lesson_id)
+);
+```
+
+**`video_skip_events`** — every scrubber jump, rewind, or high-rate
+fast-forward detected by the 400 ms polling loop in the lesson player.
+```sql
+video_skip_events (
+  id           uuid PK,
+  session_id   uuid NOT NULL REFERENCES study_sessions(id) ON DELETE CASCADE,
+  lesson_id    uuid NOT NULL REFERENCES lessons(id),
+  from_segment uuid REFERENCES segments(id),
+  to_segment   uuid REFERENCES segments(id),
+  from_sec     int  NOT NULL,
+  to_sec       int  NOT NULL,
+  skipped_sec  int  NOT NULL,                  -- |to_sec - from_sec| for jumps; extra saved for fast-forward
+  kind         text NOT NULL CHECK (kind in ('forward','rewind','fast_forward')),
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX video_skip_events_lesson_kind_idx
+  ON video_skip_events (lesson_id, kind, created_at DESC);
+```
+RLS mirrors `attention_samples`: students insert/select their own rows;
+teachers select rows for lessons in courses they own.
+
 #### 7.2.5 Views
 
 **`classroom_search`** — anon-safe projection of published courses (no join
