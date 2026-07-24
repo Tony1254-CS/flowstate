@@ -1,43 +1,32 @@
 import { useEffect } from "react";
 
 /**
- * Registers the PWA service worker — but only in safe contexts.
- * Skips: dev, iframes, Lovable preview/sandbox hosts.
+ * Removes the old app-shell service worker.
+ *
+ * The app does not need offline app-shell caching, and the previous worker
+ * could keep serving stale Vercel HTML that referenced deleted route chunks.
  */
 export function ServiceWorkerRegistrar() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!("serviceWorker" in navigator)) return;
 
-    const inIframe = (() => {
-      try {
-        return window.self !== window.top;
-      } catch {
-        return true;
-      }
-    })();
+    void navigator.serviceWorker
+      .getRegistrations?.()
+      .then((registrations) => Promise.allSettled(registrations.map((registration) => registration.unregister())))
+      .catch(() => null);
 
-    const host = window.location.hostname;
-    const isPreview =
-      host.includes("id-preview--") ||
-      host.includes("lovableproject.com") ||
-      host.includes("lovable.dev") ||
-      host === "localhost" ||
-      host === "127.0.0.1";
-
-    if (inIframe || isPreview || import.meta.env.DEV) {
-      // Make sure no stale SW lingers in preview contexts
-      navigator.serviceWorker.getRegistrations?.().then((rs) => rs.forEach((r) => r.unregister()));
-      return;
-    }
-
-    const onLoad = () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        /* swallow — PWA is enhancement-only */
-      });
-    };
-    if (document.readyState === "complete") onLoad();
-    else window.addEventListener("load", onLoad, { once: true });
+    if (!("caches" in window)) return;
+    void window.caches
+      .keys()
+      .then((cacheNames) =>
+        Promise.allSettled(
+          cacheNames
+            .filter((name) => /^flowstate-(static|html)-/.test(name))
+            .map((name) => window.caches.delete(name)),
+        ),
+      )
+      .catch(() => null);
   }, []);
 
   return null;
