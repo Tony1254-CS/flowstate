@@ -808,7 +808,15 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
   );
 }
 
-function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { storagePath: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void }) {
+function VideoUploadView({ storagePath, segments, onSegment, onPlayback, onControls }: { storagePath: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void; onControls?: (c: VideoControls | null) => void }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    onControls?.({
+      play: () => { void videoRef.current?.play().catch(() => {}); },
+      pause: () => { videoRef.current?.pause(); },
+    });
+    return () => onControls?.(null);
+  }, [onControls]);
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
