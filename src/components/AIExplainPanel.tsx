@@ -183,7 +183,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
             const f = e.dataTransfer.files?.[0];
             if (f) onFile(f);
           }}
-          className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-4 transition hover:border-cyan/40 hover:bg-cyan/[0.04]"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-border bg-foreground/5 p-4 transition hover:border-cyan/40 hover:bg-cyan/[0.04]"
         >
           {fileName ? (
             <div className="flex min-w-0 items-center gap-3">
@@ -197,7 +197,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
                   setFileName(null);
                   setContent("");
                 }}
-                className="ml-2 rounded-full p-1 text-muted-foreground hover:bg-white/10 hover:text-foreground"
+                className="ml-2 rounded-full p-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                 aria-label="Remove file"
               >
                 <X className="h-3.5 w-3.5" />
@@ -216,7 +216,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
           )}
           <button
             onClick={() => inputRef.current?.click()}
-            className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-foreground/90 transition hover:bg-white/[0.06]"
+            className="rounded-full border border-border bg-foreground/5 px-3 py-1.5 text-[11px] font-medium text-foreground/90 transition hover:bg-foreground/10"
           >
             Browse
           </button>
@@ -240,7 +240,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
         onChange={(e) => setContent(e.target.value)}
         placeholder="…or paste any text, code, or notes here."
         rows={3}
-        className="mt-3 w-full resize-y rounded-2xl border border-white/8 bg-black/30 p-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none"
+        className="mt-3 w-full resize-y rounded-2xl border border-border bg-foreground/5 p-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none"
       />
 
       {/* Question + run */}
@@ -253,7 +253,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
               if (e.key === "Enter" && !loading) explain();
             }}
             placeholder="Ask a specific question (optional) — e.g. 'explain section 3' or 'what's the key idea?'"
-            className="w-full rounded-2xl border border-white/8 bg-black/30 px-4 py-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none"
+            className="w-full rounded-2xl border border-border bg-foreground/5 px-4 py-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none"
           />
         </div>
         <button
@@ -286,7 +286,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="mt-5 rounded-2xl border border-white/8 bg-black/30 p-5"
+            className="mt-5 rounded-2xl border border-border bg-foreground/5 p-5"
           >
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -298,13 +298,13 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
               {!loading && output && (
                 <button
                   onClick={explain}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-foreground/5 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
                 >
                   <RefreshCw className="h-3 w-3" /> Regenerate
                 </button>
               )}
             </div>
-            <div className="prose prose-invert prose-sm max-w-none prose-headings:text-foreground prose-p:text-foreground/85 prose-code:text-cyan prose-pre:bg-black/50 prose-pre:border prose-pre:border-white/8 prose-strong:text-foreground">
+            <div className="prose prose-invert prose-sm max-w-none prose-headings:text-foreground prose-p:text-foreground/85 prose-code:text-cyan prose-pre:bg-foreground/10 prose-pre:border prose-pre:border-border prose-strong:text-foreground">
               {output ? (
                 <ReactMarkdown>{output}</ReactMarkdown>
               ) : (

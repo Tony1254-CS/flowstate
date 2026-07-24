@@ -99,7 +99,7 @@ export function LearningCustomizer({ prefs, onChange }: Props) {
                     value={prefs.topic}
                     onChange={(e) => set("topic", e.target.value)}
                     placeholder="e.g. graph algorithms · React hooks · linear algebra"
-                    className="w-full rounded-xl border border-white/8 bg-black/30 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none"
+                    className="w-full rounded-xl border border-border bg-foreground/5 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none"
                   />
                 </Field>
                 <Field label="Specific goal (optional)">
@@ -109,7 +109,7 @@ export function LearningCustomizer({ prefs, onChange }: Props) {
                       value={prefs.goal}
                       onChange={(e) => set("goal", e.target.value)}
                       placeholder="e.g. understand recursion before tomorrow"
-                      className="w-full rounded-xl border border-white/8 bg-black/30 py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none"
+                      className="w-full rounded-xl border border-border bg-foreground/5 py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan/50 focus:outline-none"
                     />
                   </div>
                 </Field>
@@ -125,7 +125,7 @@ export function LearningCustomizer({ prefs, onChange }: Props) {
                       className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
                         prefs.level === l.id
                           ? "border-cyan/60 bg-cyan/15 text-cyan"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                          : "border-border bg-foreground/5 text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {l.label}
@@ -144,7 +144,7 @@ export function LearningCustomizer({ prefs, onChange }: Props) {
                       className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
                         prefs.tone === t.id
                           ? "border-cyan/60 bg-cyan/15 text-cyan"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                          : "border-border bg-foreground/5 text-muted-foreground hover:text-foreground"
                       }`}
                       title={t.hint}
                     >
@@ -154,7 +154,7 @@ export function LearningCustomizer({ prefs, onChange }: Props) {
                 </div>
               </Field>
 
-              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border/60 bg-foreground/5 p-3">
                 <input
                   type="checkbox"
                   checked={prefs.autoAdapt}

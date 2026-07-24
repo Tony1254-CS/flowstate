@@ -50,16 +50,16 @@ function LiveClassroom() {
   }, [courseId]);
   useEffect(() => { if (tick > 0) refresh(); }, [tick]);
 
-  if (loading || role !== "teacher") return <div className="max-w-5xl mx-auto p-8 text-white/60">Redirecting…</div>;
+  if (loading || role !== "teacher") return <div className="max-w-5xl mx-auto p-8 text-muted-foreground">Redirecting…</div>;
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
-  if (!snap) return <div className="max-w-5xl mx-auto p-8 text-white/60">Connecting to live view…</div>;
+  if (!snap) return <div className="max-w-5xl mx-auto p-8 text-muted-foreground">Connecting to live view…</div>;
 
   const counts = { focused: 0, confused: 0, overloaded: 0, stressed: 0 };
   for (const s of snap.students) if ((counts as any)[s.state] !== undefined) (counts as any)[s.state]++;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <Link to="/teacher/courses/$courseId" params={{ courseId }} className="text-sm text-white/50 hover:text-white">
+      <Link to="/teacher/courses/$courseId" params={{ courseId }} className="text-sm text-muted-foreground/70 hover:text-foreground">
         ← Back to classroom
       </Link>
       <div className="mt-3 flex items-start justify-between flex-wrap gap-4">
@@ -69,7 +69,7 @@ function LiveClassroom() {
             <div className="text-xs uppercase tracking-widest text-emerald-300">Live classroom</div>
           </div>
           <h1 className="text-3xl font-semibold mt-1">{snap.students.length} student{snap.students.length === 1 ? "" : "s"} studying now</h1>
-          <p className="text-white/60 text-sm mt-1">Cognitive state and exact lesson window refresh as each student's sensor emits samples.</p>
+          <p className="text-muted-foreground text-sm mt-1">Cognitive state and exact lesson window refresh as each student's sensor emits samples.</p>
         </div>
         <div className="flex gap-2">
           <Chip label="focused" count={counts.focused} color="emerald" />
@@ -80,7 +80,7 @@ function LiveClassroom() {
       </div>
 
       {snap.students.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-white/10 p-12 text-center text-white/50">
+        <div className="mt-8 rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground/70">
           <div className="text-lg">Nobody is studying right now.</div>
           <div className="text-sm mt-2">This page updates automatically as students open lessons.</div>
         </div>
@@ -89,37 +89,37 @@ function LiveClassroom() {
           {snap.students.map((s: any) => (
             <div key={s.sessionId} className={`rounded-2xl border p-4 ${cardStyle(s.state)}`}>
               <div className="flex items-center justify-between">
-                <div className="text-[10px] uppercase tracking-widest text-white/50">{s.lessonTitle}</div>
+                <div className="text-[10px] uppercase tracking-widest text-muted-foreground/70">{s.lessonTitle}</div>
                 <span className={`text-[10px] font-semibold uppercase tracking-widest ${textFor(s.state)}`}>{s.state}</span>
               </div>
               <div className="mt-3 flex items-center gap-3">
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center text-black font-bold ${bgFor(s.state)}`}>
+                <div className={`w-12 h-12 rounded-full flex items-center justify-center text-primary-foreground font-bold ${bgFor(s.state)}`}>
                   {(s.displayName?.[0] ?? "S").toUpperCase()}
                 </div>
                 <div className="min-w-0">
                   <div className="font-semibold truncate">{s.displayName}</div>
-                  <div className="text-[11px] text-white/40">
+                  <div className="text-[11px] text-muted-foreground/60">
                     Started {new Date(s.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                   </div>
                 </div>
               </div>
-              <div className="mt-4 rounded-lg border border-white/10 bg-black/25 p-3">
+              <div className="mt-4 rounded-lg border border-border bg-foreground/5 p-3">
                 <div className="flex items-center justify-between">
-                  <div className="text-[10px] uppercase tracking-widest text-white/40">Current window</div>
+                  <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">Current window</div>
                   {typeof s.videoTimeSec === "number" && (
-                    <div className="text-[10px] font-mono text-white/60">
+                    <div className="text-[10px] font-mono text-muted-foreground">
                       ▶ {Math.floor(s.videoTimeSec / 60)}:{String(s.videoTimeSec % 60).padStart(2, "0")}
                     </div>
                   )}
                 </div>
-                <div className="mt-1 text-sm text-white/85">{s.currentSegment?.label ?? "Waiting for segment"}</div>
+                <div className="mt-1 text-sm text-foreground/85">{s.currentSegment?.label ?? "Waiting for segment"}</div>
                 {s.currentSegment?.preview && (
-                  <div className="mt-1 text-xs text-white/45 line-clamp-2">{s.currentSegment.preview}</div>
+                  <div className="mt-1 text-xs text-foreground/45 line-clamp-2">{s.currentSegment.preview}</div>
                 )}
               </div>
               {Array.isArray(s.recentStates) && s.recentStates.length > 0 && (
                 <div className="mt-3">
-                  <div className="text-[10px] uppercase tracking-widest text-white/40 mb-1 flex items-center justify-between">
+                  <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60 mb-1 flex items-center justify-between">
                     <span>Last {s.recentStates.length}s · {Math.round((s.recentFocusRate ?? 0) * 100)}% focused</span>
                     {(s.recentSkipCount ?? 0) > 0 && (
                       <span className="rounded bg-orange-500/20 text-orange-200 px-1.5 py-0.5 text-[10px] font-semibold">
@@ -134,14 +134,14 @@ function LiveClassroom() {
                   </div>
                 </div>
               )}
-              <div className="mt-3 text-[11px] text-white/35">
+              <div className="mt-3 text-[11px] text-foreground/35">
                 Last sample {new Date(s.lastSampleAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
               </div>
             </div>
           ))}
         </div>
       )}
-      <div className="mt-8 text-xs text-white/40 text-center">
+      <div className="mt-8 text-xs text-muted-foreground/60 text-center">
         Last update: {new Date(snap.updatedAt).toLocaleTimeString()}
       </div>
     </div>

@@ -107,7 +107,7 @@ export function PerformanceHealthPanel({ session, fps, latency, faceFound, sensi
           step="0.05"
           value={sensitivity}
           onChange={(e) => setSensitivity(parseFloat(e.target.value))}
-          className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-white/[0.06] accent-cyan"
+          className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-foreground/10 accent-cyan"
         />
         <div className="mt-1 flex justify-between text-[9px] uppercase tracking-[0.18em] text-muted-foreground/70">
           <span>steady</span>
@@ -116,7 +116,7 @@ export function PerformanceHealthPanel({ session, fps, latency, faceFound, sensi
       </div>
 
       {/* Suggestion feedback summary */}
-      <div className="mt-4 flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2">
+      <div className="mt-4 flex items-center justify-between rounded-xl border border-border/60 bg-foreground/5 px-3 py-2">
         <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Suggestion feedback</p>
         <div className="flex items-center gap-3 font-mono text-[11px]">
           <span className="text-cyan">▲ {feedback.up}</span>
@@ -129,7 +129,7 @@ export function PerformanceHealthPanel({ session, fps, latency, faceFound, sensi
 
 function Metric({ icon, label, value, good }: { icon: React.ReactNode; label: string; value: string; good: boolean }) {
   return (
-    <div className="rounded-xl border border-white/5 bg-white/[0.02] p-2.5">
+    <div className="rounded-xl border border-border/60 bg-foreground/5 p-2.5">
       <div className={`flex items-center gap-1 text-[9px] uppercase tracking-[0.18em] ${good ? "text-cyan/80" : "text-amber-300/80"}`}>
         {icon}
         <span>{label}</span>

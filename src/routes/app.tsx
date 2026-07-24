@@ -184,20 +184,20 @@ function AppPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/stats"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-foreground/80 transition hover:bg-white/[0.06]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-foreground/5 px-3 py-1.5 text-xs font-medium text-foreground/80 transition hover:bg-foreground/10"
           >
             <BarChart3 className="h-3 w-3" />
             Stats
           </Link>
           <button
             onClick={() => { setDemoMode(!demoMode); setCameraOn(false); }}
-            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${demoMode ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-foreground/80 hover:bg-white/[0.06]"}`}
+            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${demoMode ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-border bg-foreground/5 text-foreground/80 hover:bg-foreground/10"}`}
           >
             {demoMode ? "● Demo" : "Demo"}
           </button>
           <button
             onClick={() => { setCameraOn(!cameraOn); setDemoMode(false); }}
-            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${cameraOn ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-foreground/80 hover:bg-white/[0.06]"}`}
+            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${cameraOn ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-border bg-foreground/5 text-foreground/80 hover:bg-foreground/10"}`}
           >
             {cameraOn ? "● Camera" : "Camera"}
           </button>
@@ -221,7 +221,7 @@ function AppPage() {
             <div className="mt-6 grid gap-2.5">
               <button
                 onClick={() => { setCameraOn(true); setDemoMode(false); setOnboarded(true); }}
-                className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left transition hover:bg-white/[0.06]"
+                className="flex items-center justify-between rounded-2xl border border-border bg-foreground/5 p-4 text-left transition hover:bg-foreground/10"
               >
                 <div>
                   <p className="text-sm font-medium">Use my webcam</p>
@@ -231,7 +231,7 @@ function AppPage() {
               </button>
               <button
                 onClick={() => { setDemoMode(true); setCameraOn(false); setOnboarded(true); }}
-                className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left transition hover:bg-white/[0.06]"
+                className="flex items-center justify-between rounded-2xl border border-border bg-foreground/5 p-4 text-left transition hover:bg-foreground/10"
               >
                 <div>
                   <p className="text-sm font-medium">Run Demo Mode</p>
@@ -283,7 +283,7 @@ function AppPage() {
                 key={s}
                 onClick={() => setStateDirect(s)}
                 className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                  session.state === s ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-foreground/80 hover:bg-white/[0.06]"
+                  session.state === s ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-border bg-foreground/5 text-foreground/80 hover:bg-foreground/10"
                 }`}
                 style={session.state === s ? { borderColor: STATE_META[s].color, color: STATE_META[s].color, background: `color-mix(in oklab, ${STATE_META[s].color} 14%, transparent)` } : undefined}
               >
@@ -329,7 +329,7 @@ function AppPage() {
           {/* Compact link to full stats — keeps the right column tidy */}
           <Link
             to="/stats"
-            className="glass group flex items-center justify-between gap-3 rounded-2xl p-4 transition hover:bg-white/[0.04]"
+            className="glass group flex items-center justify-between gap-3 rounded-2xl p-4 transition hover:bg-foreground/5"
           >
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan/10 text-cyan">

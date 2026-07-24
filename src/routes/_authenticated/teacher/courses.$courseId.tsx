@@ -83,28 +83,28 @@ function CoursePage() {
 
   if (!validCourseId) {
     return (
-      <div className="max-w-4xl mx-auto p-8 text-white/70">
+      <div className="max-w-4xl mx-auto p-8 text-muted-foreground">
         <div className="text-red-300 font-medium">Invalid classroom link.</div>
         <button onClick={() => nav({ to: "/teacher" })}
-          className="mt-4 h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+          className="mt-4 h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">
           Back to classrooms
         </button>
       </div>
     );
   }
-  if (loading) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
+  if (loading) return <div className="max-w-4xl mx-auto p-8 text-muted-foreground">Loading…</div>;
   if (err) {
     return (
-      <div className="max-w-4xl mx-auto p-8 text-white/70">
+      <div className="max-w-4xl mx-auto p-8 text-muted-foreground">
         <div className="text-red-300 font-medium">{err}</div>
         <div className="mt-4 flex gap-2">
           <button onClick={() => nav({ to: "/teacher" })}
-            className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+            className="h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">
             Back to classrooms
           </button>
           {timedOut && (
             <button onClick={() => setRefreshKey((k) => k + 1)}
-              className="h-10 px-4 rounded-lg bg-white/10 text-white hover:bg-white/15">
+              className="h-10 px-4 rounded-lg bg-foreground/10 text-foreground hover:bg-foreground/10">
               Try again
             </button>
           )}
@@ -112,7 +112,7 @@ function CoursePage() {
       </div>
     );
   }
-  if (!data?.course) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
+  if (!data?.course) return <div className="max-w-4xl mx-auto p-8 text-muted-foreground">Loading…</div>;
 
   async function togglePublish() {
     await publishCourseFromClient(courseId, !data.course.is_published);
@@ -121,17 +121,17 @@ function CoursePage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10">
-      <Link to="/teacher" className="text-sm text-white/50 hover:text-white">← Command center</Link>
+      <Link to="/teacher" className="text-sm text-muted-foreground/70 hover:text-foreground">← Command center</Link>
       <div className="mt-3 flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <div className="text-xs text-white/40 uppercase tracking-widest">
+          <div className="text-xs text-muted-foreground/60 uppercase tracking-widest">
             {data.course.subject || "Classroom"}{data.course.level && ` · ${data.course.level}`}
           </div>
           <h1 className="text-3xl font-semibold mt-1">{data.course.title}</h1>
-          <p className="text-white/60 mt-1">{data.course.description}</p>
+          <p className="text-muted-foreground mt-1">{data.course.description}</p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <div className="rounded-lg border border-cyan-400/20 bg-cyan-400/[0.04] px-3 py-2 text-xs text-cyan-100">
+          <div className="rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2 text-xs text-primary-foreground">
             Access is transaction-verified from the Payments tab.
           </div>
           <div className="flex gap-2">
@@ -140,17 +140,17 @@ function CoursePage() {
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live
             </Link>
             <button onClick={togglePublish}
-              className={`h-9 px-4 rounded-lg font-medium ${data.course.is_published ? "bg-white/10 text-white" : "bg-cyan-400 text-black"}`}>
+              className={`h-9 px-4 rounded-lg font-medium ${data.course.is_published ? "bg-foreground/10 text-foreground" : "bg-primary text-primary-foreground"}`}>
               {data.course.is_published ? "Unpublish" : "Publish"}
             </button>
           </div>
         </div>
       </div>
 
-      <div className="mt-6 flex gap-2 border-b border-white/10 overflow-x-auto">
+      <div className="mt-6 flex gap-2 border-b border-border overflow-x-auto">
         {(["overview", "lessons", "students", "access", "insights", "settings"] as Tab[]).map((t) => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm border-b-2 -mb-px whitespace-nowrap ${tab === t ? "border-cyan-300 text-white" : "border-transparent text-white/50 hover:text-white/80"}`}>
+            className={`px-4 py-2 text-sm border-b-2 -mb-px whitespace-nowrap ${tab === t ? "border-primary text-foreground" : "border-transparent text-muted-foreground/70 hover:text-foreground/80"}`}>
             {tabLabel(t)}
           </button>
         ))}
@@ -219,7 +219,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
   }
 
   if (err) return <div className="mt-6 text-red-400">{err}</div>;
-  if (!ov) return <div className="mt-6 text-white/50">Loading overview…</div>;
+  if (!ov) return <div className="mt-6 text-muted-foreground/70">Loading overview…</div>;
 
   const maxMin = Math.max(1, ...ov.sparkline.map((d: any) => d.minutes));
 
@@ -233,49 +233,49 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
       </section>
 
       {/* Sparkline */}
-      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <section className="rounded-2xl border border-border bg-foreground/5 p-5">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Last 7 days · study minutes</h3>
-          <div className="text-xs text-white/50">Focus % per day</div>
+          <div className="text-xs text-muted-foreground/70">Focus % per day</div>
         </div>
         <div className="mt-4 flex items-end gap-2 h-32">
           {ov.sparkline.map((d: any, i: number) => (
             <div key={i} className="flex-1 flex flex-col items-center gap-1">
-              <div className="text-[9px] text-white/50">{d.focusPct}%</div>
-              <div className="w-full rounded-t bg-gradient-to-t from-cyan-500 to-cyan-300"
+              <div className="text-[9px] text-muted-foreground/70">{d.focusPct}%</div>
+              <div className="w-full rounded-t bg-gradient-to-t from-primary to-primary"
                    style={{ height: `${(d.minutes / maxMin) * 90}%`, minHeight: 2 }} />
-              <div className="text-[10px] text-white/40">{d.day.slice(5)}</div>
+              <div className="text-[10px] text-muted-foreground/60">{d.day.slice(5)}</div>
             </div>
           ))}
         </div>
       </section>
 
       {/* Hotspots */}
-      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <section className="rounded-2xl border border-border bg-foreground/5 p-5">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Top confusion hotspots</h3>
-          <span className="text-xs text-white/40">live synced from student playback</span>
+          <span className="text-xs text-muted-foreground/60">live synced from student playback</span>
         </div>
         {ov.hotspots.length === 0 ? (
-          <p className="mt-3 text-sm text-white/50">No hotspots yet — students may not have reached a difficult window.</p>
+          <p className="mt-3 text-sm text-muted-foreground/70">No hotspots yet — students may not have reached a difficult window.</p>
         ) : (
           <ul className="mt-4 space-y-3">
             {ov.hotspots.map((h: any) => (
               <li key={h.segmentId} className="rounded-lg border border-red-500/20 bg-red-500/5 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-[11px] text-white/50">In "{h.lessonTitle}" · {h.studentCount} students</div>
-                    <div className="text-sm text-white/90 mt-1 line-clamp-3">{h.preview}</div>
+                    <div className="text-[11px] text-muted-foreground/70">In "{h.lessonTitle}" · {h.studentCount} students</div>
+                    <div className="text-sm text-foreground/90 mt-1 line-clamp-3">{h.preview}</div>
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-red-300 text-lg font-semibold">{h.troublePct}%</div>
-                    <div className="text-[10px] text-white/50">of samples</div>
+                    <div className="text-[10px] text-muted-foreground/70">of samples</div>
                   </div>
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => suggestRewrite(h.segmentId)}
                     disabled={rewriting === h.segmentId}
-                    className="h-8 px-3 rounded-md bg-cyan-400 text-black text-xs font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                    className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary disabled:opacity-50">
                     {rewriting === h.segmentId ? "Rewriting…" : "✨ AI Rewrite"}
                   </button>
                 </div>
@@ -286,19 +286,19 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
       </section>
 
       {ov.heatmap?.length > 0 && (
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <h3 className="font-semibold">Video attention heatmap</h3>
-            <span className="text-xs text-white/40">Red windows = confused + overloaded + stressed</span>
+            <span className="text-xs text-muted-foreground/60">Red windows = confused + overloaded + stressed</span>
           </div>
           <div className="mt-4 space-y-5">
             {ov.heatmap.map((lesson: any) => (
               <div key={lesson.lessonId}>
-                <div className="text-sm font-medium text-white/85">{lesson.title}</div>
+                <div className="text-sm font-medium text-foreground/85">{lesson.title}</div>
                 <div className="mt-2 grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.min(lesson.windows.length, 24)}, minmax(18px, 1fr))` }}>
                   {lesson.windows.map((w: any) => {
                     const trouble = Math.min(100, w.troublePct);
-                    const bg = trouble >= 50 ? "bg-red-500" : trouble >= 30 ? "bg-orange-400" : trouble >= 15 ? "bg-amber-300" : w.studentCount > 0 ? "bg-emerald-400" : "bg-white/10";
+                    const bg = trouble >= 50 ? "bg-red-500" : trouble >= 30 ? "bg-orange-400" : trouble >= 15 ? "bg-amber-300" : w.studentCount > 0 ? "bg-emerald-400" : "bg-foreground/10";
                     return (
                       <div key={w.segmentId}
                         title={`${w.label}: ${w.troublePct}% trouble, ${w.studentCount} students`}
@@ -307,7 +307,7 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
                     );
                   })}
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-white/45">
+                <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-foreground/45">
                   {lesson.windows.filter((w: any) => w.troublePct >= 25).slice(0, 4).map((w: any) => (
                     <span key={w.segmentId} className="rounded border border-red-400/20 bg-red-400/10 px-2 py-1">
                       {w.label} · {w.troublePct}%
@@ -322,15 +322,15 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
 
       {/* Engagement grid */}
       {ov.grid.rows.length > 0 && (
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 overflow-x-auto">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5 overflow-x-auto">
           <h3 className="font-semibold">Engagement grid</h3>
-          <p className="text-xs text-white/50">Each cell = a student's focus % on a lesson. Empty = not started.</p>
+          <p className="text-xs text-muted-foreground/70">Each cell = a student's focus % on a lesson. Empty = not started.</p>
           <table className="mt-4 border-separate border-spacing-1 text-xs">
             <thead>
               <tr>
-                <th className="text-left text-white/40 font-normal pr-2">Student</th>
+                <th className="text-left text-muted-foreground/60 font-normal pr-2">Student</th>
                 {ov.grid.lessons.map((l: any) => (
-                  <th key={l.id} className="text-white/40 font-normal px-1 max-w-[80px]">
+                  <th key={l.id} className="text-muted-foreground/60 font-normal px-1 max-w-[80px]">
                     <div className="truncate">L{l.order_index + 1}</div>
                   </th>
                 ))}
@@ -339,11 +339,11 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
             <tbody>
               {ov.grid.rows.map((r: any) => (
                 <tr key={r.studentId}>
-                  <td className="pr-3 text-white/80 whitespace-nowrap">{r.displayName}</td>
+                  <td className="pr-3 text-foreground/80 whitespace-nowrap">{r.displayName}</td>
                   {r.cells.map((c: any) => (
                     <td key={c.lessonId} className="text-center">
                       <div className={`w-7 h-7 rounded flex items-center justify-center text-[10px] font-semibold ${
-                        c.focusPct == null ? "bg-white/5 text-white/30"
+                        c.focusPct == null ? "bg-foreground/5 text-foreground/30"
                           : c.focusPct >= 70 ? "bg-emerald-500/30 text-emerald-200"
                           : c.focusPct >= 40 ? "bg-amber-500/30 text-amber-200"
                           : "bg-red-500/30 text-red-200"
@@ -361,25 +361,25 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
 
       {/* AI rewrite modal */}
       {preview && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setPreview(null)}>
-          <div className="max-w-3xl w-full rounded-2xl border border-white/10 bg-[#0f1216] p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 bg-foreground/70 flex items-center justify-center p-4" onClick={() => setPreview(null)}>
+          <div className="max-w-3xl w-full rounded-2xl border border-border bg-[#0f1216] p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold text-lg">AI-suggested rewrite</h3>
-            <p className="text-xs text-white/50 mt-1">Compare, tweak if you like, then apply.</p>
+            <p className="text-xs text-muted-foreground/70 mt-1">Compare, tweak if you like, then apply.</p>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <div>
-                <div className="text-[11px] uppercase tracking-widest text-white/40 mb-1">Original</div>
-                <div className="rounded-lg bg-black/40 border border-white/10 p-3 text-sm text-white/70 whitespace-pre-wrap max-h-60 overflow-auto">{preview.original}</div>
+                <div className="text-[11px] uppercase tracking-widest text-muted-foreground/60 mb-1">Original</div>
+                <div className="rounded-lg bg-foreground/10 border border-border p-3 text-sm text-muted-foreground whitespace-pre-wrap max-h-60 overflow-auto">{preview.original}</div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-widest text-cyan-300 mb-1">Suggested rewrite</div>
+                <div className="text-[11px] uppercase tracking-widest text-primary mb-1">Suggested rewrite</div>
                 <textarea value={preview.suggestion} onChange={(e) => setPreview({ ...preview, suggestion: e.target.value })}
-                  className="w-full rounded-lg bg-black/40 border border-cyan-400/30 p-3 text-sm text-white h-60" />
+                  className="w-full rounded-lg bg-foreground/10 border border-primary/30 p-3 text-sm text-foreground h-60" />
               </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <button onClick={() => setPreview(null)} className="h-9 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-sm">Discard</button>
+              <button onClick={() => setPreview(null)} className="h-9 px-4 rounded-lg bg-foreground/10 hover:bg-foreground/10 text-sm">Discard</button>
               <button onClick={applyRewrite} disabled={applying}
-                className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
+                className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary disabled:opacity-50">
                 {applying ? "Applying…" : "Apply rewrite"}
               </button>
             </div>
@@ -392,8 +392,8 @@ function OverviewTab({ courseId, onRefresh }: { courseId: string; onRefresh: () 
 
 function MiniKpi({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-      <div className="text-[10px] uppercase tracking-widest text-white/50">{label}</div>
+    <div className="rounded-xl border border-border bg-foreground/5 p-4">
+      <div className="text-[10px] uppercase tracking-widest text-muted-foreground/70">{label}</div>
       <div className="text-2xl font-semibold mt-1">{value}</div>
     </div>
   );
@@ -413,13 +413,13 @@ function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; 
   return (
     <div className="mt-6">
       <div className="flex justify-between items-center">
-        <h2 className="font-semibold text-white/90">Lessons ({lessons.length})</h2>
-        <button onClick={onAdd} className="h-9 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">
+        <h2 className="font-semibold text-foreground/90">Lessons ({lessons.length})</h2>
+        <button onClick={onAdd} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">
           + Add lesson
         </button>
       </div>
       {lessons.length === 0 && (
-        <div className="mt-4 rounded-xl border border-dashed border-white/10 p-8 text-center text-white/50">
+        <div className="mt-4 rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground/70">
           No lessons yet. Add PDFs, videos, images, or notes.
         </div>
       )}
@@ -427,12 +427,12 @@ function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; 
         {lessons.map((l) => {
           const st = stats[l.id];
           return (
-            <li key={l.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between gap-3">
+            <li key={l.id} className="rounded-lg border border-border bg-foreground/5 p-3 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="text-xs text-white/40">#{l.order_index + 1} · {kindLabel(l.kind)}</div>
+                <div className="text-xs text-muted-foreground/60">#{l.order_index + 1} · {kindLabel(l.kind)}</div>
                 <div className="font-medium truncate">{l.title}</div>
                 {st && (
-                  <div className="mt-1 flex gap-3 text-[11px] text-white/50 flex-wrap">
+                  <div className="mt-1 flex gap-3 text-[11px] text-muted-foreground/70 flex-wrap">
                     <span>👤 {st.viewers} viewer{st.viewers === 1 ? "" : "s"}</span>
                     <span>🎯 {Math.round((st.avgFocus || 0) * 100)}% focus</span>
                     <span>✅ {st.completed} completed</span>
@@ -442,10 +442,10 @@ function LessonsTab({ courseId, lessons, onAdd, onChange }: { courseId: string; 
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <Link to="/learn/lessons/$lessonId" params={{ lessonId: l.id }} className="text-xs text-cyan-300 hover:text-cyan-100">
+                <Link to="/learn/lessons/$lessonId" params={{ lessonId: l.id }} className="text-xs text-primary hover:text-primary-foreground">
                   Preview
                 </Link>
-                <button onClick={() => remove(l.id)} className="text-xs text-white/40 hover:text-red-400">Delete</button>
+                <button onClick={() => remove(l.id)} className="text-xs text-muted-foreground/60 hover:text-red-400">Delete</button>
               </div>
             </li>
           );
@@ -482,26 +482,26 @@ function StudentsTab({ courseId }: { courseId: string }) {
   return (
     <div className="mt-6">
       {err && <div className="text-sm text-red-400">{err}</div>}
-      {!rows && <div className="text-white/50">Loading…</div>}
+      {!rows && <div className="text-muted-foreground/70">Loading…</div>}
       {rows?.length === 0 && (
-        <div className="rounded-xl border border-dashed border-white/10 p-8 text-center text-white/50">
+        <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground/70">
           No students yet. Add transaction IDs in Payments / Requests so students can request access.
         </div>
       )}
       <ul className="grid gap-2">
         {rows?.map((s) => (
-          <li key={s.studentId} className="rounded-lg border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
+          <li key={s.studentId} className="rounded-lg border border-border bg-foreground/5 p-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-300 to-cyan-700 flex items-center justify-center text-black text-sm font-bold">
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-primary flex items-center justify-center text-primary-foreground text-sm font-bold">
                 {(s.displayName?.[0] ?? "S").toUpperCase()}
               </div>
               <div>
                 <div className="font-medium">{s.displayName}</div>
-                <div className="text-xs text-white/40">
+                <div className="text-xs text-muted-foreground/60">
                   Joined {new Date(s.joinedAt).toLocaleDateString()}
                   {s.lastActive && ` · active ${new Date(s.lastActive).toLocaleDateString()}`}
                 </div>
-                <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-white/45">
+                <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-foreground/45">
                   <span>🎯 {s.avgFocus == null ? "—" : `${Math.round(s.avgFocus * 100)}%`} focus</span>
                   <span>⏱ {s.totalMinutes ?? 0}m</span>
                   <span>✅ {s.completedLessons ?? 0} completed</span>
@@ -510,8 +510,8 @@ function StudentsTab({ courseId }: { courseId: string }) {
             </div>
             <div className="flex items-center gap-3">
               <Link to="/teacher/students/$courseId/$studentId" params={{ courseId, studentId: s.studentId }}
-                className="text-xs text-cyan-300 hover:underline">View progress →</Link>
-              <button onClick={() => remove(s.studentId)} className="text-xs text-white/40 hover:text-red-400">Remove</button>
+                className="text-xs text-primary hover:underline">View progress →</Link>
+              <button onClick={() => remove(s.studentId)} className="text-xs text-muted-foreground/60 hover:text-red-400">Remove</button>
             </div>
           </li>
         ))}
@@ -603,39 +603,39 @@ function AccessTab({ courseId }: { courseId: string }) {
     await load();
   }
 
-  if (!data && !err) return <div className="mt-6 text-white/50">Loading access…</div>;
+  if (!data && !err) return <div className="mt-6 text-muted-foreground/70">Loading access…</div>;
 
   return (
     <div className="mt-6 space-y-6">
       {/* Payment methods */}
-      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <section className="rounded-2xl border border-border bg-foreground/5 p-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h3 className="font-semibold">Payment receiving methods</h3>
-            <p className="mt-1 text-xs text-white/50">Students who don't have a transaction ID yet see these numbers with instructions to send money.</p>
+            <p className="mt-1 text-xs text-muted-foreground/70">Students who don't have a transaction ID yet see these numbers with instructions to send money.</p>
           </div>
           <button onClick={() => { setEditingMethod(null); setShowMethodForm(true); }}
-            className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300">
+            className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary">
             + Add method
           </button>
         </div>
         <div className="mt-4 grid gap-2 md:grid-cols-2">
           {methods.length === 0 && (
-            <div className="text-sm text-white/40 col-span-full">No payment methods yet. Add Bkash, Nagad, bank, etc. so students know where to send money.</div>
+            <div className="text-sm text-muted-foreground/60 col-span-full">No payment methods yet. Add Bkash, Nagad, bank, etc. so students know where to send money.</div>
           )}
           {methods.map((m) => (
-            <div key={m.id} className="rounded-lg border border-white/10 bg-black/25 p-3">
+            <div key={m.id} className="rounded-lg border border-border bg-foreground/5 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">{m.provider}</div>
-                  <div className="font-mono text-sm text-white/90 truncate">{m.account_number}</div>
-                  {m.account_name && <div className="text-xs text-white/50 truncate">{m.account_name}</div>}
+                  <div className="text-[10px] uppercase tracking-widest text-primary/80">{m.provider}</div>
+                  <div className="font-mono text-sm text-foreground/90 truncate">{m.account_number}</div>
+                  {m.account_name && <div className="text-xs text-muted-foreground/70 truncate">{m.account_name}</div>}
                   {m.expected_amount && <div className="text-xs text-amber-300 mt-0.5">Send {m.currency ?? "BDT"} {m.expected_amount}</div>}
-                  {m.instructions && <div className="text-xs text-white/50 mt-1">{m.instructions}</div>}
+                  {m.instructions && <div className="text-xs text-muted-foreground/70 mt-1">{m.instructions}</div>}
                 </div>
                 <div className="flex flex-col gap-1 shrink-0">
-                  <button onClick={() => { setEditingMethod(m); setShowMethodForm(true); }} className="text-xs text-cyan-300 hover:underline">Edit</button>
-                  <button onClick={() => removeMethod(m.id)} className="text-xs text-white/40 hover:text-red-300">Remove</button>
+                  <button onClick={() => { setEditingMethod(m); setShowMethodForm(true); }} className="text-xs text-primary hover:underline">Edit</button>
+                  <button onClick={() => removeMethod(m.id)} className="text-xs text-muted-foreground/60 hover:text-red-300">Remove</button>
                 </div>
               </div>
             </div>
@@ -648,27 +648,27 @@ function AccessTab({ courseId }: { courseId: string }) {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
         {/* Transaction IDs (add + bulk import) */}
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5">
           <h3 className="font-semibold">Approved transaction IDs</h3>
-          <p className="mt-1 text-xs text-white/50">Students auto-enroll the moment their submitted ID matches any of these.</p>
+          <p className="mt-1 text-xs text-muted-foreground/70">Students auto-enroll the moment their submitted ID matches any of these.</p>
 
           <form onSubmit={add} className="mt-4 flex gap-2">
             <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)}
               placeholder="Paste transaction ID manually" maxLength={160}
-              className="flex-1 h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+              className="flex-1 h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
             <button disabled={saving || transactionId.trim().length < 3}
-              className="h-10 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+              className="h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
               {saving ? "Adding…" : "Add"}
             </button>
           </form>
 
           {/* Bulk import */}
-          <div className="mt-5 rounded-lg border border-dashed border-cyan-400/25 bg-cyan-400/[0.03] p-3">
-            <div className="text-xs font-semibold text-cyan-200">Bulk import</div>
-            <p className="mt-1 text-[11px] text-white/50">Excel / CSV or a shared Google Sheet. Detects columns named transaction_id, trx_id, txn, reference, etc.</p>
+          <div className="mt-5 rounded-lg border border-dashed border-primary/25 bg-primary/[0.03] p-3">
+            <div className="text-xs font-semibold text-primary">Bulk import</div>
+            <p className="mt-1 text-[11px] text-muted-foreground/70">Excel / CSV or a shared Google Sheet. Detects columns named transaction_id, trx_id, txn, reference, etc.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button onClick={() => fileRef.current?.click()} disabled={importing}
-                className="h-9 px-3 rounded-md bg-white/10 hover:bg-white/15 text-xs">
+                className="h-9 px-3 rounded-md bg-foreground/10 hover:bg-foreground/10 text-xs">
                 {importing ? "Importing…" : "📄 Upload Excel / CSV"}
               </button>
               <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv"
@@ -678,45 +678,45 @@ function AccessTab({ courseId }: { courseId: string }) {
             <form onSubmit={importFromSheet} className="mt-2 flex gap-2">
               <input value={sheetUrl} onChange={(e) => setSheetUrl(e.target.value)}
                 placeholder="https://docs.google.com/spreadsheets/… (shared)" maxLength={500}
-                className="flex-1 h-9 px-3 rounded-md bg-black/40 border border-white/10 text-xs" />
+                className="flex-1 h-9 px-3 rounded-md bg-foreground/10 border border-border text-xs" />
               <button disabled={importingSheet || !sheetUrl.trim()}
-                className="h-9 px-3 rounded-md bg-cyan-400 text-black text-xs font-semibold disabled:opacity-50">
+                className="h-9 px-3 rounded-md bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50">
                 {importingSheet ? "…" : "Import Sheet"}
               </button>
             </form>
           </div>
 
           <div className="mt-4 space-y-2 max-h-96 overflow-auto pr-1">
-            {data?.transactionIds.length === 0 && <div className="text-sm text-white/40">No transaction IDs added yet.</div>}
+            {data?.transactionIds.length === 0 && <div className="text-sm text-muted-foreground/60">No transaction IDs added yet.</div>}
             {data?.transactionIds.map((tx: any) => (
-              <div key={tx.id} className="rounded-lg border border-white/10 bg-black/25 p-3 flex items-center justify-between gap-3">
+              <div key={tx.id} className="rounded-lg border border-border bg-foreground/5 p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="font-mono text-sm text-white/80 truncate">{tx.transactionId}</div>
-                  <div className="text-xs text-white/40">
+                  <div className="font-mono text-sm text-foreground/80 truncate">{tx.transactionId}</div>
+                  <div className="text-xs text-muted-foreground/60">
                     {tx.usedBy ? `Used by ${tx.usedBy.displayName}` : "Available"}
                   </div>
                 </div>
-                {!tx.usedBy && <button onClick={() => remove(tx.id)} className="text-xs text-white/40 hover:text-red-300">Remove</button>}
+                {!tx.usedBy && <button onClick={() => remove(tx.id)} className="text-xs text-muted-foreground/60 hover:text-red-300">Remove</button>}
               </div>
             ))}
           </div>
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <section className="rounded-2xl border border-border bg-foreground/5 p-5">
           <h3 className="font-semibold">Student requests</h3>
-          <p className="mt-1 text-xs text-white/50">Approved requests are enrolled automatically after a matching transaction ID is found.</p>
+          <p className="mt-1 text-xs text-muted-foreground/70">Approved requests are enrolled automatically after a matching transaction ID is found.</p>
           <div className="mt-4 space-y-2 max-h-[500px] overflow-auto pr-1">
-            {data?.requests.length === 0 && <div className="text-sm text-white/40">No requests yet.</div>}
+            {data?.requests.length === 0 && <div className="text-sm text-muted-foreground/60">No requests yet.</div>}
             {data?.requests.map((r: any) => (
-              <div key={r.id} className="rounded-lg border border-white/10 bg-black/25 p-3">
+              <div key={r.id} className="rounded-lg border border-border bg-foreground/5 p-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="font-medium">{r.student.displayName}</div>
-                    <div className="text-xs text-white/40">Requested {new Date(r.createdAt).toLocaleString()}</div>
+                    <div className="text-xs text-muted-foreground/60">Requested {new Date(r.createdAt).toLocaleString()}</div>
                   </div>
                   <StatusBadge status={r.status} />
                 </div>
-                <div className="mt-2 font-mono text-xs text-white/55 break-all">{r.transactionId}</div>
+                <div className="mt-2 font-mono text-xs text-foreground/55 break-all">{r.transactionId}</div>
               </div>
             ))}
           </div>
@@ -822,13 +822,13 @@ function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: 
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-foreground/70 flex items-center justify-center p-4" onClick={onClose}>
       <form onClick={(e) => e.stopPropagation()} onSubmit={save}
-        className="max-w-md w-full rounded-2xl border border-white/10 bg-[#0f1216] p-6 space-y-3">
+        className="max-w-md w-full rounded-2xl border border-border bg-[#0f1216] p-6 space-y-3">
         <h3 className="font-semibold text-lg">{initial ? "Edit payment method" : "Add payment method"}</h3>
-        <label className="text-xs text-white/60 block">Provider
+        <label className="text-xs text-muted-foreground block">Provider
           <select value={provider} onChange={(e) => setProvider(e.target.value)}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm">
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm">
             <option value="bkash">Bkash</option>
             <option value="nagad">Nagad</option>
             <option value="rocket">Rocket</option>
@@ -839,33 +839,33 @@ function PaymentMethodForm({ courseId, initial, onClose, onSaved }: { courseId: 
             <option value="other">Other</option>
           </select>
         </label>
-        <label className="text-xs text-white/60 block">Account / phone number *
+        <label className="text-xs text-muted-foreground block">Account / phone number *
           <input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} required maxLength={120}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm font-mono" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm font-mono" />
         </label>
-        <label className="text-xs text-white/60 block">Account holder name
+        <label className="text-xs text-muted-foreground block">Account holder name
           <input value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
         </label>
         <div className="grid grid-cols-[1fr_100px] gap-2">
-          <label className="text-xs text-white/60 block">Expected amount
+          <label className="text-xs text-muted-foreground block">Expected amount
             <input value={expectedAmount} onChange={(e) => setExpectedAmount(e.target.value)} type="number" min="0" step="0.01"
-              className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+              className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
           </label>
-          <label className="text-xs text-white/60 block">Currency
+          <label className="text-xs text-muted-foreground block">Currency
             <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={6}
-              className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+              className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border text-sm" />
           </label>
         </div>
-        <label className="text-xs text-white/60 block">Instructions
+        <label className="text-xs text-muted-foreground block">Instructions
           <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} maxLength={500}
             placeholder="e.g. Send as Personal (not Merchant). Reference: your name."
-            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-sm" />
+            className="mt-1 w-full px-3 py-2 rounded-lg bg-foreground/10 border border-border text-sm" />
         </label>
         {err && <div className="text-xs text-red-400">{err}</div>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="h-9 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-sm">Cancel</button>
-          <button disabled={saving} className="h-9 px-4 rounded-lg bg-cyan-400 text-black text-sm font-semibold disabled:opacity-50">
+          <button type="button" onClick={onClose} className="h-9 px-4 rounded-lg bg-foreground/10 hover:bg-foreground/10 text-sm">Cancel</button>
+          <button disabled={saving} className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
             {saving ? "Saving…" : "Save"}
           </button>
         </div>
@@ -904,24 +904,24 @@ function SettingsTab({ course, onChange }: { course: any; onChange: () => void }
   return (
     <div className="mt-6 grid gap-6">
       <form onSubmit={save} className="grid gap-3">
-        <label className="text-xs text-white/60">Title
+        <label className="text-xs text-muted-foreground">Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} required
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
         </label>
-        <label className="text-xs text-white/60">Subject
+        <label className="text-xs text-muted-foreground">Subject
           <input value={subject} onChange={(e) => setSubject(e.target.value)}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
         </label>
-        <label className="text-xs text-white/60">Level
+        <label className="text-xs text-muted-foreground">Level
           <input value={level} onChange={(e) => setLevel(e.target.value)}
-            className="mt-1 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+            className="mt-1 w-full h-10 px-3 rounded-lg bg-foreground/10 border border-border" />
         </label>
-        <label className="text-xs text-white/60">Description
+        <label className="text-xs text-muted-foreground">Description
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4}
-            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10" />
+            className="mt-1 w-full px-3 py-2 rounded-lg bg-foreground/10 border border-border" />
         </label>
         <div className="flex gap-3 items-center">
-          <button className="h-10 px-4 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300">Save changes</button>
+          <button className="h-10 px-4 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary">Save changes</button>
         </div>
         {msg && <div className="text-sm text-emerald-300">{msg}</div>}
         {err && <div className="text-sm text-red-400">{err}</div>}
@@ -941,7 +941,7 @@ function InsightsTab({ courseId }: { courseId: string }) {
   }, [courseId]);
 
   if (err) return <div className="mt-6 text-red-400">{err}</div>;
-  if (!data) return <div className="mt-6 text-white/50">Loading insights…</div>;
+  if (!data) return <div className="mt-6 text-muted-foreground/70">Loading insights…</div>;
 
   const statsBySeg = new Map(data.stats.map((s: any) => [s.segment_id, s]));
   const lessonsWithSegs = data.lessons.map((l: any) => ({
@@ -951,18 +951,18 @@ function InsightsTab({ courseId }: { courseId: string }) {
 
   return (
     <div className="mt-6 space-y-6">
-      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-white/70">
+      <div className="rounded-xl border border-border bg-foreground/5 p-4 text-sm text-muted-foreground">
         <div className="flex flex-wrap gap-6">
-          <div><div className="text-white/40">Enrolled students</div><div className="text-white text-lg font-semibold">{data.enrollmentCount}</div></div>
-          <div><div className="text-white/40">Segments with data</div><div className="text-white text-lg font-semibold">{data.stats.length}</div></div>
+          <div><div className="text-muted-foreground/60">Enrolled students</div><div className="text-foreground text-lg font-semibold">{data.enrollmentCount}</div></div>
+          <div><div className="text-muted-foreground/60">Segments with data</div><div className="text-foreground text-lg font-semibold">{data.stats.length}</div></div>
         </div>
-        <p className="mt-3 text-xs text-white/40">Playback samples sync here as students study, so teachers can see attention windows without waiting for a large cohort.</p>
+        <p className="mt-3 text-xs text-muted-foreground/60">Playback samples sync here as students study, so teachers can see attention windows without waiting for a large cohort.</p>
       </div>
 
       {lessonsWithSegs.map((l: any) => (
-        <div key={l.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <div key={l.id} className="rounded-2xl border border-border bg-foreground/5 p-5">
           <div className="font-semibold">{l.title}</div>
-          <div className="text-xs text-white/40 mb-3">{kindLabel(l.kind)}</div>
+          <div className="text-xs text-muted-foreground/60 mb-3">{kindLabel(l.kind)}</div>
           <div className="grid gap-1">
             {l.segments.map((seg: any) => {
               const stat: any = statsBySeg.get(seg.id);
@@ -973,25 +973,25 @@ function InsightsTab({ courseId }: { courseId: string }) {
               const hasData = !!stat;
               const preview = (seg.text ?? "").slice(0, 120);
               return (
-                <div key={seg.id} className={`rounded-md border ${trouble > 0.35 ? "border-red-500/40 bg-red-500/5" : trouble > 0.2 ? "border-amber-500/40 bg-amber-500/5" : "border-white/5 bg-black/20"} p-3`}>
+                <div key={seg.id} className={`rounded-md border ${trouble > 0.35 ? "border-red-500/40 bg-red-500/5" : trouble > 0.2 ? "border-amber-500/40 bg-amber-500/5" : "border-border/60 bg-foreground/5"} p-3`}>
                   <div className="flex items-center justify-between gap-4">
                     <div className="min-w-0">
-                      <div className="text-xs text-white/40">
+                      <div className="text-xs text-muted-foreground/60">
                         #{seg.order_index + 1}
                         {seg.page_number != null && ` · p.${seg.page_number}`}
                         {seg.start_sec != null && ` · ${fmt(seg.start_sec)}–${fmt(seg.end_sec)}`}
                       </div>
-                      <div className="text-sm text-white/80 truncate">{preview}{seg.text?.length > 120 && "…"}</div>
+                      <div className="text-sm text-foreground/80 truncate">{preview}{seg.text?.length > 120 && "…"}</div>
                     </div>
                     <div className="text-xs text-right shrink-0">
                       {hasData ? (
                         <>
-                          <div className="text-white/60">n={stat.student_count}</div>
+                          <div className="text-muted-foreground">n={stat.student_count}</div>
                           <div className="text-red-300">confused {(conf * 100).toFixed(0)}%</div>
                           <div className="text-amber-300">overload {(over * 100).toFixed(0)}%</div>
                         </>
                       ) : (
-                        <div className="text-white/30">no data yet</div>
+                        <div className="text-foreground/30">no data yet</div>
                       )}
                     </div>
                   </div>

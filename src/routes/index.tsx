@@ -82,85 +82,221 @@ function NavBar({ session, primaryHref }: { session: boolean; primaryHref: strin
 
 /* ---------------- Hero ---------------- */
 
+function Dot() {
+  return <span className="h-1 w-1 rounded-full bg-primary/80" />;
+}
+
+
+const HERO_STATES = [
+  { label: "Focused", tone: "focused", gaze: "↓4°", load: "0.32" },
+  { label: "Confused", tone: "confused", gaze: "↘12°", load: "0.58" },
+  { label: "Overloaded", tone: "overloaded", gaze: "↓18°", load: "0.81" },
+  { label: "Stressed", tone: "stressed", gaze: "→22°", load: "0.72" },
+] as const;
+
+function useTickingState() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((v) => (v + 1) % HERO_STATES.length), 2400);
+    return () => clearInterval(t);
+  }, []);
+  return HERO_STATES[i];
+}
+
 function Hero({ primaryHref }: { primaryHref: string }) {
+  const s = useTickingState();
+  const tone = `var(--state-${s.tone})`;
+
   return (
-    <section className="relative z-10 mx-auto max-w-7xl px-6 pb-28 pt-24 sm:pt-32">
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6 }}
-        className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] uppercase tracking-[0.22em] text-muted-foreground"
-      >
-        <span className="h-1.5 w-1.5 rounded-full bg-primary" style={{ boxShadow: "0 0 12px var(--cyan-glow)" }} />
-        Cognitive Flow Engine
-      </motion.div>
+    <section className="relative z-10 mx-auto max-w-7xl px-6 pb-24 pt-16 sm:pt-24">
+      <div className="grid items-center gap-10 lg:grid-cols-[1.35fr_1fr]">
+        <div className="min-w-0">
+          {/* Live sensor readout */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            className="glass inline-flex items-center gap-3 rounded-full px-4 py-2 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: tone }} />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full" style={{ background: tone }} />
+              </span>
+              sensing
+            </span>
+            <span className="text-border">·</span>
+            <span>gaze <span className="text-foreground/80">{s.gaze}</span></span>
+            <span className="text-border">·</span>
+            <span>load <span className="text-foreground/80 tabular-nums">{s.load}</span></span>
+            <span className="text-border">·</span>
+            <span style={{ color: tone }}>state {s.label.toUpperCase()}</span>
+          </motion.div>
 
-      <motion.h1
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.75, delay: 0.05 }}
-        className="mt-8 max-w-[18ch] font-display text-[56px] font-semibold leading-[0.98] tracking-tight sm:text-[84px] lg:text-[104px]"
-      >
-        Attention,
-        <br />
-        <span className="text-gradient-cyan">understood.</span>
-      </motion.h1>
+          <motion.h1
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.75, delay: 0.05 }}
+            className="mt-7 max-w-[16ch] font-display text-[52px] font-semibold leading-[0.98] tracking-[-0.03em] text-foreground sm:text-[76px] lg:text-[96px]"
+          >
+            Attention,
+            <br />
+            <span className="text-gradient-cyan">understood.</span>
+          </motion.h1>
 
-      <motion.p
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, delay: 0.15 }}
-        className="mt-8 max-w-2xl text-lg leading-relaxed text-muted-foreground sm:text-xl"
-      >
-        FlowState is a real-time learning surface. It senses focus, confusion and cognitive load —
-        then adapts the lesson, the tutor and the teacher's view accordingly.
-      </motion.p>
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.15 }}
+            className="mt-7 max-w-xl text-lg leading-relaxed text-muted-foreground"
+          >
+            FlowState is a real-time learning surface. It senses focus, confusion and cognitive load —
+            then adapts the lesson, the tutor and the teacher's view accordingly.
+          </motion.p>
 
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.3 }}
-        className="mt-10 flex flex-wrap items-center gap-3"
-      >
-        <Link
-          to={primaryHref as any}
-          className="specular group inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-transform hover:-translate-y-px"
-          style={{ boxShadow: "var(--shadow-glow)" }}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.3 }}
+            className="mt-9 flex flex-wrap items-center gap-3"
+          >
+            <Link
+              to={primaryHref as any}
+              className="specular group inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-transform hover:-translate-y-px"
+              style={{ boxShadow: "var(--shadow-glow)" }}
+            >
+              Enter FlowState
+              <span className="transition-transform group-hover:translate-x-0.5">→</span>
+            </Link>
+            <Link
+              to="/app"
+              className="glass inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14px] font-medium text-foreground transition-colors"
+            >
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-foreground/10 text-[9px]">▶</span>
+              60-second tour
+            </Link>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.55 }}
+            className="mt-12 flex flex-wrap items-center gap-x-8 gap-y-2 font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
+          >
+            <span className="inline-flex items-center gap-2"><Dot /> Built for classrooms</span>
+            <span className="inline-flex items-center gap-2"><Dot /> On-device sensing</span>
+            <span className="inline-flex items-center gap-2"><Dot /> Zero frames uploaded</span>
+            <span className="inline-flex items-center gap-2"><Dot /> n ≥ 3 aggregation</span>
+          </motion.div>
+        </div>
+
+        {/* Cognitive ring visual */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.8, delay: 0.2 }}
+          className="relative mx-auto hidden aspect-square w-full max-w-md lg:block"
         >
-          Enter FlowState
-          <span className="transition-transform group-hover:translate-x-0.5">→</span>
-        </Link>
-        <Link
-          to="/app"
-          className="glass inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14px] font-medium text-foreground/85 transition-colors hover:text-foreground"
-        >
-          Watch the 60-second tour
-        </Link>
-      </motion.div>
-
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.55 }}
-        className="mt-14 flex flex-wrap items-center gap-x-8 gap-y-2 text-[11px] uppercase tracking-[0.22em] text-muted-foreground"
-      >
-        <span className="inline-flex items-center gap-2">
-          <Dot /> Built for classrooms
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <Dot /> On-device sensing
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <Dot /> Zero frames leave the browser
-        </span>
-      </motion.div>
+          <CognitiveRing tone={tone} label={s.label} />
+        </motion.div>
+      </div>
     </section>
   );
 }
 
-function Dot() {
-  return <span className="h-1 w-1 rounded-full bg-primary/80" />;
+function CognitiveRing({ tone, label }: { tone: string; label: string }) {
+  return (
+    <div className="relative h-full w-full">
+      {/* soft aura */}
+      <div
+        aria-hidden
+        className="absolute inset-0 rounded-full blur-3xl transition-colors"
+        style={{ background: `radial-gradient(circle, color-mix(in oklab, ${tone} 32%, transparent), transparent 65%)` }}
+      />
+      <svg viewBox="0 0 400 400" className="relative h-full w-full">
+        <defs>
+          <radialGradient id="core" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={tone} stopOpacity="0.35" />
+            <stop offset="100%" stopColor={tone} stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        {/* concentric rings */}
+        {[180, 145, 110, 78].map((r, idx) => (
+          <circle
+            key={r}
+            cx="200"
+            cy="200"
+            r={r}
+            fill="none"
+            stroke="color-mix(in oklab, var(--foreground) 14%, transparent)"
+            strokeWidth={idx === 0 ? 1 : 0.6}
+            strokeDasharray={idx % 2 === 0 ? "2 6" : undefined}
+          />
+        ))}
+        {/* animated arcs */}
+        <motion.circle
+          cx="200" cy="200" r="180"
+          fill="none" stroke={tone} strokeWidth="1.5" strokeLinecap="round"
+          strokeDasharray="180 950"
+          animate={{ rotate: 360 }}
+          transition={{ duration: 14, repeat: Infinity, ease: "linear" }}
+          style={{ transformOrigin: "200px 200px" }}
+        />
+        <motion.circle
+          cx="200" cy="200" r="145"
+          fill="none" stroke={tone} strokeWidth="1" strokeLinecap="round"
+          strokeDasharray="90 820"
+          animate={{ rotate: -360 }}
+          transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
+          style={{ transformOrigin: "200px 200px" }}
+        />
+        {/* tick marks */}
+        {Array.from({ length: 48 }).map((_, i) => {
+          const angle = (i * 360) / 48;
+          const long = i % 6 === 0;
+          return (
+            <line
+              key={i}
+              x1="200" y1="18"
+              x2="200" y2={long ? 30 : 24}
+              stroke="color-mix(in oklab, var(--foreground) 18%, transparent)"
+              strokeWidth={long ? 1 : 0.6}
+              transform={`rotate(${angle} 200 200)`}
+            />
+          );
+        })}
+        <circle cx="200" cy="200" r="78" fill="url(#core)" />
+        <circle
+          cx="200" cy="200" r="6"
+          fill={tone}
+          style={{ filter: `drop-shadow(0 0 12px ${tone})` }}
+        />
+        {/* live pulse */}
+        <motion.circle
+          cx="200" cy="200" r="6"
+          fill="none" stroke={tone} strokeWidth="1.5"
+          initial={{ r: 6, opacity: 0.9 }}
+          animate={{ r: 56, opacity: 0 }}
+          transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+        />
+      </svg>
+      {/* HUD chips */}
+      <div className="glass absolute left-2 top-6 rounded-full px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+        4 Hz · on-device
+      </div>
+      <div
+        className="glass absolute right-2 top-16 rounded-full px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em]"
+        style={{ color: tone }}
+      >
+        {label}
+      </div>
+      <div className="glass absolute bottom-8 left-1/2 -translate-x-1/2 rounded-full px-4 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+        cognitive load · <span className="text-foreground tabular-nums">balanced</span>
+      </div>
+    </div>
+  );
 }
+
 
 /* ---------------- Signal band ---------------- */
 
@@ -300,42 +436,60 @@ function LivePreview() {
 /* ---------------- Bento ---------------- */
 
 function FeatureBento() {
-  const items = [
+  const items: {
+    t: string;
+    eyebrow: string;
+    d: string;
+    span: string;
+    visual: React.ReactNode;
+  }[] = [
     {
+      eyebrow: "01 · Sensing",
       t: "On-device sensing",
-      d: "Webcam expression, gaze and head pose sampled four times a second, entirely inside the browser.",
+      d: "Webcam expression, gaze and head pose sampled four times a second — entirely inside the browser. No frames uploaded.",
       span: "sm:col-span-2 sm:row-span-2",
+      visual: <VizSensing />,
     },
     {
+      eyebrow: "02 · Tutor",
       t: "Adaptive tutor",
       d: "A retrieval-grounded assistant that expands when you're focused and simplifies when you're not.",
       span: "",
+      visual: <VizTutor />,
     },
     {
+      eyebrow: "03 · Signal",
       t: "Confusion heatmaps",
-      d: "The exact paragraph — or the exact fifteen seconds of video — where a class loses focus.",
+      d: "The exact fifteen seconds — or the exact paragraph — where a class lost focus.",
       span: "sm:col-span-2",
+      visual: <VizHeatmap />,
     },
     {
+      eyebrow: "04 · Memory",
       t: "Spaced review, automatic",
       d: "Every moment of friction becomes tomorrow's review card. No decks to build.",
       span: "",
+      visual: <VizReview />,
     },
     {
+      eyebrow: "05 · Access",
       t: "Verified enrollment",
       d: "Transaction-matched classroom access. One payment ID, one seat, no ambiguity.",
       span: "",
+      visual: <VizVerified />,
     },
     {
+      eyebrow: "06 · Privacy",
       t: "Private by construction",
-      d: "Only the derived state is stored. Aggregates require at least three students to display.",
+      d: "Only derived state is stored. Class aggregates require at least three students to render.",
       span: "sm:col-span-2",
+      visual: <VizPrivacy />,
     },
   ];
   return (
     <section id="system" className="relative z-10 mx-auto max-w-7xl px-6 pb-28">
       <SectionHeader kicker="The system" title="A cognitive layer over your classroom." />
-      <div className="mt-10 grid auto-rows-[minmax(180px,auto)] gap-3 sm:grid-cols-3">
+      <div className="mt-10 grid auto-rows-[minmax(260px,auto)] gap-3 sm:grid-cols-3">
         {items.map((it, idx) => (
           <motion.div
             key={it.t}
@@ -343,11 +497,15 @@ function FeatureBento() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-80px" }}
             transition={{ duration: 0.5, delay: idx * 0.05 }}
-            className={`glass specular flex flex-col rounded-2xl p-6 ${it.span}`}
+            className={`glass specular group relative flex flex-col overflow-hidden rounded-2xl ${it.span}`}
           >
-            <div className="mt-auto">
-              <div className="font-display text-lg font-semibold tracking-tight">{it.t}</div>
-              <div className="mt-2 text-sm leading-relaxed text-muted-foreground">{it.d}</div>
+            <div className="relative flex-1 overflow-hidden">
+              {it.visual}
+            </div>
+            <div className="relative p-6 pt-4">
+              <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-primary">{it.eyebrow}</div>
+              <div className="mt-2 font-display text-lg font-semibold tracking-tight text-foreground">{it.t}</div>
+              <div className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{it.d}</div>
             </div>
           </motion.div>
         ))}
@@ -355,6 +513,203 @@ function FeatureBento() {
     </section>
   );
 }
+
+/* ---------------- Bento signature visuals ---------------- */
+
+function VizSensing() {
+  return (
+    <div className="relative h-full min-h-[260px] w-full">
+      <div
+        aria-hidden
+        className="absolute inset-0"
+        style={{ background: "radial-gradient(ellipse 70% 60% at 30% 20%, color-mix(in oklab, var(--cyan) 22%, transparent), transparent 60%)" }}
+      />
+      <svg viewBox="0 0 400 260" className="relative h-full w-full">
+        {/* face wireframe */}
+        <g stroke="color-mix(in oklab, var(--cyan) 55%, transparent)" strokeWidth="1" fill="none">
+          <ellipse cx="200" cy="130" rx="70" ry="90" />
+          <path d="M170 110 Q180 100 195 110" />
+          <path d="M205 110 Q220 100 230 110" />
+          <path d="M180 170 Q200 180 220 170" />
+          <line x1="200" y1="125" x2="200" y2="150" />
+          <line x1="140" y1="130" x2="260" y2="130" strokeDasharray="2 4" opacity="0.5" />
+          <line x1="200" y1="50" x2="200" y2="210" strokeDasharray="2 4" opacity="0.5" />
+        </g>
+        {/* landmarks */}
+        {[
+          [178, 108],[192, 108],[208, 108],[222, 108],
+          [200, 130],[185, 168],[215, 168],[200, 175],
+          [155, 130],[245, 130],[170, 90],[230, 90],
+        ].map(([x, y], i) => (
+          <circle key={i} cx={x} cy={y} r="2" fill="var(--cyan)" style={{ filter: "drop-shadow(0 0 4px var(--cyan-glow))" }}>
+            <animate attributeName="opacity" values="0.4;1;0.4" dur="2.4s" begin={`${i * 0.1}s`} repeatCount="indefinite" />
+          </circle>
+        ))}
+        {/* scan line */}
+        <motion.line
+          x1="130" x2="270" y1="50" y2="50"
+          stroke="var(--cyan)" strokeWidth="1" opacity="0.55"
+          initial={{ y1: 50, y2: 50 }}
+          animate={{ y1: [50, 210, 50], y2: [50, 210, 50] }}
+          transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
+        />
+      </svg>
+      <div className="absolute bottom-3 left-4 flex gap-2 font-mono text-[9px] uppercase tracking-[0.18em] text-muted-foreground">
+        <span className="glass rounded-full px-2 py-0.5">4 Hz</span>
+        <span className="glass rounded-full px-2 py-0.5">gaze ↓4°</span>
+        <span className="glass rounded-full px-2 py-0.5" style={{ color: "var(--state-focused)" }}>focused</span>
+      </div>
+    </div>
+  );
+}
+
+function VizTutor() {
+  return (
+    <div className="relative h-full min-h-[220px] w-full p-4">
+      <div className="flex flex-col gap-2">
+        <div className="glass ml-auto max-w-[80%] rounded-2xl rounded-tr-sm px-3 py-2 text-[11px] text-foreground">
+          What does mitochondria do?
+        </div>
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ delay: 0.2 }}
+          className="max-w-[85%] rounded-2xl rounded-tl-sm px-3 py-2 text-[11px]"
+          style={{
+            background: "color-mix(in oklab, var(--cyan) 14%, transparent)",
+            border: "1px solid color-mix(in oklab, var(--cyan) 30%, transparent)",
+            color: "var(--foreground)",
+          }}
+        >
+          Think of it as the cell's battery — it turns food into usable energy (ATP).
+          <div className="mt-1.5 flex gap-1 font-mono text-[9px] uppercase tracking-widest opacity-70">
+            <span>tone: simple</span><span>·</span><span>load 0.62</span>
+          </div>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+function VizHeatmap() {
+  const cells = Array.from({ length: 60 }, (_, i) => {
+    const noise = Math.sin(i * 0.7) * 0.5 + 0.5;
+    const bump = i > 22 && i < 34 ? 0.7 : 0;
+    return Math.min(1, noise * 0.4 + bump + Math.random() * 0.2);
+  });
+  return (
+    <div className="relative h-full min-h-[220px] w-full p-5">
+      <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(20, minmax(0,1fr))" }}>
+        {cells.map((v, i) => {
+          const color = v > 0.7 ? "var(--state-overloaded)" : v > 0.5 ? "var(--state-confused)" : v > 0.3 ? "var(--state-stressed)" : "var(--state-focused)";
+          return (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, scale: 0.5 }}
+              whileInView={{ opacity: Math.max(0.3, v), scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ delay: i * 0.008 }}
+              className="h-6 rounded-sm"
+              style={{ background: color }}
+            />
+          );
+        })}
+      </div>
+      <div className="mt-4 flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.18em] text-muted-foreground">
+        <span>t = 0:00</span>
+        <span style={{ color: "var(--state-overloaded)" }}>peak friction · 5:30</span>
+        <span>t = 15:00</span>
+      </div>
+    </div>
+  );
+}
+
+function VizReview() {
+  return (
+    <div className="relative h-full min-h-[220px] w-full p-4">
+      <div className="relative h-full">
+        {[0, 1, 2].map((i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, y: 8 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ delay: i * 0.12 }}
+            className="glass-strong absolute w-[86%] rounded-xl p-3"
+            style={{ top: i * 26, left: i * 8, transform: `rotate(${(i - 1) * 1.5}deg)` }}
+          >
+            <div className="font-mono text-[9px] uppercase tracking-[0.22em] text-primary">Card {i + 1}</div>
+            <div className="mt-1 text-[11px] font-medium text-foreground">
+              {["Cell respiration steps", "ATP vs. ADP cycle", "Krebs cycle inputs"][i]}
+            </div>
+            <div className="mt-1 flex gap-1">
+              {Array.from({ length: 5 }).map((_, s) => (
+                <span key={s} className="h-1 flex-1 rounded-full" style={{ background: s <= i ? "var(--cyan)" : "color-mix(in oklab, var(--foreground) 12%, transparent)" }} />
+              ))}
+            </div>
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function VizVerified() {
+  return (
+    <div className="relative flex h-full min-h-[220px] w-full flex-col items-center justify-center gap-3 p-6">
+      <div className="glass flex items-center gap-3 rounded-full px-4 py-2 font-mono text-[11px]">
+        <span className="text-muted-foreground">TXN</span>
+        <span className="text-foreground">A7X2·9F3B·4E12</span>
+        <motion.span
+          initial={{ scale: 0 }}
+          whileInView={{ scale: 1 }}
+          viewport={{ once: true }}
+          transition={{ delay: 0.3, type: "spring", stiffness: 300 }}
+          className="grid h-5 w-5 place-items-center rounded-full text-[10px] text-primary-foreground"
+          style={{ background: "var(--state-focused)", boxShadow: "0 0 12px color-mix(in oklab, var(--state-focused) 60%, transparent)" }}
+        >
+          ✓
+        </motion.span>
+      </div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">seat granted · roster synced</div>
+    </div>
+  );
+}
+
+function VizPrivacy() {
+  return (
+    <div className="relative h-full min-h-[220px] w-full p-6">
+      <div className="flex items-center gap-4">
+        <div className="grid grid-cols-3 gap-1.5">
+          {Array.from({ length: 9 }).map((_, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, scale: 0.5 }}
+              whileInView={{ opacity: i < 3 ? 0.35 : 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ delay: i * 0.04 }}
+              className="h-4 w-4 rounded-full"
+              style={{
+                background: i < 3 ? "color-mix(in oklab, var(--foreground) 18%, transparent)" : "var(--cyan)",
+                boxShadow: i >= 3 ? "0 0 6px color-mix(in oklab, var(--cyan) 50%, transparent)" : undefined,
+              }}
+            />
+          ))}
+        </div>
+        <div className="flex-1 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+          <div>n ≥ 3 required</div>
+          <div className="mt-1 text-foreground">aggregation gate: <span style={{ color: "var(--state-focused)" }}>on</span></div>
+        </div>
+      </div>
+      <div className="mt-6 font-mono text-[10px] leading-relaxed text-muted-foreground">
+        <div>frame → landmark → state → discard</div>
+        <div className="opacity-60">nothing stored beyond the derived cognitive state.</div>
+      </div>
+    </div>
+  );
+}
+
 
 function SectionHeader({ kicker, title }: { kicker: string; title: string }) {
   return (

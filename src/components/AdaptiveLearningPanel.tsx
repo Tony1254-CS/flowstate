@@ -114,7 +114,7 @@ export function AdaptiveLearningPanel({
           <button
             onClick={() => setExplainOpen(!explainOpen)}
             className={`rounded-full border px-3 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
-              showExplain ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+              showExplain ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-border bg-foreground/5 text-muted-foreground hover:text-foreground"
             }`}
           >
             ◐ Explain Mode
@@ -146,7 +146,7 @@ export function AdaptiveLearningPanel({
                         key={m}
                         onClick={() => setMode(m)}
                         className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
-                          mode === m ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                          mode === m ? "border-cyan/60 bg-cyan/15 text-cyan" : "border-border bg-foreground/5 text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         {m === "five" ? "5-year-old" : m.charAt(0).toUpperCase() + m.slice(1)}
@@ -156,11 +156,11 @@ export function AdaptiveLearningPanel({
                 </div>
                 <motion.div key={mode} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 space-y-3">
                   <p className="text-base leading-relaxed text-foreground/90">{EXPLAIN[mode].text}</p>
-                  <div className="flex items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-foreground/5 px-3 py-2 text-xs text-muted-foreground">
                     <span className="text-cyan/80">analogy</span>
                     <span className="text-foreground/80">{EXPLAIN[mode].analogy}</span>
                   </div>
-                  <pre className="overflow-x-auto rounded-2xl border border-white/8 bg-black/40 p-5 font-mono text-[13px] leading-relaxed text-cyan/90">
+                  <pre className="overflow-x-auto rounded-2xl border border-border bg-foreground/10 p-5 font-mono text-[13px] leading-relaxed text-cyan/90">
                     <code>{LESSON.code}</code>
                   </pre>
                 </motion.div>
@@ -177,7 +177,7 @@ export function AdaptiveLearningPanel({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.15 }}
-                  className="rounded-xl border border-white/5 bg-white/[0.02] p-4 text-[15px] leading-relaxed text-foreground/85"
+                  className="rounded-xl border border-border/60 bg-foreground/5 p-4 text-[15px] leading-relaxed text-foreground/85"
                 >
                   {p}
                 </motion.div>
@@ -188,7 +188,7 @@ export function AdaptiveLearningPanel({
               {LESSON.body.map((p, i) => (
                 <p key={i}>{p}</p>
               ))}
-              <pre className="mt-6 overflow-x-auto rounded-2xl border border-white/8 bg-black/40 p-5 font-mono text-[13px] leading-relaxed text-cyan/90">
+              <pre className="mt-6 overflow-x-auto rounded-2xl border border-border bg-foreground/10 p-5 font-mono text-[13px] leading-relaxed text-cyan/90">
                 <code>{LESSON.code}</code>
               </pre>
             </motion.div>
@@ -227,7 +227,7 @@ export function AdaptiveLearningPanel({
                   onClick={onRefreshResources}
                   disabled={!stale}
                   title="Sync resources to your current live state"
-                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-foreground/5 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground disabled:opacity-40"
                 >
                   <RefreshCw className="h-3 w-3" />
                   Refresh
@@ -238,7 +238,7 @@ export function AdaptiveLearningPanel({
                   className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] uppercase tracking-[0.18em] transition ${
                     resourcesLocked
                       ? "border-cyan/40 bg-cyan/10 text-cyan"
-                      : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                      : "border-border bg-foreground/5 text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {resourcesLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
@@ -251,19 +251,19 @@ export function AdaptiveLearningPanel({
                 <motion.div
                   key={v.url}
                   whileHover={{ y: -2 }}
-                  className="glass group relative flex items-stretch gap-3 overflow-hidden rounded-2xl p-2 text-left transition hover:bg-white/[0.04]"
+                  className="glass group relative flex items-stretch gap-3 overflow-hidden rounded-2xl p-2 text-left transition hover:bg-foreground/5"
                 >
                   <button
                     type="button"
                     onClick={() => onPlayVideo(v)}
-                    className="relative h-20 w-32 shrink-0 overflow-hidden rounded-xl bg-black/40"
+                    className="relative h-20 w-32 shrink-0 overflow-hidden rounded-xl bg-foreground/10"
                     aria-label={`Play ${v.title}`}
                   >
                     <img src={v.thumb} alt="" className="h-full w-full object-cover opacity-90 transition group-hover:opacity-100" loading="lazy" />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                    <div className="absolute inset-0 flex items-center justify-center bg-foreground/5">
                       <Play className="h-5 w-5 text-cyan" fill="currentColor" />
                     </div>
-                    <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[10px] text-foreground/90">{v.duration}</span>
+                    <span className="absolute bottom-1 right-1 rounded bg-foreground/70 px-1 font-mono text-[10px] text-foreground/90">{v.duration}</span>
                   </button>
                   <button
                     type="button"
@@ -278,7 +278,7 @@ export function AdaptiveLearningPanel({
                     type="button"
                     onClick={(e) => { e.stopPropagation(); onQueueVideo(v); }}
                     title="Add to queue"
-                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border border-white/10 bg-background/60 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground opacity-0 backdrop-blur transition hover:text-foreground group-hover:opacity-100"
+                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground opacity-0 backdrop-blur transition hover:text-foreground group-hover:opacity-100"
                   >
                     <Plus className="h-3 w-3" />
                     Queue
