@@ -421,6 +421,12 @@ function LessonPage() {
       <div className="mt-5 grid lg:grid-cols-[1.4fr_1fr] gap-6">
         <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-6 leading-relaxed"
           style={{ borderColor: currentSegmentId ? meta.color + "55" : undefined, transition: "border-color 600ms" }}>
+          {isVideoLesson && noFacePauseNotice && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">
+              <span>Paused — we couldn't see you for a moment. Press Play when you're back.</span>
+              <button type="button" onClick={() => setNoFacePauseNotice(false)} className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20">Dismiss</button>
+            </div>
+          )}
           {kind === "video_youtube" && data.lesson.source_url && (
             <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} onControls={(c) => { videoControlRef.current = c; }} />
           )}
