@@ -1,10 +1,16 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { getStudentProgress, upsertStudentNote, deleteStudentNote } from "@/lib/teacher.functions";
+import {
+  getStudentProgressFromClient,
+  upsertStudentNoteFromClient,
+  deleteStudentNoteFromClient,
+} from "@/lib/client-classroom";
 
 export const Route = createFileRoute("/_authenticated/teacher/students/$courseId/$studentId")({
   component: StudentDrilldown,
 });
+
+const EMPTY_DIST = { focused: 0, confused: 0, overloaded: 0, stressed: 0 };
 
 function StudentDrilldown() {
   const { courseId, studentId } = useParams({ from: "/_authenticated/teacher/students/$courseId/$studentId" });
@@ -14,29 +20,39 @@ function StudentDrilldown() {
   const [saving, setSaving] = useState(false);
 
   async function refresh() {
-    try { setData(await getStudentProgress({ data: { courseId, studentId } })); }
-    catch (e: any) { setErr(e?.message); }
+    try {
+      setErr(null);
+      setData(await getStudentProgressFromClient(courseId, studentId));
+    } catch (e: any) { setErr(e?.message ?? "Failed to load progress"); }
   }
   useEffect(() => { refresh(); }, [courseId, studentId]);
 
   async function addNote() {
     if (!newNote.trim()) return;
     setSaving(true);
-    try { await upsertStudentNote({ data: { courseId, studentId, body: newNote } }); setNewNote(""); await refresh(); }
+    try { await upsertStudentNoteFromClient({ courseId, studentId, body: newNote }); setNewNote(""); await refresh(); }
+    catch (e: any) { setErr(e?.message ?? "Failed to save note"); }
     finally { setSaving(false); }
   }
   async function delNote(id: string) {
     if (!confirm("Delete this note?")) return;
-    await deleteStudentNote({ data: { noteId: id } });
+    await deleteStudentNoteFromClient(id);
     refresh();
   }
 
   if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
   if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
 
-  const total = data.stateDistribution.focused + data.stateDistribution.confused + data.stateDistribution.overloaded + data.stateDistribution.stressed;
+  const dist = data.stateDistribution ?? EMPTY_DIST;
+  const total = dist.focused + dist.confused + dist.overloaded + dist.stressed;
   const pct = (n: number) => total ? Math.round((n / total) * 100) : 0;
-  const progressByLesson: Record<string, any> = Object.fromEntries(data.progress.map((p: any) => [p.lesson_id, p]));
+  const weakSegments = data.weakSegments ?? [];
+  const sessionReports = data.sessionReports ?? [];
+  const sessionsList = data.sessions ?? [];
+  const lessonsList = data.lessons ?? [];
+  const notesList = data.notes ?? [];
+  const progressList = data.progress ?? [];
+  const progressByLesson: Record<string, any> = Object.fromEntries(progressList.map((p: any) => [p.lesson_id, p]));
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
