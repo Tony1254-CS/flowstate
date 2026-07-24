@@ -650,7 +650,7 @@ function AttentionPill({ label, value, good }: { label: string; value: string; g
   );
 }
 
-interface VideoControls { play: () => void; pause: () => void; }
+interface VideoControls { play: () => void; pause: () => void; seek: (sec: number) => void; }
 
 function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void; onControls?: (c: VideoControls | null) => void }) {
   const generatedId = useId();
