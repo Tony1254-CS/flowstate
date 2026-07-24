@@ -119,8 +119,13 @@ function LiveClassroom() {
               </div>
               {Array.isArray(s.recentStates) && s.recentStates.length > 0 && (
                 <div className="mt-3">
-                  <div className="text-[10px] uppercase tracking-widest text-white/40 mb-1">
-                    Last {s.recentStates.length}s · {Math.round((s.recentFocusRate ?? 0) * 100)}% focused
+                  <div className="text-[10px] uppercase tracking-widest text-white/40 mb-1 flex items-center justify-between">
+                    <span>Last {s.recentStates.length}s · {Math.round((s.recentFocusRate ?? 0) * 100)}% focused</span>
+                    {(s.recentSkipCount ?? 0) > 0 && (
+                      <span className="rounded bg-orange-500/20 text-orange-200 px-1.5 py-0.5 text-[10px] font-semibold">
+                        ⏭ {s.recentSkipCount} skip{s.recentSkipCount === 1 ? "" : "s"} · {s.recentSkipSeconds}s
+                      </span>
+                    )}
                   </div>
                   <div className="flex gap-[2px] h-2">
                     {s.recentStates.map((st: string, i: number) => (
