@@ -82,6 +82,11 @@ function NavBar({ session, primaryHref }: { session: boolean; primaryHref: strin
 
 /* ---------------- Hero ---------------- */
 
+function Dot() {
+  return <span className="h-1 w-1 rounded-full bg-primary/80" />;
+}
+
+
 const HERO_STATES = [
   { label: "Focused", tone: "focused", gaze: "↓4°", load: "0.32" },
   { label: "Confused", tone: "confused", gaze: "↘12°", load: "0.58" },
