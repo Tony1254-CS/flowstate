@@ -185,14 +185,14 @@ function AuthPage() {
 
           {mode === "signup" ? "Create your account" : "Welcome back"}
         </h1>
-        <p className="mt-1 text-sm text-white/60">
+        <p className="mt-1 text-sm text-muted-foreground">
           Cognitive Flow Engine for Adaptive Learning.
         </p>
 
         {/* Role toggle — signup only */}
         {mode === "signup" && (
           <div className="mt-6">
-            <div className="text-xs uppercase tracking-wider text-white/50 mb-2">
+            <div className="mb-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
               I am joining as
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -204,47 +204,47 @@ function AuthPage() {
                     type="button"
                     onClick={() => setSelectedRole(r.id)}
                     className={
-                      "text-left rounded-xl border p-3 transition " +
-                      (active
-                        ? "border-cyan-400 bg-cyan-400/10 ring-1 ring-cyan-400/40"
-                        : "border-white/10 bg-black/20 hover:bg-white/5")
+                      "glass rounded-xl p-3 text-left transition " +
+                      (active ? "ring-1 ring-primary/60" : "opacity-80 hover:opacity-100")
                     }
+                    style={active ? { boxShadow: "var(--shadow-glow)" } : undefined}
                   >
-                    <div className={"text-sm font-semibold " + (active ? "text-cyan-200" : "text-white")}>{r.title}</div>
-                    <div className="mt-0.5 text-[11px] text-white/50 leading-snug">{r.sub}</div>
+                    <div className={"text-sm font-semibold " + (active ? "text-primary" : "text-foreground")}>{r.title}</div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{r.sub}</div>
                   </button>
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-white/40">
+            <p className="mt-2 text-[11px] text-muted-foreground">
               Choose carefully — this decides which workspace opens for you every time you sign in.
             </p>
           </div>
         )}
 
         <button onClick={google}
-          className="mt-6 w-full h-11 rounded-lg bg-white text-black font-medium hover:bg-white/90 transition">
+          className="glass mt-6 h-11 w-full rounded-full font-medium text-foreground transition hover:-translate-y-px">
           Continue with Google
         </button>
 
-        <div className="my-4 flex items-center gap-3 text-xs text-white/40">
-          <div className="h-px flex-1 bg-white/10" /> or email <div className="h-px flex-1 bg-white/10" />
+        <div className="my-4 flex items-center gap-3 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+          <div className="h-px flex-1 bg-border" /> or email <div className="h-px flex-1 bg-border" />
         </div>
 
         <form onSubmit={submit} className="space-y-3">
           {mode === "signup" && (
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Display name" className="w-full h-11 px-3 rounded-lg bg-black/30 border border-white/10 text-white placeholder:text-white/40" />
+              placeholder="Display name" className="glass-inset h-11 w-full rounded-lg bg-transparent px-3 text-foreground placeholder:text-muted-foreground/70" />
           )}
           <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com" className="w-full h-11 px-3 rounded-lg bg-black/30 border border-white/10 text-white placeholder:text-white/40" />
+            placeholder="you@example.com" className="glass-inset h-11 w-full rounded-lg bg-transparent px-3 text-foreground placeholder:text-muted-foreground/70" />
           <input type="password" required minLength={6}
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
             value={password} onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password (min 6 chars)" className="w-full h-11 px-3 rounded-lg bg-black/30 border border-white/10 text-white placeholder:text-white/40" />
-          {err && <div className="text-sm text-red-400">{err}</div>}
+            placeholder="Password (min 6 chars)" className="glass-inset h-11 w-full rounded-lg bg-transparent px-3 text-foreground placeholder:text-muted-foreground/70" />
+          {err && <div className="text-sm text-destructive">{err}</div>}
           <button disabled={busy} type="submit"
-            className="w-full h-11 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50 transition">
+            className="specular h-11 w-full rounded-full bg-primary font-semibold text-primary-foreground transition hover:-translate-y-px disabled:opacity-50"
+            style={{ boxShadow: "var(--shadow-glow)" }}>
             {busy ? "…" : mode === "signup"
               ? `Create ${selectedRole} account`
               : "Sign in"}
@@ -252,10 +252,12 @@ function AuthPage() {
         </form>
 
         <button onClick={() => { setErr(null); setMode(mode === "signin" ? "signup" : "signin"); }}
-          className="mt-4 w-full text-sm text-white/60 hover:text-white">
+          className="mt-4 w-full text-sm text-muted-foreground transition-colors hover:text-foreground">
           {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
         </button>
       </motion.div>
+      </div>
     </div>
   );
 }
+
