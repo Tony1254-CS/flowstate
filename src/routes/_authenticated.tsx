@@ -74,34 +74,39 @@ function AuthGate() {
 
   if (loading || !session || (resolvingRole && !effectiveRole) || (!effectiveRole && !loc.pathname.startsWith("/onboarding"))) {
     return (
-      <div className="min-h-screen grid place-items-center bg-[#07090c] text-white/60">
+      <div className="min-h-screen grid place-items-center bg-background text-muted-foreground">
         Loading…
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#07090c] via-[#0b1016] to-[#07090c] text-white">
-      <header className="border-b border-white/5 bg-black/30 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 font-semibold">
-            <span className="w-6 h-6 rounded bg-gradient-to-br from-cyan-300 to-cyan-600" />
+    <div className="min-h-screen bg-background text-foreground">
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-0 bg-hero" />
+      <header className="glass sticky top-0 z-30 border-b border-border/60">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
+          <Link to="/" className="flex items-center gap-2 font-display text-[14px] font-semibold tracking-tight">
+            <span className="h-5 w-5 rounded-md" style={{ background: "var(--gradient-cyan)", boxShadow: "0 0 14px -4px var(--cyan-glow)" }} />
             FlowState
           </Link>
-          <nav className="flex items-center gap-4 text-sm">
-            {effectiveRole === "teacher" && <Link to="/teacher" className="text-white/70 hover:text-white [&.active]:text-cyan-300">Courses</Link>}
-            {effectiveRole === "student" && <Link to="/learn" className="text-white/70 hover:text-white [&.active]:text-cyan-300">Learn</Link>}
-            <Link to="/app" className="text-white/50 hover:text-white">Solo demo</Link>
-            <span className="text-white/40 hidden sm:inline">{displayName ?? ""}</span>
+          <nav className="flex items-center gap-4 text-[13px]">
+            {effectiveRole === "teacher" && <Link to="/teacher" className="text-muted-foreground transition-colors hover:text-foreground [&.active]:text-primary">Courses</Link>}
+            {effectiveRole === "student" && <Link to="/learn" className="text-muted-foreground transition-colors hover:text-foreground [&.active]:text-primary">Learn</Link>}
+            <Link to="/app" className="text-muted-foreground transition-colors hover:text-foreground">Solo demo</Link>
+            <span className="hidden text-muted-foreground/80 sm:inline">{displayName ?? ""}</span>
+            <ThemeToggle />
             <button onClick={() => { void signOut().then(() => nav({ to: "/auth" })); }}
-              className="text-white/60 hover:text-white">Sign out</button>
+              className="text-muted-foreground transition-colors hover:text-foreground">Sign out</button>
           </nav>
         </div>
       </header>
-      <Outlet />
+      <div className="relative z-10">
+        <Outlet />
+      </div>
     </div>
   );
 }
+
 
 function normalizeRole(value: unknown): AppRole | null {
   return value === "student" || value === "teacher" ? value : null;
