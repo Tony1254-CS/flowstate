@@ -231,7 +231,7 @@
   --glass-tint: color-mix(in oklab, var(--primary) 2%, transparent);
 }
 
-:root { --background-alt: oklch(0.19 0.01 235); --card-elevated: oklch(0.23 0.012 235); }
+.dark { --background-alt: oklch(0.19 0.01 235); --card-elevated: oklch(0.23 0.012 235); }
 
 /* Light-mode glass: no blur (blur on white = gray dust), no inner gradient highlight (reads as smudge) */
 .light .glass,
