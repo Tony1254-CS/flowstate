@@ -429,41 +429,91 @@ function Stat({ label, value }: { label: string; value: string }) {
 function StreakBadge({ streak }: { streak: number }) {
   const on = streak > 0;
   return (
-    <div className={`rounded-full px-4 py-2 border ${on ? "border-orange-400/40 bg-orange-400/10 text-orange-200" : "border-border bg-foreground/5 text-muted-foreground/70"} flex items-center gap-2`}>
-      <span className="text-lg">🔥</span>
-      <div>
-        <div className="text-lg font-semibold leading-none">{streak}</div>
-        <div className="text-[10px] uppercase tracking-widest opacity-70">day streak</div>
+    <div
+      className={`glass flex items-center gap-3 rounded-full px-4 py-2 ${
+        on ? "text-foreground" : "text-muted-foreground"
+      }`}
+      style={
+        on
+          ? {
+              background: "color-mix(in oklab, var(--state-overloaded) 12%, var(--glass-bg))",
+              borderColor: "color-mix(in oklab, var(--state-overloaded) 40%, transparent)",
+            }
+          : undefined
+      }
+    >
+      <span
+        className="grid h-8 w-8 place-items-center rounded-full text-base"
+        style={{
+          background: on
+            ? "color-mix(in oklab, var(--state-overloaded) 22%, transparent)"
+            : "color-mix(in oklab, var(--foreground) 6%, transparent)",
+        }}
+      >
+        🔥
+      </span>
+      <div className="leading-tight">
+        <div className="font-display text-base font-semibold tabular-nums">{streak}</div>
+        <div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">day streak</div>
       </div>
     </div>
   );
 }
 
 function ReviewCard({ count }: { count: number }) {
+  const hasWork = count > 0;
   return (
-    <Link to="/learn/review"
-      className={`rounded-2xl border p-5 block transition-colors ${count > 0
-        ? "border-fuchsia-400/30 bg-fuchsia-500/[0.06] hover:border-fuchsia-400/60"
-        : "border-border bg-foreground/5"}`}>
-      <div className="text-[10px] uppercase tracking-widest text-fuchsia-300/80">Review queue</div>
-      <div className="mt-1 text-xl font-semibold">
-        {count > 0 ? `${count} segments to review` : "You're all caught up"}
+    <Link
+      to="/learn/review"
+      className="glass specular block rounded-2xl p-5 transition-transform hover:-translate-y-px"
+      style={
+        hasWork
+          ? { borderColor: "color-mix(in oklab, var(--state-stressed) 40%, transparent)" }
+          : undefined
+      }
+    >
+      <div
+        className="text-[10px] uppercase tracking-[0.22em]"
+        style={{ color: hasWork ? "var(--state-stressed)" : "var(--muted-foreground)" }}
+      >
+        Review queue
+      </div>
+      <div className="mt-1 font-display text-xl font-semibold tracking-tight text-foreground">
+        {hasWork ? `${count} segments to review` : "You're all caught up"}
       </div>
       <div className="mt-1 text-xs text-muted-foreground">
-        {count > 0
-          ? "Spaced repetition on the moments where you got stuck. 5 minutes locks it in."
+        {hasWork
+          ? "Spaced repetition on the moments where you got stuck. Five minutes locks it in."
           : "New review items appear after each study session."}
       </div>
-      {count > 0 && <div className="mt-3 text-sm text-fuchsia-200">Start review →</div>}
+      {hasWork && (
+        <div
+          className="mt-3 inline-flex items-center gap-1 text-sm font-medium"
+          style={{ color: "var(--state-stressed)" }}
+        >
+          Start review →
+        </div>
+      )}
     </Link>
   );
 }
 
 function RequestStatus({ status }: { status: string }) {
-  const cls = status === "approved" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
-    : status === "pending" ? "border-amber-400/30 bg-amber-400/10 text-amber-200"
-    : "border-red-400/30 bg-red-400/10 text-red-200";
-  return <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-widest ${cls}`}>{status.replace(/_/g, " ")}</span>;
+  const tone =
+    status === "approved" ? "var(--state-focused)" :
+    status === "pending" ? "var(--state-confused)" :
+    "var(--destructive)";
+  return (
+    <span
+      className="shrink-0 rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-widest text-foreground"
+      style={{
+        borderColor: `color-mix(in oklab, ${tone} 45%, transparent)`,
+        background: `color-mix(in oklab, ${tone} 14%, transparent)`,
+      }}
+    >
+      {status.replace(/_/g, " ")}
+    </span>
+  );
 }
 
 const BADGE_LABEL: Record<string, { label: string; emoji: string }> = {
