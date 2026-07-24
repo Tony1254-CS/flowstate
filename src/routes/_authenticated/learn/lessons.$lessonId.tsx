@@ -16,6 +16,7 @@ import { useSession } from "@/lib/session-context";
 import { useStableState } from "@/lib/use-stable-state";
 import type { CognitiveState } from "@/lib/cognitive";
 import { STATE_META } from "@/lib/cognitive";
+import { useAuth } from "@/lib/use-auth";
 
 declare global {
   interface Window {
@@ -58,8 +59,17 @@ function loadYouTubeApi() {
 }
 
 export const Route = createFileRoute("/_authenticated/learn/lessons/$lessonId")({
-  component: LessonPage,
+  component: LessonPageRoute,
 });
+
+function LessonPageRoute() {
+  const { role, loading } = useAuth();
+  const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
+  if (loading) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
+  if (role === "teacher") return <TeacherPreviewPage lessonId={lessonId} />;
+  return <LessonPage />;
+}
+
 
 
 interface ChatMsg { role: "user" | "assistant"; content: string; }
@@ -519,7 +529,77 @@ function LessonPage() {
   );
 }
 
+// ==================== Teacher preview ====================
+
+function TeacherPreviewPage({ lessonId }: { lessonId: string }) {
+  const [data, setData] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [, setCurrentSegmentId] = useState<string | null>(null);
+  const [, setPlayback] = useState<PlaybackTelemetry>({ playing: false, currentTime: 0 });
+
+  useEffect(() => {
+    setErr(null);
+    setData(null);
+    getLessonForStudentFromClient(lessonId).then(setData).catch((e) => setErr(e.message));
+  }, [lessonId]);
+
+  if (err) return <div className="max-w-4xl mx-auto p-8 text-red-400">{err}</div>;
+  if (!data) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
+  if (!data.lesson) {
+    return (
+      <div className="max-w-4xl mx-auto p-8">
+        <Link to="/teacher" className="text-sm text-white/50 hover:text-white">← Back to courses</Link>
+        <div className="mt-6 rounded-2xl border border-amber-300/25 bg-amber-300/5 p-6 text-amber-50">
+          <h1 className="text-xl font-semibold">Lesson unavailable</h1>
+          <p className="mt-2 text-sm text-amber-100/75">{data.unavailableReason ?? "This lesson is not available."}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const kind = data.lesson.kind as string;
+  const courseId = data.lesson.course_id as string | undefined;
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-6">
+      {courseId ? (
+        <Link to="/teacher/courses/$courseId" params={{ courseId }} className="text-sm text-white/50 hover:text-white">← Back to classroom</Link>
+      ) : (
+        <Link to="/teacher" className="text-sm text-white/50 hover:text-white">← Back to courses</Link>
+      )}
+      <div className="mt-2 flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <div className="text-xs text-white/40 uppercase tracking-widest">{data.lesson.courses?.title}</div>
+          <h1 className="text-2xl font-semibold">{data.lesson.title}</h1>
+        </div>
+        <div className="px-3 py-1.5 rounded-full text-xs font-medium border border-cyan-300/40 text-cyan-200 bg-cyan-300/5">
+          Teacher preview · no attention tracking
+        </div>
+      </div>
+
+      <article className="mt-5 rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-6 leading-relaxed">
+        {kind === "video_youtube" && data.lesson.source_url && (
+          <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
+        )}
+        {kind === "video_upload" && data.lesson.source_storage_path && (
+          <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
+        )}
+        {kind === "pdf" && data.lesson.source_storage_path && (
+          <PdfView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
+        )}
+        {kind === "image_gallery" && (
+          <ImageGalleryView segments={data.segments} onSegment={setCurrentSegmentId} />
+        )}
+        {(kind === "text" || kind === "slides") && (
+          <TextView segments={data.segments} onSegment={setCurrentSegmentId} />
+        )}
+      </article>
+    </div>
+  );
+}
+
 // ==================== Views ====================
+
 
 function TextView({ segments, onSegment }: { segments: any[]; onSegment: (id: string) => void }) {
   const refs = useRef<Map<string, HTMLElement>>(new Map());
