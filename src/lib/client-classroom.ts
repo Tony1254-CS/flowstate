@@ -196,6 +196,42 @@ export async function flushAttentionSamplesFromClient(sessionId: string, batch: 
   return { inserted: insertRows.length };
 }
 
+export type VideoSkipEventInput = {
+  from_sec: number;
+  to_sec: number;
+  skipped_sec: number;
+  kind: "forward" | "rewind" | "fast_forward";
+  from_segment_id?: string | null;
+  to_segment_id?: string | null;
+};
+
+export async function flushSkipEventsFromClient(sessionId: string, batch: VideoSkipEventInput[]) {
+  if (!batch.length) return { inserted: 0 };
+  const userId = await getUserId();
+  const { data: sessionRow, error: sessionError } = await supabase
+    .from("study_sessions")
+    .select("id, lesson_id, student_id")
+    .eq("id", sessionId)
+    .eq("student_id", userId)
+    .maybeSingle();
+  if (sessionError) throw new Error(sessionError.message);
+  if (!sessionRow) return { inserted: 0 };
+  const insertRows = batch.map((ev) => ({
+    session_id: sessionId,
+    lesson_id: (sessionRow as any).lesson_id,
+    student_id: userId,
+    from_sec: Math.max(0, Math.floor(ev.from_sec)),
+    to_sec: Math.max(0, Math.floor(ev.to_sec)),
+    skipped_sec: Math.max(0, Math.floor(ev.skipped_sec)),
+    kind: ev.kind,
+    from_segment_id: ev.from_segment_id ?? null,
+    to_segment_id: ev.to_segment_id ?? null,
+  }));
+  const { error } = await supabase.from("video_skip_events" as any).insert(insertRows as any);
+  if (error) throw new Error(error.message);
+  return { inserted: insertRows.length };
+}
+
 export async function syncLessonProgressFromClient(sessionId: string) {
   const userId = await getUserId();
   const { data: sessionRow, error: sessionError } = await supabase
@@ -207,10 +243,12 @@ export async function syncLessonProgressFromClient(sessionId: string) {
   if (sessionError) throw new Error(sessionError.message);
   if (!sessionRow) return { ok: false, reason: "session_not_found" };
 
-  const [{ data: lesson }, samples, segments] = await Promise.all([
-    supabase.from("lessons").select("id, course_id").eq("id", (sessionRow as any).lesson_id).maybeSingle(),
+  const lessonId = (sessionRow as any).lesson_id as string;
+  const [{ data: lesson }, samples, segments, allSessions] = await Promise.all([
+    supabase.from("lessons").select("id, course_id").eq("id", lessonId).maybeSingle(),
     rows<RawAttentionSample>(supabase.from("attention_samples").select("session_id, segment_id, stable_state, second_index, created_at, video_time_sec").eq("session_id", sessionId)),
-    rows<any>(supabase.from("segments").select("id").eq("lesson_id", (sessionRow as any).lesson_id)),
+    rows<any>(supabase.from("segments").select("id, start_sec, end_sec").eq("lesson_id", lessonId)),
+    rows<any>(supabase.from("study_sessions").select("id").eq("student_id", userId).eq("lesson_id", lessonId)),
   ]);
   if (!lesson) return { ok: false, reason: "lesson_not_found" };
   const totalSamples = samples.length;
@@ -220,28 +258,47 @@ export async function syncLessonProgressFromClient(sessionId: string) {
   const segmentsSeen = new Set(samples.map((sample) => sample.segment_id).filter(Boolean)).size;
   const segmentsTotal = segments.length;
 
+  // Skip events across ALL sessions for this student+lesson (skips accumulate historically).
+  const allSessionIds = allSessions.map((s: any) => s.id);
+  const skipRows = allSessionIds.length
+    ? await rows<any>(supabase.from("video_skip_events" as any).select("skipped_sec, kind, to_segment_id").in("session_id", allSessionIds))
+    : [];
+  const forwardSkipRows = skipRows.filter((r) => r.kind === "forward" || r.kind === "fast_forward");
+  const skippedSeconds = forwardSkipRows.reduce((sum, r) => sum + (r.skipped_sec ?? 0), 0);
+  const skippedSegmentIds = new Set(forwardSkipRows.map((r) => r.to_segment_id).filter(Boolean));
+  const segmentsSkipped = skippedSegmentIds.size;
+
+  const lessonDurationSec = segments.reduce((max: number, s: any) => Math.max(max, s.end_sec ?? 0), 0);
+  const skipRatio = lessonDurationSec > 0 ? skippedSeconds / lessonDurationSec : 0;
+
   const { data: prev } = await supabase
     .from("lesson_progress")
     .select("segments_seen, focus_rate, total_seconds, completed_at")
     .eq("student_id", userId)
-    .eq("lesson_id", (sessionRow as any).lesson_id)
+    .eq("lesson_id", lessonId)
     .maybeSingle();
-  const completedAt = segmentsSeen >= segmentsTotal && segmentsTotal > 0
+
+  // Completion gate: ≥90% of segments seen AND forward-skipped <25% of duration.
+  const meetsSeenBar = segmentsTotal > 0 && segmentsSeen / segmentsTotal >= 0.9;
+  const meetsSkipBar = skipRatio < 0.25;
+  const completedAt = (meetsSeenBar && meetsSkipBar)
     ? ((prev as any)?.completed_at ?? new Date().toISOString())
     : ((prev as any)?.completed_at ?? null);
 
   const { error } = await supabase.from("lesson_progress").upsert({
     student_id: userId,
-    lesson_id: (sessionRow as any).lesson_id,
+    lesson_id: lessonId,
     course_id: (lesson as any).course_id,
     segments_seen: Math.max((prev as any)?.segments_seen ?? 0, segmentsSeen),
     segments_total: segmentsTotal,
     focus_rate: totalSamples ? focusRate : ((prev as any)?.focus_rate ?? 0),
     total_seconds: Math.max((prev as any)?.total_seconds ?? 0, totalSeconds),
     completed_at: completedAt,
-  }, { onConflict: "student_id,lesson_id" });
+    segments_skipped: segmentsSkipped,
+    skipped_seconds: skippedSeconds,
+  } as any, { onConflict: "student_id,lesson_id" });
   if (error) throw new Error(error.message);
-  return { ok: true, totalSeconds, focusRate, segmentsSeen, segmentsTotal };
+  return { ok: true, totalSeconds, focusRate, segmentsSeen, segmentsTotal, segmentsSkipped, skippedSeconds };
 }
 
 export async function endStudySessionFromClient(sessionId: string) {
@@ -899,13 +956,22 @@ export async function getLiveClassroomFromClient(courseId: string) {
 
   const segmentIds = Array.from(new Set(samples.map((sample) => sample.segment_id).filter(Boolean))) as string[];
   const studentIds = Array.from(new Set(openSessions.map((session) => session.student_id).filter(Boolean)));
-  const [segments, profiles] = await Promise.all([
+  const [segments, profiles, recentSkips] = await Promise.all([
     segmentIds.length ? rows<any>(supabase.from("segments").select("id, order_index, text, start_sec, end_sec, page_number").in("id", segmentIds)) : [],
     studentIds.length ? rows<any>(supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", studentIds)) : [],
+    rows<any>(supabase.from("video_skip_events" as any).select("session_id, skipped_sec, kind, created_at").in("session_id", sessionIds).gte("created_at", cutoff)).catch(() => []),
   ]);
   const segmentById = Object.fromEntries(segments.map((segment) => [segment.id, segment]));
   const profileById = Object.fromEntries(profiles.map((profile) => [profile.user_id, profile]));
   const lessonById = Object.fromEntries(lessons.map((lesson) => [lesson.id, lesson]));
+  const skipsBySession = new Map<string, { count: number; seconds: number }>();
+  for (const s of recentSkips) {
+    if (s.kind !== "forward" && s.kind !== "fast_forward") continue;
+    const prev = skipsBySession.get(s.session_id) ?? { count: 0, seconds: 0 };
+    prev.count += 1;
+    prev.seconds += s.skipped_sec ?? 0;
+    skipsBySession.set(s.session_id, prev);
+  }
 
   const students = openSessions
     .filter((session) => latestBySession.has(session.id))
@@ -915,6 +981,7 @@ export async function getLiveClassroomFromClient(courseId: string) {
       const focused = states.filter((state) => state === "focused").length;
       const segment = latest?.segmentId ? segmentById[latest.segmentId] : null;
       const profile = profileById[session.student_id];
+      const skip = skipsBySession.get(session.id);
       return {
         sessionId: session.id,
         studentId: session.student_id,
@@ -928,6 +995,8 @@ export async function getLiveClassroomFromClient(courseId: string) {
         videoTimeSec: latest?.videoTime ?? null,
         recentStates: states.slice().reverse(),
         recentFocusRate: states.length ? focused / states.length : 0,
+        recentSkipCount: skip?.count ?? 0,
+        recentSkipSeconds: skip?.seconds ?? 0,
         currentSegment: segment ? {
           id: segment.id,
           label: segmentLabel(segment),

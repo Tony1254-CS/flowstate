@@ -3,10 +3,12 @@ import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react"
 import {
   endStudySessionFromClient,
   flushAttentionSamplesFromClient,
+  flushSkipEventsFromClient,
   getLessonForStudentFromClient,
   getMediaSignedUrlFromClient,
   startStudySessionFromClient,
   syncLessonProgressFromClient,
+  type VideoSkipEventInput,
 } from "@/lib/client-classroom";
 import { logIntervention } from "@/lib/samples.functions";
 import { tutorReply } from "@/lib/tutor.functions";
@@ -26,6 +28,7 @@ declare global {
         getPlayerState?: () => number;
         playVideo?: () => void;
         pauseVideo?: () => void;
+        seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
         destroy?: () => void;
       };
       PlayerState?: { PLAYING: number; PAUSED: number; BUFFERING: number; ENDED: number };
@@ -285,6 +288,59 @@ function LessonPage() {
     if (isVideoLesson && currentSegmentId && !cameraOn && !demoMode) setCameraOn(true);
   }, [isVideoLesson, currentSegmentId, cameraOn, demoMode, setCameraOn]);
 
+  // Video-skip detector: watch (currentTime, wall clock) deltas. Forward skip = > +1.5s
+  // beyond real elapsed while playing. Rewind = < -1.5s. Buffered & flushed every 2s.
+  const skipBufferRef = useRef<VideoSkipEventInput[]>([]);
+  const lastVideoTimeRef = useRef<number>(0);
+  const lastWallRef = useRef<number>(Date.now());
+  const [skipNotice, setSkipNotice] = useState<{ from: number; to: number } | null>(null);
+  useEffect(() => {
+    if (!isVideoLesson) return;
+    lastVideoTimeRef.current = playback.currentTime ?? 0;
+    lastWallRef.current = Date.now();
+  }, [isVideoLesson, sessionId]);
+  useEffect(() => {
+    if (!isVideoLesson || !sessionId) return;
+    const now = Date.now();
+    const wallDelta = (now - lastWallRef.current) / 1000;
+    const videoDelta = (playback.currentTime ?? 0) - lastVideoTimeRef.current;
+    const prevTime = lastVideoTimeRef.current;
+    const curTime = playback.currentTime ?? 0;
+    lastVideoTimeRef.current = curTime;
+    lastWallRef.current = now;
+    if (!playback.playing) return;
+    if (wallDelta > 5 || wallDelta <= 0) return; // ignore long gaps (pause/tab switch)
+    const segs = data?.segments ?? [];
+    const fromSeg = findSegmentAtTime(segs, prevTime)?.id ?? null;
+    const toSeg = findSegmentAtTime(segs, curTime)?.id ?? null;
+    if (videoDelta > wallDelta + 1.5) {
+      const skipped = Math.max(0, Math.floor(videoDelta - wallDelta));
+      const kind: VideoSkipEventInput["kind"] = skipped >= 20 ? "forward" : "fast_forward";
+      skipBufferRef.current.push({
+        from_sec: prevTime, to_sec: curTime, skipped_sec: skipped, kind,
+        from_segment_id: fromSeg, to_segment_id: toSeg,
+      });
+      if (skipped >= 20) setSkipNotice({ from: prevTime, to: curTime });
+    } else if (videoDelta < -1.5) {
+      skipBufferRef.current.push({
+        from_sec: prevTime, to_sec: curTime, skipped_sec: Math.floor(-videoDelta),
+        kind: "rewind", from_segment_id: fromSeg, to_segment_id: toSeg,
+      });
+    }
+  }, [playback.currentTime, playback.playing, isVideoLesson, sessionId, data?.segments]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const t = window.setInterval(() => {
+      if (!skipBufferRef.current.length) return;
+      const batch = skipBufferRef.current.splice(0, skipBufferRef.current.length);
+      void flushSkipEventsFromClient(sessionId, batch).catch(() => {
+        skipBufferRef.current.unshift(...batch);
+      });
+    }, 2000);
+    return () => clearInterval(t);
+  }, [sessionId]);
+
   // AI tutor
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [inp, setInp] = useState("");
@@ -443,6 +499,23 @@ function LessonPage() {
             <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">
               <span>Paused — we couldn't see you for a moment. Press Play when you're back.</span>
               <button type="button" onClick={() => setNoFacePauseNotice(false)} className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20">Dismiss</button>
+            </div>
+          )}
+          {isVideoLesson && skipNotice && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-orange-300/30 bg-orange-300/10 px-3 py-2 text-xs text-orange-100">
+              <span>
+                You skipped {Math.max(1, Math.floor(skipNotice.to - skipNotice.from))}s ahead. Skipped segments don't count toward completion.
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { videoControlRef.current?.seek(Math.max(0, skipNotice.from)); setSkipNotice(null); }}
+                  className="rounded bg-orange-300 px-2 py-0.5 font-semibold text-black hover:brightness-110"
+                >
+                  Jump back
+                </button>
+                <button type="button" onClick={() => setSkipNotice(null)} className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20">Dismiss</button>
+              </div>
             </div>
           )}
           {kind === "video_youtube" && data.lesson.source_url && (
@@ -649,7 +722,7 @@ function AttentionPill({ label, value, good }: { label: string; value: string; g
   );
 }
 
-interface VideoControls { play: () => void; pause: () => void; }
+interface VideoControls { play: () => void; pause: () => void; seek: (sec: number) => void; }
 
 function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void; onControls?: (c: VideoControls | null) => void }) {
   const generatedId = useId();
@@ -811,10 +884,20 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
     onPlayback({ playing: false, currentTime, status: "paused" });
   }, [useApi, currentTime, onPlayback]);
 
+  const seek = useCallback((sec: number) => {
+    const player = playerRef.current;
+    const target = Math.max(0, Math.floor(sec));
+    if (useApi && player?.seekTo) {
+      try { player.seekTo(target, true); } catch { /* noop */ }
+      setCurrentTime(target);
+      onPlayback({ playing: status === "playing", currentTime: target, status });
+    }
+  }, [useApi, status, onPlayback]);
+
   useEffect(() => {
-    onControls?.({ play, pause });
+    onControls?.({ play, pause, seek });
     return () => onControls?.(null);
-  }, [play, pause, onControls]);
+  }, [play, pause, seek, onControls]);
 
   const activeSegment = segments.find((s) => s.id === active);
   const isPlaying = status === "playing";
@@ -917,6 +1000,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback, onContr
     onControls?.({
       play: () => { void videoRef.current?.play().catch(() => {}); },
       pause: () => { videoRef.current?.pause(); },
+      seek: (sec: number) => { const v = videoRef.current; if (v) v.currentTime = Math.max(0, sec); },
     });
     return () => onControls?.(null);
   }, [onControls]);

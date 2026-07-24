@@ -425,7 +425,9 @@ export type Database = {
           id: string
           lesson_id: string
           segments_seen: number
+          segments_skipped: number
           segments_total: number
+          skipped_seconds: number
           student_id: string
           total_seconds: number
           updated_at: string
@@ -438,7 +440,9 @@ export type Database = {
           id?: string
           lesson_id: string
           segments_seen?: number
+          segments_skipped?: number
           segments_total?: number
+          skipped_seconds?: number
           student_id: string
           total_seconds?: number
           updated_at?: string
@@ -451,7 +455,9 @@ export type Database = {
           id?: string
           lesson_id?: string
           segments_seen?: number
+          segments_skipped?: number
           segments_total?: number
+          skipped_seconds?: number
           student_id?: string
           total_seconds?: number
           updated_at?: string
@@ -868,6 +874,91 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      video_skip_events: {
+        Row: {
+          created_at: string
+          from_sec: number
+          from_segment_id: string | null
+          id: number
+          kind: string
+          lesson_id: string
+          session_id: string
+          skipped_sec: number
+          student_id: string
+          to_sec: number
+          to_segment_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          from_sec: number
+          from_segment_id?: string | null
+          id?: number
+          kind: string
+          lesson_id: string
+          session_id: string
+          skipped_sec: number
+          student_id: string
+          to_sec: number
+          to_segment_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          from_sec?: number
+          from_segment_id?: string | null
+          id?: number
+          kind?: string
+          lesson_id?: string
+          session_id?: string
+          skipped_sec?: number
+          student_id?: string
+          to_sec?: number
+          to_segment_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_skip_events_from_segment_id_fkey"
+            columns: ["from_segment_id"]
+            isOneToOne: false
+            referencedRelation: "segment_attention_stats"
+            referencedColumns: ["segment_id"]
+          },
+          {
+            foreignKeyName: "video_skip_events_from_segment_id_fkey"
+            columns: ["from_segment_id"]
+            isOneToOne: false
+            referencedRelation: "segments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "video_skip_events_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "video_skip_events_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "study_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "video_skip_events_to_segment_id_fkey"
+            columns: ["to_segment_id"]
+            isOneToOne: false
+            referencedRelation: "segment_attention_stats"
+            referencedColumns: ["segment_id"]
+          },
+          {
+            foreignKeyName: "video_skip_events_to_segment_id_fkey"
+            columns: ["to_segment_id"]
+            isOneToOne: false
+            referencedRelation: "segments"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
