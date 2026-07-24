@@ -1096,3 +1096,175 @@ export async function getMediaSignedUrlFromClient(storagePath: string, expiresIn
   if (error) throw new Error(error.message);
   return { url: data.signedUrl };
 }
+
+export async function getStudentProgressFromClient(courseId: string, studentId: string) {
+  await assertOwnsCourse(courseId);
+
+  const [{ data: profile }, lessons, progress, notes] = await Promise.all([
+    supabase.from("profiles").select("user_id, display_name, avatar_url").eq("user_id", studentId).maybeSingle(),
+    rows<any>(supabase.from("lessons").select("id, title, order_index, kind").eq("course_id", courseId).order("order_index")),
+    rows<any>(supabase.from("lesson_progress")
+      .select("lesson_id, focus_rate, segments_seen, segments_total, total_seconds, completed_at, updated_at")
+      .eq("course_id", courseId).eq("student_id", studentId)),
+    rows<any>(supabase.from("student_notes")
+      .select("id, body, created_at, teacher_id")
+      .eq("course_id", courseId).eq("student_id", studentId)
+      .order("created_at", { ascending: false })),
+  ]);
+
+  const lessonIds = lessons.map((l) => l.id);
+  const segments = lessonIds.length
+    ? await rows<any>(supabase.from("segments")
+        .select("id, lesson_id, order_index, text, start_sec, end_sec, page_number")
+        .in("lesson_id", lessonIds).order("order_index"))
+    : [];
+  const realSessions = lessonIds.length
+    ? await rows<any>(supabase.from("study_sessions")
+        .select("id, lesson_id, started_at, ended_at")
+        .eq("student_id", studentId).in("lesson_id", lessonIds)
+        .order("started_at", { ascending: false }).limit(20))
+    : [];
+
+  const sessionIds = realSessions.map((s) => s.id);
+  const samples = sessionIds.length
+    ? await rows<any>(supabase.from("attention_samples")
+        .select("session_id, segment_id, stable_state, confidence, created_at")
+        .in("session_id", sessionIds))
+    : [];
+
+  const stateCounts = { focused: 0, confused: 0, overloaded: 0, stressed: 0 };
+  for (const s of samples) {
+    if ((stateCounts as any)[s.stable_state] !== undefined) (stateCounts as any)[s.stable_state]++;
+  }
+
+  const lessonById = Object.fromEntries(lessons.map((l) => [l.id, l]));
+  const segmentById = Object.fromEntries(segments.map((s) => [s.id, s]));
+  const segmentAgg: Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; lastAt: string | null }> = {};
+  const sessionAgg: Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; segmentCounts: Record<string, number> }> = {};
+  const sessionSegmentAgg: Record<string, Record<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number }>> = {};
+
+  for (const sample of samples) {
+    if (sample.segment_id) {
+      segmentAgg[sample.segment_id] ||= { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, lastAt: null };
+      const row = segmentAgg[sample.segment_id];
+      row.total += 1;
+      if ((row as any)[sample.stable_state] !== undefined) (row as any)[sample.stable_state] += 1;
+      row.lastAt = !row.lastAt || sample.created_at > row.lastAt ? sample.created_at : row.lastAt;
+    }
+    sessionAgg[sample.session_id] ||= { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, segmentCounts: {} };
+    const sess = sessionAgg[sample.session_id];
+    sess.total += 1;
+    if ((sess as any)[sample.stable_state] !== undefined) (sess as any)[sample.stable_state] += 1;
+    if (sample.segment_id) {
+      sess.segmentCounts[sample.segment_id] = (sess.segmentCounts[sample.segment_id] ?? 0) + 1;
+      sessionSegmentAgg[sample.session_id] ||= {};
+      sessionSegmentAgg[sample.session_id][sample.segment_id] ||= { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0 };
+      const w = sessionSegmentAgg[sample.session_id][sample.segment_id];
+      w.total += 1;
+      if ((w as any)[sample.stable_state] !== undefined) (w as any)[sample.stable_state] += 1;
+    }
+  }
+
+  const weakSegments = Object.entries(segmentAgg)
+    .map(([segmentId, agg]) => {
+      const seg = segmentById[segmentId];
+      const lesson = seg ? lessonById[seg.lesson_id] : null;
+      const trouble = agg.total ? (agg.confused + agg.overloaded + agg.stressed) / agg.total : 0;
+      return {
+        segmentId,
+        lessonId: seg?.lesson_id ?? null,
+        lessonTitle: lesson?.title ?? "Lesson",
+        orderIndex: seg?.order_index ?? 0,
+        label: segmentLabel(seg),
+        preview: (seg?.text ?? "").slice(0, 220),
+        samples: agg.total,
+        focusPct: agg.total ? Math.round((agg.focused / agg.total) * 100) : 0,
+        confusedPct: agg.total ? Math.round((agg.confused / agg.total) * 100) : 0,
+        overloadedPct: agg.total ? Math.round((agg.overloaded / agg.total) * 100) : 0,
+        stressedPct: agg.total ? Math.round((agg.stressed / agg.total) * 100) : 0,
+        troublePct: Math.round(trouble * 100),
+        lastAt: agg.lastAt,
+      };
+    })
+    .filter((row) => row.samples >= 2 && row.troublePct >= 25)
+    .sort((a, b) => b.troublePct - a.troublePct || b.samples - a.samples)
+    .slice(0, 8);
+
+  const sessionReports = realSessions.map((s) => {
+    const agg = sessionAgg[s.id] ?? { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, segmentCounts: {} };
+    const topSegmentId = Object.entries(agg.segmentCounts).sort((a, b) => (b[1] as number) - (a[1] as number))[0]?.[0] ?? null;
+    const topSegment = topSegmentId ? segmentById[topSegmentId] : null;
+    const windows = Object.entries(sessionSegmentAgg[s.id] ?? {})
+      .map(([segmentId, row]) => {
+        const seg = segmentById[segmentId];
+        const trouble = row.total ? (row.confused + row.overloaded + row.stressed) / row.total : 0;
+        return {
+          segmentId,
+          label: segmentLabel(seg),
+          orderIndex: seg?.order_index ?? 0,
+          samples: row.total,
+          troublePct: Math.round(trouble * 100),
+          focusPct: row.total ? Math.round((row.focused / row.total) * 100) : 0,
+          confusedPct: row.total ? Math.round((row.confused / row.total) * 100) : 0,
+          overloadedPct: row.total ? Math.round((row.overloaded / row.total) * 100) : 0,
+          stressedPct: row.total ? Math.round((row.stressed / row.total) * 100) : 0,
+          preview: (seg?.text ?? "").slice(0, 120),
+        };
+      })
+      .sort((a, b) => a.orderIndex - b.orderIndex);
+    return {
+      id: s.id,
+      lessonId: s.lesson_id,
+      lessonTitle: lessonById[s.lesson_id]?.title ?? "Lesson",
+      startedAt: s.started_at,
+      endedAt: s.ended_at,
+      sampleCount: agg.total,
+      focusPct: agg.total ? Math.round((agg.focused / agg.total) * 100) : 0,
+      confusedPct: agg.total ? Math.round((agg.confused / agg.total) * 100) : 0,
+      overloadedPct: agg.total ? Math.round((agg.overloaded / agg.total) * 100) : 0,
+      stressedPct: agg.total ? Math.round((agg.stressed / agg.total) * 100) : 0,
+      windows,
+      mainSegment: topSegment ? { id: topSegment.id, label: segmentLabel(topSegment), preview: (topSegment.text ?? "").slice(0, 140) } : null,
+    };
+  });
+
+  return {
+    student: {
+      id: studentId,
+      displayName: profile?.display_name ?? "Student",
+      avatarUrl: profile?.avatar_url ?? null,
+    },
+    lessons,
+    progress,
+    sessions: realSessions.map((s) => ({ id: s.id, lessonId: s.lesson_id, startedAt: s.started_at, endedAt: s.ended_at })),
+    sessionReports,
+    weakSegments,
+    stateDistribution: stateCounts,
+    notes,
+  };
+}
+
+export async function upsertStudentNoteFromClient(input: { courseId: string; studentId: string; body: string; noteId?: string }) {
+  const userId = await assertOwnsCourse(input.courseId);
+  const body = input.body.trim();
+  if (!body) throw new Error("Note is empty");
+  if (input.noteId) {
+    const { error } = await supabase.from("student_notes")
+      .update({ body })
+      .eq("id", input.noteId).eq("teacher_id", userId);
+    if (error) throw new Error(error.message);
+    return { id: input.noteId };
+  }
+  const { data, error } = await supabase.from("student_notes")
+    .insert({ course_id: input.courseId, student_id: input.studentId, teacher_id: userId, body })
+    .select("id").single();
+  if (error) throw new Error(error.message);
+  return { id: data.id };
+}
+
+export async function deleteStudentNoteFromClient(noteId: string) {
+  const userId = await getUserId();
+  const { error } = await supabase.from("student_notes").delete().eq("id", noteId).eq("teacher_id", userId);
+  if (error) throw new Error(error.message);
+  return { ok: true };
+}
