@@ -323,7 +323,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
               <div className="mt-3 grid gap-2 max-h-72 overflow-auto pr-1">
                 {results.map((r) => (
                   <button key={r.id} type="button" onClick={() => pick(r)}
-                    className="text-left rounded-lg border border-border bg-black/20 hover:border-cyan-300/40 p-3">
+                    className="text-left rounded-lg border border-border bg-foreground/5 hover:border-cyan-300/40 p-3">
                     <div className="font-medium">{r.title}</div>
                     <div className="text-xs text-muted-foreground/70">by {r.teacher_name ?? "Instructor"}{r.subject && ` · ${r.subject}`}</div>
                   </button>

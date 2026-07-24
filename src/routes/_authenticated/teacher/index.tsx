@@ -147,7 +147,7 @@ function TeacherHome() {
             {safeDash.needsAttention.map((item, i) => (
               <li key={i} className="flex items-start gap-3 text-sm">
                 <span className={`mt-1 w-1.5 h-1.5 rounded-full shrink-0 ${
-                  item.kind === "hotspot" ? "bg-red-400" : item.kind === "draft" ? "bg-amber-400" : "bg-white/40"
+                  item.kind === "hotspot" ? "bg-red-400" : item.kind === "draft" ? "bg-amber-400" : "bg-muted-foreground"
                 }`} />
                 <span className="text-foreground/80 flex-1">{item.message}</span>
                 {item.courseId && (

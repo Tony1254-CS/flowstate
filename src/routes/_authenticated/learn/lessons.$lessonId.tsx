@@ -706,7 +706,7 @@ function TextView({ segments, onSegment }: { segments: any[]; onSegment: (id: st
 
 function SensorMetric({ label, value, tone }: { label: string; value: string; tone: string }) {
   return (
-    <div className="rounded-md border border-border bg-black/25 px-2 py-1.5">
+    <div className="rounded-md border border-border bg-foreground/5 px-2 py-1.5">
       <div className="uppercase tracking-widest text-foreground/35">{label}</div>
       <div className={`font-semibold ${tone}`}>{value}</div>
     </div>
@@ -931,7 +931,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
             <button
               type="button"
               onClick={play}
-              className="absolute inset-0 grid place-items-center bg-foreground/10 text-foreground transition hover:bg-black/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+              className="absolute inset-0 grid place-items-center bg-foreground/10 text-foreground transition hover:bg-foreground/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
               aria-label={status === "paused" ? "Resume lesson video" : "Start lesson video"}
             >
               <span className="rounded-full border border-cyan-200/60 bg-cyan-300 px-6 py-2.5 text-sm font-semibold uppercase tracking-widest text-primary-foreground shadow-lg shadow-cyan-500/20">
@@ -942,7 +942,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
         </div>
       )}
       {/* Persistent control bar */}
-      <div className="mb-3 flex items-center gap-2 rounded-lg border border-border bg-black/25 px-3 py-2 text-xs">
+      <div className="mb-3 flex items-center gap-2 rounded-lg border border-border bg-foreground/5 px-3 py-2 text-xs">
         {isPlaying ? (
           <button
             type="button"
@@ -1088,7 +1088,7 @@ function VideoStatusStrip({ status, detail, onPrimaryAction }: { status: VideoSt
     : status === "loading" ? "bg-amber-300 text-primary-foreground"
     : "bg-foreground/10 text-foreground/75";
   return (
-    <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-black/25 px-3 py-2 text-xs">
+    <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-foreground/5 px-3 py-2 text-xs">
       {onPrimaryAction ? (
         <button
           type="button"

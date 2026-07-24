@@ -624,7 +624,7 @@ function AccessTab({ courseId }: { courseId: string }) {
             <div className="text-sm text-muted-foreground/60 col-span-full">No payment methods yet. Add Bkash, Nagad, bank, etc. so students know where to send money.</div>
           )}
           {methods.map((m) => (
-            <div key={m.id} className="rounded-lg border border-border bg-black/25 p-3">
+            <div key={m.id} className="rounded-lg border border-border bg-foreground/5 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">{m.provider}</div>
@@ -689,7 +689,7 @@ function AccessTab({ courseId }: { courseId: string }) {
           <div className="mt-4 space-y-2 max-h-96 overflow-auto pr-1">
             {data?.transactionIds.length === 0 && <div className="text-sm text-muted-foreground/60">No transaction IDs added yet.</div>}
             {data?.transactionIds.map((tx: any) => (
-              <div key={tx.id} className="rounded-lg border border-border bg-black/25 p-3 flex items-center justify-between gap-3">
+              <div key={tx.id} className="rounded-lg border border-border bg-foreground/5 p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="font-mono text-sm text-foreground/80 truncate">{tx.transactionId}</div>
                   <div className="text-xs text-muted-foreground/60">
@@ -708,7 +708,7 @@ function AccessTab({ courseId }: { courseId: string }) {
           <div className="mt-4 space-y-2 max-h-[500px] overflow-auto pr-1">
             {data?.requests.length === 0 && <div className="text-sm text-muted-foreground/60">No requests yet.</div>}
             {data?.requests.map((r: any) => (
-              <div key={r.id} className="rounded-lg border border-border bg-black/25 p-3">
+              <div key={r.id} className="rounded-lg border border-border bg-foreground/5 p-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="font-medium">{r.student.displayName}</div>
@@ -973,7 +973,7 @@ function InsightsTab({ courseId }: { courseId: string }) {
               const hasData = !!stat;
               const preview = (seg.text ?? "").slice(0, 120);
               return (
-                <div key={seg.id} className={`rounded-md border ${trouble > 0.35 ? "border-red-500/40 bg-red-500/5" : trouble > 0.2 ? "border-amber-500/40 bg-amber-500/5" : "border-border/60 bg-black/20"} p-3`}>
+                <div key={seg.id} className={`rounded-md border ${trouble > 0.35 ? "border-red-500/40 bg-red-500/5" : trouble > 0.2 ? "border-amber-500/40 bg-amber-500/5" : "border-border/60 bg-foreground/5"} p-3`}>
                   <div className="flex items-center justify-between gap-4">
                     <div className="min-w-0">
                       <div className="text-xs text-muted-foreground/60">

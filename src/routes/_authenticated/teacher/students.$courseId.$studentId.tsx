@@ -108,7 +108,7 @@ function StudentDrilldown() {
         ) : (
           <div className="mt-4 grid gap-3">
             {weakSegments.map((seg: any) => (
-              <div key={seg.segmentId} className="rounded-lg border border-border bg-black/25 p-4">
+              <div key={seg.segmentId} className="rounded-lg border border-border bg-foreground/5 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-[11px] uppercase tracking-widest text-cyan-200">{seg.lessonTitle} · {seg.label}</div>
@@ -176,7 +176,7 @@ function StudentDrilldown() {
             {sessionReports.slice(0, 10).map((s: any) => {
               const activeMinutes = Math.round((s.sampleCount || 0) / 60);
               return (
-                <li key={s.id} className="rounded-lg border border-border bg-black/25 p-3 text-muted-foreground">
+                <li key={s.id} className="rounded-lg border border-border bg-foreground/5 p-3 text-muted-foreground">
                   <div className="flex justify-between gap-3">
                     <span className="font-medium text-foreground/85">{s.lessonTitle}</span>
                     <span className="text-muted-foreground/60">{new Date(s.startedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · {activeMinutes ? `${activeMinutes}m active` : s.endedAt ? "0m active" : "live"}</span>

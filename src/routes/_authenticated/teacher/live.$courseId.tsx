@@ -103,7 +103,7 @@ function LiveClassroom() {
                   </div>
                 </div>
               </div>
-              <div className="mt-4 rounded-lg border border-border bg-black/25 p-3">
+              <div className="mt-4 rounded-lg border border-border bg-foreground/5 p-3">
                 <div className="flex items-center justify-between">
                   <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">Current window</div>
                   {typeof s.videoTimeSec === "number" && (
