@@ -956,13 +956,22 @@ export async function getLiveClassroomFromClient(courseId: string) {
 
   const segmentIds = Array.from(new Set(samples.map((sample) => sample.segment_id).filter(Boolean))) as string[];
   const studentIds = Array.from(new Set(openSessions.map((session) => session.student_id).filter(Boolean)));
-  const [segments, profiles] = await Promise.all([
+  const [segments, profiles, recentSkips] = await Promise.all([
     segmentIds.length ? rows<any>(supabase.from("segments").select("id, order_index, text, start_sec, end_sec, page_number").in("id", segmentIds)) : [],
     studentIds.length ? rows<any>(supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", studentIds)) : [],
+    rows<any>(supabase.from("video_skip_events" as any).select("session_id, skipped_sec, kind, created_at").in("session_id", sessionIds).gte("created_at", cutoff)).catch(() => []),
   ]);
   const segmentById = Object.fromEntries(segments.map((segment) => [segment.id, segment]));
   const profileById = Object.fromEntries(profiles.map((profile) => [profile.user_id, profile]));
   const lessonById = Object.fromEntries(lessons.map((lesson) => [lesson.id, lesson]));
+  const skipsBySession = new Map<string, { count: number; seconds: number }>();
+  for (const s of recentSkips) {
+    if (s.kind !== "forward" && s.kind !== "fast_forward") continue;
+    const prev = skipsBySession.get(s.session_id) ?? { count: 0, seconds: 0 };
+    prev.count += 1;
+    prev.seconds += s.skipped_sec ?? 0;
+    skipsBySession.set(s.session_id, prev);
+  }
 
   const students = openSessions
     .filter((session) => latestBySession.has(session.id))
@@ -972,6 +981,7 @@ export async function getLiveClassroomFromClient(courseId: string) {
       const focused = states.filter((state) => state === "focused").length;
       const segment = latest?.segmentId ? segmentById[latest.segmentId] : null;
       const profile = profileById[session.student_id];
+      const skip = skipsBySession.get(session.id);
       return {
         sessionId: session.id,
         studentId: session.student_id,
@@ -985,6 +995,8 @@ export async function getLiveClassroomFromClient(courseId: string) {
         videoTimeSec: latest?.videoTime ?? null,
         recentStates: states.slice().reverse(),
         recentFocusRate: states.length ? focused / states.length : 0,
+        recentSkipCount: skip?.count ?? 0,
+        recentSkipSeconds: skip?.seconds ?? 0,
         currentSegment: segment ? {
           id: segment.id,
           label: segmentLabel(segment),
