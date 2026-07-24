@@ -866,7 +866,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback, onContr
   if (!url) return <div className="text-white/50 text-sm">Loading video…</div>;
   return (
     <div>
-      <video src={url} controls onLoadedMetadata={onLoaded}
+      <video ref={videoRef} src={url} controls onLoadedMetadata={onLoaded}
         onTimeUpdate={(e) => reportVideoState(e.currentTarget)}
         onPlaying={(e) => reportVideoState(e.currentTarget, "playing")}
         onPlay={(e) => reportVideoState(e.currentTarget, "ready")}
