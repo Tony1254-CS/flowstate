@@ -212,7 +212,7 @@ test("student: signup → join classroom with transaction id → teacher sees st
     timeout: 20_000,
     message: "teacher overview should show watched minutes from the student's flushed progress",
   }).toMatch(/Total minutes\s+[1-9]|Active students\s+[1-9]/i);
-  await teacherPage.getByRole("button", { name: /^Insights$/ }).click();
+  await teacherPage.getByRole("button", { name: /^(Attention insights|Insights)$/ }).click();
   await expect(teacherPage.locator("body")).not.toContainText("Privacy: aggregate rows only appear once at least 3 different students");
   await expect(teacherPage.getByText(/n=1|Segments with data\s+[1-9]/i).first()).toBeVisible({ timeout: 20_000 });
 
