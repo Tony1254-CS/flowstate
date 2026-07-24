@@ -1,88 +1,85 @@
-# Premium Glass Redesign — Full App
 
-Anchor the visual language on **Glass Noir** (graphite + electric cyan) with a matching **light mode**, **Sora + Manrope** typography, and **balanced Apple-like glassmorphism** across every screen from landing → auth → teacher → student.
+## Goals
+1. Fix the floating theme toggle overlapping the nav on every page.
+2. Make light mode actually change the look (landing page currently hardcodes dark colors).
+3. Rewrite the entire home page with classy, premium, effective copy — Apple / luxury-brand tone.
+4. Elevate the landing UI to match the "Glass Noir" system already in `src/styles.css` (semantic tokens, no hardcoded hex).
 
-## Design system (foundation)
+## 1. Theme toggle placement (root)
+- Remove the `fixed right-4 top-4` toggle from `src/routes/__root.tsx` — it overlaps every page's nav.
+- Mount the `ThemeToggle` **inside** each page's own top bar so it sits next to nav items instead of floating on top:
+  - Landing `NavBar` (right side, before the CTA button).
+  - Authenticated top bars in `src/routes/_authenticated.tsx` (teacher + student shells) — same right-aligned position.
+  - `src/routes/auth.tsx` header.
+- Result: no overlap, toggle always visible, respects layout.
 
-**Tokens (`src/styles.css`)**
-- Add light-mode token set alongside existing dark tokens; scope dark under `.dark` and keep dark as default.
-  - Dark: bg `#0c1418`, surface `#1a2530`, text `#e8f4f8`, accent cyan `#5cbdb9`.
-  - Light: bg `#f4f7f9`, surface `#ffffff`, text `#0c1418`, accent cyan `#2e8a86`.
-- New semantic tokens: `--surface-1/2/3`, `--glass-tint`, `--glass-highlight`, `--glass-shadow`, `--stroke-hairline`, `--stroke-strong`, `--elevation-1/2/3`, `--accent-soft`.
-- Typography: load **Sora** (600/700) + **Manrope** (400/500/600) via `<link>` in `__root.tsx`; set `--font-display: Sora`, `--font-sans: Manrope`. Tighten tracking on display, enable `cv11 ss01 ss03`.
-- Radii: bump base to `1rem`; add `--radius-pill`.
-- Motion: standardized easing tokens `--ease-out-expo`, `--ease-spring`; durations `--dur-fast/base/slow`.
+## 2. Real light mode on the landing page
+Root cause: `src/routes/index.tsx` hardcodes `bg-[#05070b] text-white`, `text-white/70`, `border-white/10`, custom hex gradients — none respond to `.light`.
 
-**Glass utilities (rebuilt)**
-- `.glass` — frosted panel: `backdrop-filter: blur(24px) saturate(180%)`, 1px hairline top-highlight, subtle inner shadow, tinted by `--glass-tint`.
-- `.glass-strong` — modal/nav weight (blur 36px, higher opacity).
-- `.glass-inset` — recessed inputs.
-- `.glass-card` — layered card with gradient border via `mask-composite`.
-- `.specular` — thin diagonal highlight overlay (Vision Pro sheen).
-- `.noise-fine` — 2% grain for depth.
-- All use standard `backdrop-filter` only (no `-webkit-` duplicate — build strips it).
+Fix by rewriting the landing to use semantic tokens already defined in `styles.css`:
+- Container: `bg-background text-foreground`, hero backdrop via `.bg-hero` utility (already themed for both modes).
+- Cards/panels: `.glass` / `.glass-strong` utilities (already themed both modes).
+- Borders: `border-border`.
+- Muted copy: `text-muted-foreground`.
+- Accent: `text-primary`, `bg-primary text-primary-foreground`, `text-gradient-cyan`.
+- Replace hardcoded `#22d3ee`/`#6366f1`/`#a855f7` orb gradients with `color-mix(in oklab, var(--cyan) ...)` / `var(--state-*)` so orbs soften in light mode.
+- Particle mesh: read a CSS var (`--cyan`) via `getComputedStyle` so lines/dots recolor per theme; drop opacity in light mode.
+- Noise overlay: use `mix-blend-multiply` with lower opacity in light, `mix-blend-overlay` in dark.
 
-**Theme toggle**
-- New `src/lib/theme.tsx`: `ThemeProvider` with `light | dark | system`, persisted in `localStorage`, applies `.dark` on `<html>`, respects `prefers-color-scheme`.
-- New `src/components/ThemeToggle.tsx`: pill segmented control (Sun / Monitor / Moon) using shadcn primitives; mounted in header + sidebar.
-- Wired in `__root.tsx` above `SessionProvider`.
+## 3. Landing page content rewrite (premium, Apple-tone)
+Replace slam-poster copy with restrained, confident, benefit-first messaging. New structure:
 
-**Primitives to restyle (shadcn)**
-- Button: new `glass`, `glass-primary`, `ghost-glass` variants with specular hover.
-- Card, Dialog, Popover, DropdownMenu, Sheet, Tooltip, Tabs, Input, Textarea, Select, Badge, Progress, Separator — all switched to glass surfaces + hairline borders + new radii.
-- Focus rings: 2px `--accent` with 4px soft halo.
+**Nav** — `FlowState` wordmark · `Product` · `For Teachers` · `For Students` · `Research` · theme toggle · `Sign in` pill.
 
-## App shell
+**Hero**
+- Eyebrow: `Cognitive Flow Engine`
+- Headline (Sora, tight): `Attention, understood.`
+- Sub-headline: `FlowState is a real-time learning surface that senses focus, confusion and cognitive load — then adapts the lesson, the tutor, and the teacher's view accordingly.`
+- Primary CTA: `Enter FlowState →` · Secondary: `Watch the 60-second tour`
+- Trust row (small caps, muted): `Built for classrooms · On-device sensing · Zero frames leave the browser`
 
-- New `src/components/AppShell.tsx`: unified layout for authenticated routes with a **glass sidebar** (icon rail that expands), **glass top bar** (breadcrumb + theme toggle + user menu), soft aurora background (`--gradient-hero` refined), and `bg-grid` mask.
-- Sidebar: role-aware nav (teacher vs student), active state = filled glass pill with cyan glow.
-- Command menu (`⌘K`) shell added to top bar (visual only if not wired yet).
+**Signal band** (replaces stat quad) — four monospaced metrics on a hairline glass strip:
+`4 Hz sensing` · `4 cognitive states` · `0 frames uploaded` · `n ≥ 3 aggregation floor`
 
-## Screens (retouched to the new system)
+**"Live" preview** — keep the mock browser demo, restyle in glass, rewrite captions:
+- Focused → `Deepening the material.`
+- Confused → `Rephrasing in plain language.`
+- Overloaded → `Reducing density. Offering a pause.`
+- Stressed → `Slowing the pace. Suggesting a breath.`
 
-**Public**
-- `routes/index.tsx` (landing): hero with aurora + specular hero card, glass feature tiles, refined CTA buttons, updated typography scale.
-- `routes/auth.tsx`: centered glass card on aurora bg, segmented Sign in / Sign up, role picker as glass tiles (only in signup — unchanged logic).
+**Bento — "The system"**
+- `On-device sensing` — Webcam expression, gaze and head-pose sampled four times a second, entirely in the browser.
+- `Adaptive tutor` — A RAG-grounded assistant that expands or simplifies with your state.
+- `Confusion heatmaps` — The exact paragraph, or the exact fifteen seconds of video, where a class loses focus.
+- `Spaced review, automatic` — Every moment of friction becomes tomorrow's review card.
+- `Verified enrollment` — Transaction-matched classroom access. One ID, one seat.
+- `Private by construction` — Only the derived state is stored. Aggregates require at least three students.
 
-**Teacher**
-- `teacher/index.tsx` (Command Center): glass stat cards, refined course list with hover lift, empty state illustration in glass frame.
-- `teacher/courses.$courseId.tsx`: tabbed glass workspace, lesson list as glass rows with drag affordance, upload modal restyled.
-- `teacher/live.$courseId.tsx`: dark-first live board with glass student tiles, real-time heat pills, skip badges refined.
-- `teacher/students.$courseId.$studentId.tsx`: two-column glass layout, weak-segment chips, notes editor as glass textarea.
+**How it works** — four steps in a horizontal glass rail: `Sense · Interpret · Adapt · Review`. One sentence each.
 
-**Student**
-- `learn/index.tsx`: glass classroom cards, join-by-code input as inset glass.
-- `learn/classrooms.$courseId.tsx`: glass lesson grid, progress rings.
-- `learn/lessons.$lessonId.tsx`: player frame in glass with specular sheen, sensing panel + video controls as unified glass bar, "paused — we couldn't see you" toast restyled.
-- `learn/review.tsx`: review deck as stacked glass cards with soft flip.
-- `learn/onboarding.tsx`: only if reached — glass step cards.
+**Split — Teachers / Students**
+- *For teachers*: `See the room think.` Live cognitive board, per-student progress, skip and re-watch analytics, revenue-verified rosters.
+- *For students*: `A tutor that notices.` Adaptive pacing, plain-language rephrasing on demand, a review pack built from your actual struggles.
 
-**Shared components restyled**
-- `FlowStreak`, `WebcamModule`, `AIChatPanel`, `AIExplainPanel`, `AdaptiveLearningPanel`, `AnalyticsSidebar`, `BreathingOverlay`, `LearningCustomizer`, `LessonUploadModal`, `NeuralBackground`, `PerformanceHealthPanel`, `SessionSummaryModal`, `SuggestionBanner`, `TopicTuner`, `VideoModal`, `PrivacyControls`, `OfflineBanner`.
+**Closing**
+- Line: `Learning that senses you back.`
+- CTA row: `Enter FlowState` · `Read the research paper`
+- Footer: wordmark, small print, copyright, links to Documentation, Privacy, Contact.
 
-## Motion
+## 4. Visual polish
+- Typography: Sora display for H1/H2 (already loaded), Manrope body. Tight tracking on headings (`-0.02em`), generous body leading.
+- All surfaces use `.glass` / `.glass-strong` with the specular hover shimmer.
+- Buttons: primary uses `bg-primary text-primary-foreground` with `ring-glow`; secondary is `.glass` with `border-border`.
+- Replace all remaining `text-white*`, `bg-white/*`, `border-white/*` in `index.tsx` with semantic-token equivalents.
+- Add subtle `animate-fade-up` on section reveals (already defined).
+- Ensure light mode passes contrast on hero, bento, and demo strip via Playwright screenshots after build.
 
-- Framer Motion presets in `src/lib/motion.ts`: `fadeUp`, `springIn`, `glassEnter`, staggered lists.
-- Route transitions: 200ms fade + 8px rise on `Outlet`.
-- Hover: 1.5% scale + specular sweep on interactive glass.
-- Respect `prefers-reduced-motion` (disable transforms, keep opacity).
+## Technical section
+Files touched:
+- `src/routes/__root.tsx` — remove floating `<ThemeToggle />` block.
+- `src/routes/index.tsx` — full rewrite of copy + swap to semantic tokens; keep component structure (NavBar, Hero, LiveDemoStrip, FeatureBento, HowItWorks, HeatmapPreview, RolesSplit, FooterCTA); add `ThemeToggle` into `NavBar`.
+- `src/routes/auth.tsx` — mount `ThemeToggle` in its header.
+- `src/routes/_authenticated.tsx` — mount `ThemeToggle` in the top bar next to nav.
+- No database, no server function, no business-logic changes.
 
-## Light-mode specifics
-
-- Glass tint switches from cold graphite to warm white with 60% opacity.
-- Aurora background lightens to subtle cyan/mint wash.
-- Cyan accent darkens to `#2e8a86` for AA contrast on white.
-- Grid overlay opacity reduced from 4% to 3%.
-- All state colors (focused/confused/overloaded/stressed) get light-mode variants with same hue, lowered lightness for contrast.
-
-## Technical
-
-- No changes to business logic, RLS, server functions, routing structure, or data flow.
-- Only design tokens, CSS utilities, shadcn variants, new shell/toggle components, and JSX className changes.
-- Add `@fontsource-variable/sora` + `@fontsource-variable/manrope` OR load via `<link>` in `__root.tsx` (chosen: `<link>` for zero-install and PWA cache friendliness).
-- Verify: build, then Playwright screenshot pass on landing / auth / teacher dashboard / student lesson in both themes; visual review of glass fidelity at 1x and 2x DPR.
-
-## Out of scope
-
-- Feature changes, new pages, database migrations, copy rewrites beyond micro-labels.
-
+Verification: build, then Playwright screenshot `/` in both `.dark` and `.light` at 1440×900 and 390×844 to confirm no overlap, working light mode, and premium feel.
