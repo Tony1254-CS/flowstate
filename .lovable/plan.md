@@ -1,26 +1,26 @@
 ## Problem
-When a teacher opens a lesson from their own classroom, the app routes them to `/learn/lessons/$lessonId` — the student player. That page mounts the webcam, cognitive tracking, sample flushing, progress sync, and auto-pause-on-no-face logic. For the lesson owner this is useless and confusing (their face is being scored against their own video).
+
+After a lesson session ends, the student is sent to `/learn/review`, which hangs on “Loading review pack…”. Same Vercel-only symptom we've fixed elsewhere: the page calls `getReviewPack` / `markReviewed` server functions (`requireSupabaseAuth`) which don't work on the Vercel deployment (no bearer/env), so the promise never resolves with data — no error is shown either because `.catch` isn't reliably triggered by the middleware's 401 JSON response.
 
 ## Fix
-Detect the teacher/owner context on the lesson page and render a **preview mode** instead of the student tracking experience.
 
-### Changes in `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
-1. Read the current user's role via `useAuth()` and the lesson's course ownership (already fetched via `getLessonForStudentFromClient`; extend it or reuse existing course/teacher lookup to return `ownerId`, or add a light client check against `courses.teacher_id`).
-2. Compute `isPreview = role === "teacher" && (course.teacher_id === userId)` (fallback: any teacher visiting `/learn/lessons/...` from teacher UI — treat all teachers as preview to be safe).
-3. When `isPreview` is true:
-   - Do NOT mount `WebcamModule`, cognitive session, sample buffer, `syncLessonProgressFromClient`, auto-pause-on-no-face, or the "Paused — we couldn't see you" notice.
-   - Do NOT create a `study_sessions` row or write `attention_samples` / `lesson_progress`.
-   - Render only: lesson title, description, video player (YouTube or uploaded) with normal Play/Pause controls, and a small "Teacher preview — no tracking" badge.
-   - Hide the sensing side panel and session summary modal.
-4. Keep the same route so existing teacher links (`/learn/lessons/$lessonId`) still work; no routing changes needed.
+Mirror the pattern already used in `src/lib/client-classroom.ts`: do the reads/writes directly from the browser via the Supabase client under RLS. `review_items`, `segments`, and `lessons` are already readable by the owning student under existing RLS policies.
 
-### Entry point audit
-- Verify teacher course/live pages link to `/learn/lessons/$lessonId` (they do). The `_authenticated` gate already allows teachers to visit `/learn/lessons/...` as a preview exception — keep that.
+### Changes
 
-## Out of scope
-- No DB migrations, no RLS changes, no new routes.
-- Student experience unchanged.
+1. **New `src/lib/client-review.ts`**
+   - `getReviewPackFromClient(limit = 8)` — replicates the server handler using the browser `supabase` client: select due `review_items` for `auth.uid()`, then batch-fetch matching `segments` and `lessons`, return the same `{ items: [...] }` shape.
+   - `markReviewedFromClient(reviewItemId, gotIt)` — same SM-2-lite update logic (interval/streak/archived/due_at) done via `supabase.from('review_items').update(...).eq('id', ...).eq('student_id', uid)`.
 
-## Verification
-- Manual: teacher opens a lesson from their classroom → sees video + controls, no webcam prompt, no sensing panel, no rows written to `attention_samples` for that user/lesson.
-- Student flow on same lesson still tracks normally.
+2. **`src/routes/_authenticated/learn/review.tsx`**
+   - Swap the two server-function imports for the new client helpers.
+   - Add a proper error surface + a "Back to dashboard" fallback so it can never sit on the loading text silently.
+   - Add a safety timeout (e.g. 10s) that flips to an error state with a retry button if the fetch never resolves.
+
+3. **No DB / schema / RLS changes.** Existing student-scoped policies on `review_items`, `segments`, `lessons` already permit these reads/writes.
+
+### Verification
+
+- Load `/learn/review` on Vercel as a signed-in student → content or the "all caught up" empty state renders (no infinite loading).
+- "Got it" / "Still fuzzy" buttons update `review_items` and advance.
+- Add a smoke assertion in `tests/vercel-student-smoke.spec.ts` that `/learn/review` reaches a non-loading state within a few seconds.

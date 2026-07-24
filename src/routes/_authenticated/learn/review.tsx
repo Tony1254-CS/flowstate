@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { getReviewPack, markReviewed } from "@/lib/learner.functions";
+import { useEffect, useRef, useState } from "react";
+import { getReviewPackFromClient, markReviewedFromClient } from "@/lib/client-review";
 import { tutorReply } from "@/lib/tutor.functions";
 
 export const Route = createFileRoute("/_authenticated/learn/review")({
@@ -14,13 +14,38 @@ function ReviewPage() {
   const [hint, setHint] = useState<string | null>(null);
   const [hintBusy, setHintBusy] = useState(false);
   const [done, setDone] = useState(0);
+  const [reloadTick, setReloadTick] = useState(0);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    getReviewPack({ data: { limit: 8 } })
-      .then((r) => setItems(r.items)).catch((e) => setErr(e.message));
-  }, []);
+    let cancelled = false;
+    setErr(null);
+    setItems(null);
+    timeoutRef.current = setTimeout(() => {
+      if (!cancelled && !items) {
+        setErr("Taking too long to load. Check your connection and retry.");
+      }
+    }, 10000);
+    getReviewPackFromClient(8)
+      .then((r) => { if (!cancelled) setItems(r.items); })
+      .catch((e) => { if (!cancelled) setErr(e?.message ?? String(e)); })
+      .finally(() => { if (timeoutRef.current) clearTimeout(timeoutRef.current); });
+    return () => {
+      cancelled = true;
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadTick]);
 
-  if (err) return <div className="max-w-2xl mx-auto p-8 text-red-400">{err}</div>;
+  if (err) return (
+    <div className="max-w-2xl mx-auto p-8 text-center">
+      <div className="text-red-400 mb-4">{err}</div>
+      <div className="flex justify-center gap-3">
+        <button onClick={() => setReloadTick((t) => t + 1)} className="px-4 py-2 rounded-lg bg-cyan-400 text-black font-semibold">Retry</button>
+        <Link to="/learn" className="px-4 py-2 rounded-lg border border-white/15 hover:bg-white/5">Back to dashboard</Link>
+      </div>
+    </div>
+  );
   if (!items) return <div className="max-w-2xl mx-auto p-8 text-white/60">Loading review pack…</div>;
   if (items.length === 0) {
     return (
@@ -61,7 +86,7 @@ function ReviewPage() {
   }
 
   async function mark(gotIt: boolean) {
-    try { await markReviewed({ data: { reviewItemId: cur.id, gotIt } }); } catch { /* noop */ }
+    try { await markReviewedFromClient(cur.id, gotIt); } catch { /* noop */ }
     setDone((d) => d + 1); setHint(null); setIdx((i) => i + 1);
   }
 
