@@ -171,12 +171,18 @@ function AuthPage() {
   ];
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-10 bg-gradient-to-b from-[#07090c] via-[#0b1016] to-[#07090c]">
+    <div className="relative min-h-screen bg-background text-foreground">
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-0 bg-hero" />
+      <div className="fixed right-6 top-6 z-40">
+        <ThemeToggle />
+      </div>
+      <div className="relative z-10 flex min-h-screen items-center justify-center px-4 py-10">
       <motion.div
         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1219]/80 backdrop-blur-xl p-8 shadow-2xl">
-        <Link to="/" className="text-xs uppercase tracking-widest text-cyan-300/80">← FlowState</Link>
-        <h1 className="mt-3 text-2xl font-semibold text-white">
+        className="glass-strong w-full max-w-md rounded-3xl p-8">
+        <Link to="/" className="text-[10px] uppercase tracking-[0.28em] text-primary">← FlowState</Link>
+        <h1 className="mt-4 font-display text-2xl font-semibold tracking-tight text-foreground">
+
           {mode === "signup" ? "Create your account" : "Welcome back"}
         </h1>
         <p className="mt-1 text-sm text-white/60">

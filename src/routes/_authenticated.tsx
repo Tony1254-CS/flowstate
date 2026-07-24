@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/use-auth";
 import type { AppRole } from "@/lib/auth.functions";
 import { ensureMyRole } from "@/lib/client-auth-role";
+import { ThemeToggle } from "@/components/ThemeToggle";
+
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
