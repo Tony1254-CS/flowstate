@@ -1,6 +1,32 @@
 import { supabase } from "@/integrations/supabase/client";
 import { chunkText, cleanSearch, makeWindows, normalizeTransactionId } from "./course-utils";
 
+type AttentionSampleInput = {
+  segment_id: string;
+  second_index: number;
+  stable_state: "focused" | "confused" | "overloaded" | "stressed";
+  confidence: number;
+  raw_scores?: Record<string, number> | null;
+  video_time_sec?: number | null;
+};
+
+type RawAttentionSample = {
+  session_id: string;
+  segment_id: string | null;
+  stable_state: string;
+  second_index?: number | null;
+  created_at?: string | null;
+  video_time_sec?: number | null;
+};
+
+type StudySessionRow = {
+  id: string;
+  student_id: string;
+  lesson_id: string;
+  started_at?: string | null;
+  ended_at?: string | null;
+};
+
 type CourseUpdatePatch = {
   title?: string;
   description?: string | null;
@@ -41,6 +67,191 @@ async function nextOrderIndex(courseId: string) {
     .limit(1)
     .maybeSingle();
   return ((data as any)?.order_index ?? -1) + 1;
+}
+
+function segmentLabel(seg: any) {
+  if (!seg) return "Segment";
+  if (seg.start_sec != null) return `${fmt(seg.start_sec)}–${fmt(seg.end_sec)}`;
+  if (seg.page_number != null) return `Page ${seg.page_number}`;
+  return `#${(seg.order_index ?? 0) + 1}`;
+}
+
+function countActiveSeconds(samples: RawAttentionSample[]) {
+  const seconds = new Set<number>();
+  for (const sample of samples) {
+    if (typeof sample.second_index === "number") seconds.add(sample.second_index);
+  }
+  return seconds.size || Math.ceil(samples.length / 2);
+}
+
+function aggregateRawAttention(samples: RawAttentionSample[], sessions: StudySessionRow[]) {
+  const sessionById = Object.fromEntries(sessions.map((session) => [session.id, session]));
+  const bySegment = new Map<string, {
+    segment_id: string;
+    focused_ratio: number;
+    confused_ratio: number;
+    overloaded_ratio: number;
+    stressed_ratio: number;
+    student_count: number;
+    sample_count: number;
+  }>();
+  const buckets = new Map<string, { total: number; focused: number; confused: number; overloaded: number; stressed: number; students: Set<string> }>();
+
+  for (const sample of samples) {
+    if (!sample.segment_id) continue;
+    const session = sessionById[sample.session_id];
+    if (!session) continue;
+    const bucket = buckets.get(sample.segment_id) ?? { total: 0, focused: 0, confused: 0, overloaded: 0, stressed: 0, students: new Set<string>() };
+    bucket.total += 1;
+    bucket.students.add(session.student_id);
+    if (sample.stable_state === "focused") bucket.focused += 1;
+    if (sample.stable_state === "confused") bucket.confused += 1;
+    if (sample.stable_state === "overloaded") bucket.overloaded += 1;
+    if (sample.stable_state === "stressed") bucket.stressed += 1;
+    buckets.set(sample.segment_id, bucket);
+  }
+
+  for (const [segmentId, bucket] of buckets) {
+    const total = Math.max(1, bucket.total);
+    bySegment.set(segmentId, {
+      segment_id: segmentId,
+      focused_ratio: bucket.focused / total,
+      confused_ratio: bucket.confused / total,
+      overloaded_ratio: bucket.overloaded / total,
+      stressed_ratio: bucket.stressed / total,
+      student_count: bucket.students.size,
+      sample_count: bucket.total,
+    });
+  }
+  return bySegment;
+}
+
+function mergeSegmentStats(viewStats: any[], rawStats: Map<string, any>) {
+  const merged = new Map<string, any>();
+  for (const row of viewStats) merged.set(row.segment_id, row);
+  for (const [segmentId, row] of rawStats) {
+    const existing = merged.get(segmentId);
+    if (!existing || (existing.student_count ?? 0) === 0) merged.set(segmentId, row);
+  }
+  return merged;
+}
+
+function deriveLessonProgressFromSamples(samples: RawAttentionSample[], sessions: StudySessionRow[]) {
+  const sessionById = Object.fromEntries(sessions.map((session) => [session.id, session]));
+  const grouped = new Map<string, { studentId: string; lessonId: string; samples: RawAttentionSample[] }>();
+  for (const sample of samples) {
+    const session = sessionById[sample.session_id];
+    if (!session) continue;
+    const key = `${session.student_id}:${session.lesson_id}`;
+    const bucket = grouped.get(key) ?? { studentId: session.student_id, lessonId: session.lesson_id, samples: [] };
+    bucket.samples.push(sample);
+    grouped.set(key, bucket);
+  }
+  return Array.from(grouped.values()).map((bucket) => {
+    const total = bucket.samples.length;
+    const focused = bucket.samples.filter((sample) => sample.stable_state === "focused").length;
+    return {
+      student_id: bucket.studentId,
+      lesson_id: bucket.lessonId,
+      focus_rate: total ? focused / total : 0,
+      total_seconds: countActiveSeconds(bucket.samples),
+      completed_at: null,
+      updated_at: bucket.samples.map((sample) => sample.created_at).filter(Boolean).sort().reverse()[0] ?? null,
+    };
+  });
+}
+
+export async function startStudySessionFromClient(lessonId: string) {
+  const userId = await getUserId();
+  const { data, error } = await supabase
+    .from("study_sessions")
+    .insert({ student_id: userId, lesson_id: lessonId })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  return { sessionId: data.id as string };
+}
+
+export async function flushAttentionSamplesFromClient(sessionId: string, batch: AttentionSampleInput[]) {
+  if (!batch.length) return { inserted: 0 };
+  const { data: sessionRow, error: sessionError } = await supabase
+    .from("study_sessions")
+    .select("id, lesson_id, student_id")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (sessionError) throw new Error(sessionError.message);
+  if (!sessionRow) throw new Error("Study session not found.");
+
+  const segmentIds = Array.from(new Set(batch.map((sample) => sample.segment_id)));
+  const validSegments = segmentIds.length
+    ? await rows<any>(supabase.from("segments").select("id").eq("lesson_id", (sessionRow as any).lesson_id).in("id", segmentIds))
+    : [];
+  const validIds = new Set(validSegments.map((segment) => segment.id));
+  const insertRows = batch
+    .filter((sample) => validIds.has(sample.segment_id))
+    .map((sample) => ({ ...sample, session_id: sessionId }));
+  if (!insertRows.length) return { inserted: 0 };
+  const { error } = await supabase.from("attention_samples").insert(insertRows as any);
+  if (error) throw new Error(error.message);
+  return { inserted: insertRows.length };
+}
+
+export async function syncLessonProgressFromClient(sessionId: string) {
+  const userId = await getUserId();
+  const { data: sessionRow, error: sessionError } = await supabase
+    .from("study_sessions")
+    .select("id, lesson_id, student_id")
+    .eq("id", sessionId)
+    .eq("student_id", userId)
+    .maybeSingle();
+  if (sessionError) throw new Error(sessionError.message);
+  if (!sessionRow) return { ok: false, reason: "session_not_found" };
+
+  const [{ data: lesson }, samples, segments] = await Promise.all([
+    supabase.from("lessons").select("id, course_id").eq("id", (sessionRow as any).lesson_id).maybeSingle(),
+    rows<RawAttentionSample>(supabase.from("attention_samples").select("session_id, segment_id, stable_state, second_index, created_at, video_time_sec").eq("session_id", sessionId)),
+    rows<any>(supabase.from("segments").select("id").eq("lesson_id", (sessionRow as any).lesson_id)),
+  ]);
+  if (!lesson) return { ok: false, reason: "lesson_not_found" };
+  const totalSamples = samples.length;
+  const focused = samples.filter((sample) => sample.stable_state === "focused").length;
+  const focusRate = totalSamples ? focused / totalSamples : 0;
+  const totalSeconds = countActiveSeconds(samples);
+  const segmentsSeen = new Set(samples.map((sample) => sample.segment_id).filter(Boolean)).size;
+  const segmentsTotal = segments.length;
+
+  const { data: prev } = await supabase
+    .from("lesson_progress")
+    .select("segments_seen, focus_rate, total_seconds, completed_at")
+    .eq("student_id", userId)
+    .eq("lesson_id", (sessionRow as any).lesson_id)
+    .maybeSingle();
+  const completedAt = segmentsSeen >= segmentsTotal && segmentsTotal > 0
+    ? ((prev as any)?.completed_at ?? new Date().toISOString())
+    : ((prev as any)?.completed_at ?? null);
+
+  const { error } = await supabase.from("lesson_progress").upsert({
+    student_id: userId,
+    lesson_id: (sessionRow as any).lesson_id,
+    course_id: (lesson as any).course_id,
+    segments_seen: Math.max((prev as any)?.segments_seen ?? 0, segmentsSeen),
+    segments_total: segmentsTotal,
+    focus_rate: totalSamples ? focusRate : ((prev as any)?.focus_rate ?? 0),
+    total_seconds: Math.max((prev as any)?.total_seconds ?? 0, totalSeconds),
+    completed_at: completedAt,
+  }, { onConflict: "student_id,lesson_id" });
+  if (error) throw new Error(error.message);
+  return { ok: true, totalSeconds, focusRate, segmentsSeen, segmentsTotal };
+}
+
+export async function endStudySessionFromClient(sessionId: string) {
+  await syncLessonProgressFromClient(sessionId).catch(() => null);
+  const { error } = await supabase
+    .from("study_sessions")
+    .update({ ended_at: new Date().toISOString() })
+    .eq("id", sessionId);
+  if (error) throw new Error(error.message);
+  return { ok: true };
 }
 
 export async function publishCourseFromClient(courseId: string, isPublished: boolean) {
@@ -188,16 +399,38 @@ export async function deleteLessonFromClient(lessonId: string) {
 
 export async function getLessonStatsFromClient(courseId: string) {
   await assertOwnsCourse(courseId);
-  const [progress, lessons, stats] = await Promise.all([
+  const [progressRows, lessons, viewStats] = await Promise.all([
     rows<any>(supabase.from("lesson_progress").select("lesson_id, student_id, focus_rate, completed_at, total_seconds").eq("course_id", courseId)),
     rows<any>(supabase.from("lessons").select("id").eq("course_id", courseId)),
-    rows<any>(supabase.from("segment_attention_stats" as any).select("segment_id, confused_ratio, overloaded_ratio, stressed_ratio").eq("course_id", courseId)),
+    rows<any>(supabase.from("segment_attention_stats" as any).select("segment_id, confused_ratio, overloaded_ratio, stressed_ratio").eq("course_id", courseId)).catch(() => []),
   ]);
   const lessonIds = lessons.map((lesson) => lesson.id);
-  const segments = lessonIds.length
-    ? await rows<any>(supabase.from("segments").select("id, lesson_id").in("lesson_id", lessonIds))
+  const [segments, sessions] = lessonIds.length
+    ? await Promise.all([
+        rows<any>(supabase.from("segments").select("id, lesson_id").in("lesson_id", lessonIds)),
+        rows<StudySessionRow>(supabase.from("study_sessions").select("id, student_id, lesson_id, started_at, ended_at").in("lesson_id", lessonIds)),
+      ])
+    : [[], []] as [any[], StudySessionRow[]];
+  const sessionIds = sessions.map((session) => session.id);
+  const samples = sessionIds.length
+    ? await rows<RawAttentionSample>(supabase.from("attention_samples").select("session_id, segment_id, stable_state, second_index, created_at, video_time_sec").in("session_id", sessionIds))
     : [];
-  const hotSegs = new Set(stats.filter((s) => (s.confused_ratio + s.overloaded_ratio + s.stressed_ratio) > 0.35).map((s) => s.segment_id));
+  const rawProgress = deriveLessonProgressFromSamples(samples, sessions);
+  const progressByKey = new Map<string, any>();
+  for (const progress of rawProgress) progressByKey.set(`${progress.student_id}:${progress.lesson_id}`, progress);
+  for (const progress of progressRows) {
+    const key = `${progress.student_id}:${progress.lesson_id}`;
+    const raw = progressByKey.get(key);
+    progressByKey.set(key, raw ? {
+      ...progress,
+      focus_rate: progress.focus_rate ?? raw.focus_rate,
+      total_seconds: Math.max(progress.total_seconds ?? 0, raw.total_seconds ?? 0),
+      updated_at: progress.updated_at ?? raw.updated_at,
+    } : progress);
+  }
+  const progress = Array.from(progressByKey.values());
+  const stats = mergeSegmentStats(viewStats, aggregateRawAttention(samples, sessions));
+  const hotSegs = new Set(Array.from(stats.values()).filter((s) => (s.confused_ratio + s.overloaded_ratio + s.stressed_ratio) > 0.35).map((s) => s.segment_id));
   return Object.fromEntries(lessons.map((lesson) => {
     const rowsForLesson = progress.filter((p) => p.lesson_id === lesson.id);
     const viewers = new Set(rowsForLesson.map((p) => p.student_id)).size;
@@ -496,18 +729,40 @@ export async function submitEnrollmentRequestFromClient(courseId: string, transa
 
 export async function getClassroomOverviewFromClient(courseId: string) {
   await assertOwnsCourse(courseId);
-  const [{ data: course }, lessons, enrollments, progress, stats] = await Promise.all([
+  const [{ data: course }, lessons, enrollments, progressRows, viewStats] = await Promise.all([
     supabase.from("courses").select("id, title, subject, level, cover_url, is_published").eq("id", courseId).single(),
     rows<any>(supabase.from("lessons").select("id, title, order_index, kind").eq("course_id", courseId).order("order_index")),
     rows<any>(supabase.from("enrollments").select("student_id").eq("course_id", courseId)),
     rows<any>(supabase.from("lesson_progress").select("student_id, lesson_id, focus_rate, total_seconds, completed_at, updated_at").eq("course_id", courseId)),
-    rows<any>(supabase.from("segment_attention_stats" as any).select("segment_id, confused_ratio, overloaded_ratio, stressed_ratio, student_count").eq("course_id", courseId)),
+    rows<any>(supabase.from("segment_attention_stats" as any).select("segment_id, confused_ratio, overloaded_ratio, stressed_ratio, student_count").eq("course_id", courseId)).catch(() => []),
   ]);
   const lessonIds = lessons.map((lesson) => lesson.id);
-  const segments = lessonIds.length
-    ? await rows<any>(supabase.from("segments").select("id, lesson_id, order_index, text, page_number, start_sec, end_sec").in("lesson_id", lessonIds))
+  const [segments, sessions] = lessonIds.length
+    ? await Promise.all([
+        rows<any>(supabase.from("segments").select("id, lesson_id, order_index, text, page_number, start_sec, end_sec").in("lesson_id", lessonIds)),
+        rows<StudySessionRow>(supabase.from("study_sessions").select("id, student_id, lesson_id, started_at, ended_at").in("lesson_id", lessonIds)),
+      ])
+    : [[], []] as [any[], StudySessionRow[]];
+  const sessionIds = sessions.map((session) => session.id);
+  const samples = sessionIds.length
+    ? await rows<RawAttentionSample>(supabase.from("attention_samples").select("session_id, segment_id, stable_state, second_index, created_at, video_time_sec").in("session_id", sessionIds))
     : [];
-  const rankedHotspots = stats
+  const rawProgress = deriveLessonProgressFromSamples(samples, sessions);
+  const progressByKey = new Map<string, any>();
+  for (const progress of rawProgress) progressByKey.set(`${progress.student_id}:${progress.lesson_id}`, progress);
+  for (const progress of progressRows) {
+    const key = `${progress.student_id}:${progress.lesson_id}`;
+    const raw = progressByKey.get(key);
+    progressByKey.set(key, raw ? {
+      ...progress,
+      focus_rate: progress.focus_rate ?? raw.focus_rate,
+      total_seconds: Math.max(progress.total_seconds ?? 0, raw.total_seconds ?? 0),
+      updated_at: progress.updated_at ?? raw.updated_at,
+    } : progress);
+  }
+  const progress = Array.from(progressByKey.values());
+  const stats = mergeSegmentStats(viewStats, aggregateRawAttention(samples, sessions));
+  const rankedHotspots = Array.from(stats.values())
     .map((s) => ({ ...s, trouble: s.confused_ratio + s.overloaded_ratio + s.stressed_ratio }))
     .sort((a, b) => b.trouble - a.trouble)
     .slice(0, 5)
@@ -532,13 +787,14 @@ export async function getClassroomOverviewFromClient(courseId: string) {
         .filter((seg) => seg.lesson_id === lesson.id)
         .sort((a, b) => (a.start_sec ?? a.order_index ?? 0) - (b.start_sec ?? b.order_index ?? 0))
         .map((seg) => {
-          const stat = stats.find((s) => s.segment_id === seg.id);
+          const stat = stats.get(seg.id);
           const trouble = (stat?.confused_ratio ?? 0) + (stat?.overloaded_ratio ?? 0) + (stat?.stressed_ratio ?? 0);
           return {
             segmentId: seg.id,
-            label: seg.start_sec != null ? `${fmt(seg.start_sec)}–${fmt(seg.end_sec)}` : `#${(seg.order_index ?? 0) + 1}`,
+            label: segmentLabel(seg),
             troublePct: Math.round(trouble * 100),
             studentCount: stat?.student_count ?? 0,
+            sampleCount: stat?.sample_count ?? 0,
             preview: (seg.text ?? "").slice(0, 140),
           };
         }),
@@ -582,16 +838,105 @@ export async function getClassroomOverviewFromClient(courseId: string) {
 
 export async function getCourseInsightsFromClient(courseId: string) {
   await assertOwnsCourse(courseId);
-  const [lessons, enrollmentRows, stats] = await Promise.all([
+  const [lessons, enrollmentRows, viewStats] = await Promise.all([
     rows<any>(supabase.from("lessons").select("id, title, order_index, kind").eq("course_id", courseId).order("order_index")),
     rows<any>(supabase.from("enrollments").select("student_id").eq("course_id", courseId)),
-    rows<any>(supabase.from("segment_attention_stats" as any).select("*").eq("course_id", courseId)),
+    rows<any>(supabase.from("segment_attention_stats" as any).select("*").eq("course_id", courseId)).catch(() => []),
   ]);
   const lessonIds = lessons.map((lesson) => lesson.id);
-  const segments = lessonIds.length
-    ? await rows<any>(supabase.from("segments").select("id, lesson_id, order_index, kind, text, page_number, start_sec, end_sec").in("lesson_id", lessonIds).order("order_index"))
+  const [segments, sessions] = lessonIds.length
+    ? await Promise.all([
+        rows<any>(supabase.from("segments").select("id, lesson_id, order_index, kind, text, page_number, start_sec, end_sec").in("lesson_id", lessonIds).order("order_index")),
+        rows<StudySessionRow>(supabase.from("study_sessions").select("id, student_id, lesson_id, started_at, ended_at").in("lesson_id", lessonIds)),
+      ])
+    : [[], []] as [any[], StudySessionRow[]];
+  const sessionIds = sessions.map((session) => session.id);
+  const samples = sessionIds.length
+    ? await rows<RawAttentionSample>(supabase.from("attention_samples").select("session_id, segment_id, stable_state, second_index, created_at, video_time_sec").in("session_id", sessionIds))
     : [];
+  const stats = Array.from(mergeSegmentStats(viewStats, aggregateRawAttention(samples, sessions)).values());
   return { lessons, segments, stats, enrollmentCount: enrollmentRows.length };
+}
+
+export async function getLiveClassroomFromClient(courseId: string) {
+  await assertOwnsCourse(courseId);
+  const cutoff = new Date(Date.now() - 20 * 1000).toISOString();
+  const lessons = await rows<any>(supabase.from("lessons").select("id, title").eq("course_id", courseId));
+  const lessonIds = lessons.map((lesson) => lesson.id);
+  if (!lessonIds.length) return { students: [], updatedAt: new Date().toISOString() };
+
+  const openSessions = await rows<StudySessionRow>(supabase
+    .from("study_sessions")
+    .select("id, student_id, lesson_id, started_at, ended_at")
+    .in("lesson_id", lessonIds)
+    .is("ended_at", null));
+  const sessionIds = openSessions.map((session) => session.id);
+  if (!sessionIds.length) return { students: [], updatedAt: new Date().toISOString() };
+
+  const samples = await rows<RawAttentionSample>(supabase
+    .from("attention_samples")
+    .select("session_id, segment_id, stable_state, created_at, video_time_sec")
+    .in("session_id", sessionIds)
+    .gte("created_at", cutoff)
+    .order("created_at", { ascending: false }));
+  if (!samples.length) return { students: [], updatedAt: new Date().toISOString() };
+
+  const latestBySession = new Map<string, { state: string; at: string; segmentId: string | null; videoTime: number | null }>();
+  const recentStates = new Map<string, string[]>();
+  for (const sample of samples) {
+    if (!latestBySession.has(sample.session_id)) {
+      latestBySession.set(sample.session_id, {
+        state: sample.stable_state,
+        at: sample.created_at ?? new Date().toISOString(),
+        segmentId: sample.segment_id ?? null,
+        videoTime: sample.video_time_sec ?? null,
+      });
+    }
+    const arr = recentStates.get(sample.session_id) ?? [];
+    if (arr.length < 20) arr.push(sample.stable_state);
+    recentStates.set(sample.session_id, arr);
+  }
+
+  const segmentIds = Array.from(new Set(samples.map((sample) => sample.segment_id).filter(Boolean))) as string[];
+  const studentIds = Array.from(new Set(openSessions.map((session) => session.student_id).filter(Boolean)));
+  const [segments, profiles] = await Promise.all([
+    segmentIds.length ? rows<any>(supabase.from("segments").select("id, order_index, text, start_sec, end_sec, page_number").in("id", segmentIds)) : [],
+    studentIds.length ? rows<any>(supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", studentIds)) : [],
+  ]);
+  const segmentById = Object.fromEntries(segments.map((segment) => [segment.id, segment]));
+  const profileById = Object.fromEntries(profiles.map((profile) => [profile.user_id, profile]));
+  const lessonById = Object.fromEntries(lessons.map((lesson) => [lesson.id, lesson]));
+
+  const students = openSessions
+    .filter((session) => latestBySession.has(session.id))
+    .map((session) => {
+      const latest = latestBySession.get(session.id);
+      const states = recentStates.get(session.id) ?? [];
+      const focused = states.filter((state) => state === "focused").length;
+      const segment = latest?.segmentId ? segmentById[latest.segmentId] : null;
+      const profile = profileById[session.student_id];
+      return {
+        sessionId: session.id,
+        studentId: session.student_id,
+        displayName: profile?.display_name ?? "Student",
+        avatarUrl: profile?.avatar_url ?? null,
+        lessonId: session.lesson_id,
+        lessonTitle: lessonById[session.lesson_id]?.title ?? "Lesson",
+        startedAt: session.started_at,
+        state: latest?.state ?? "focused",
+        lastSampleAt: latest?.at ?? new Date().toISOString(),
+        videoTimeSec: latest?.videoTime ?? null,
+        recentStates: states.slice().reverse(),
+        recentFocusRate: states.length ? focused / states.length : 0,
+        currentSegment: segment ? {
+          id: segment.id,
+          label: segmentLabel(segment),
+          preview: (segment.text ?? "").slice(0, 140),
+        } : null,
+      };
+    });
+
+  return { students, updatedAt: new Date().toISOString() };
 }
 
 function fmt(n: number | null | undefined) {

@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { getLiveClassroom } from "@/lib/teacher.functions";
+import { getLiveClassroomFromClient } from "@/lib/client-classroom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/use-auth";
 
@@ -18,7 +18,7 @@ function LiveClassroom() {
   const nudgeRef = useRef(0);
 
   async function refresh() {
-    try { setSnap(await getLiveClassroom({ data: { courseId } })); }
+    try { setSnap(await getLiveClassroomFromClient(courseId)); }
     catch (e: any) { setErr(e?.message); }
   }
   useEffect(() => {

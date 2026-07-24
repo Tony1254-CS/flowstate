@@ -14,7 +14,10 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
  *   6. Student signup                       → lands on /learn (no onboarding)
  *   7. Student joins classroom via the transaction ID → enrollment approved
  *   8. Student opens classroom + YouTube lesson without “Lesson unavailable”
- *   9. Teacher's Students / Access list shows the joined student
+ *   9. Student playback emits attention samples while video is playing
+ *  10. Teacher live view sees the active student's current state/window
+ *  11. Teacher analytics/heatmap shows segment data from that student's samples
+ *  12. Teacher's Students / Access list shows the joined student
  */
 
 test.describe.configure({ mode: "serial" });
@@ -182,17 +185,38 @@ test("student: signup → join classroom with transaction id → teacher sees st
   await expect(page.getByText("Lesson unavailable")).toHaveCount(0);
   await page.getByRole("button", { name: "Start lesson video" }).click({ timeout: 15_000 });
   await expect(page.getByText(/^PLAYING$/i)).toBeVisible({ timeout: 10_000 });
+  await expect.poll(async () => await page.locator("body").innerText(), {
+    timeout: 12_000,
+    message: "student lesson should emit attention samples during active playback",
+  }).toMatch(/Samples\s+[1-9]/i);
 
-  await studentSession.context.close();
-
-  // 7. Reopen the teacher session and verify access list shows the student's transaction ID as used.
+  // 7. While the student is still watching, the teacher live board should see the active session.
   expect(teacherStorageState, "teacher session should be captured after signup").not.toBeNull();
   const teacherSession = await newCleanPage(browser, teacherStorageState ?? undefined);
   const teacherPage = teacherSession.page;
+  await teacherPage.goto(`/teacher/live/${capturedCourseId}`);
+  await expect(teacherPage.getByText(/student studying now|students studying now/i)).toBeVisible({ timeout: 20_000 });
+  await expect(teacherPage.getByText(/focused|confused|overloaded|stressed/i).first()).toBeVisible({ timeout: 15_000 });
+
+  // End the student session explicitly so progress is flushed before checking teacher analytics.
+  await page.getByRole("button", { name: /End session/i }).click();
+  await expect(page.getByText(/Analyzing your session|Session complete|Session recorded/i)).toBeVisible({ timeout: 20_000 });
+  await studentSession.context.close();
 
   await teacherPage.goto(`/teacher/courses/${capturedCourseId}`);
   await expect(teacherPage.getByRole("heading", { name: CLASSROOM_TITLE })).toBeVisible({ timeout: 20_000 });
   await expectNotStuckLoading(teacherPage);
+
+  // Teacher overview/insights should reflect the watched lesson without waiting for 3 students.
+  await expect.poll(async () => await teacherPage.locator("body").innerText(), {
+    timeout: 20_000,
+    message: "teacher overview should show watched minutes from the student's flushed progress",
+  }).toMatch(/Total minutes\s+[1-9]|Active students\s+[1-9]/i);
+  await teacherPage.getByRole("button", { name: /^Insights$/ }).click();
+  await expect(teacherPage.locator("body")).not.toContainText("Privacy: aggregate rows only appear once at least 3 different students");
+  await expect(teacherPage.getByText(/n=1|Segments with data\s+[1-9]/i).first()).toBeVisible({ timeout: 20_000 });
+
+  // 8. Verify access list shows the student's transaction ID as used.
   await teacherPage.getByRole("button", { name: /Payments \/ Requests/i }).click();
   await expect(teacherPage.getByText(TRANSACTION_ID).first()).toBeVisible({ timeout: 15_000 });
 
