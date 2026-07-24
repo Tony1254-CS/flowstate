@@ -156,85 +156,112 @@
 }
 
 /* =========================================================
-   LIGHT MODE — soft frost, warm white, deep cyan accent
+   LIGHT MODE — Warm Paper: off-white canvas, ink foreground,
+   muted accent, hierarchy by value not by shadow.
    ========================================================= */
 .light {
   color-scheme: light;
 
-  --background: oklch(0.985 0.004 220);
-  --foreground: oklch(0.16 0.015 235);
+  --background: oklch(0.975 0.006 85);
+  --background-alt: oklch(0.955 0.008 85);
+  --foreground: oklch(0.22 0.02 260);
 
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0.015 235);
+  --card: oklch(0.992 0.004 85);
+  --card-elevated: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.02 260);
 
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.16 0.015 235);
+  --popover-foreground: oklch(0.22 0.02 260);
 
-  --primary: oklch(0.5 0.13 200);
-  --primary-foreground: oklch(0.995 0 0);
+  --primary: oklch(0.48 0.09 200);
+  --primary-foreground: oklch(0.995 0.002 85);
 
-  --secondary: oklch(0.955 0.006 220);
-  --secondary-foreground: oklch(0.16 0.015 235);
+  --secondary: oklch(0.945 0.008 85);
+  --secondary-foreground: oklch(0.22 0.02 260);
 
-  --muted: oklch(0.955 0.006 220);
-  --muted-foreground: oklch(0.42 0.02 235);
+  --muted: oklch(0.945 0.008 85);
+  --muted-foreground: oklch(0.48 0.015 260);
 
-  --accent: oklch(0.9 0.03 200);
-  --accent-foreground: oklch(0.16 0.015 235);
+  --accent: oklch(0.9 0.02 200);
+  --accent-foreground: oklch(0.22 0.02 260);
 
-  --destructive: oklch(0.55 0.22 25);
+  --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.99 0 0);
 
-  --border: oklch(0.18 0.02 235 / 14%);
-  --input: oklch(0.18 0.02 235 / 16%);
-  --ring: oklch(0.5 0.13 200);
+  --border: oklch(0.22 0.02 260 / 10%);
+  --input: oklch(0.22 0.02 260 / 14%);
+  --ring: oklch(0.48 0.09 200);
 
-  --cyan: oklch(0.5 0.13 200);
-  --cyan-glow: oklch(0.62 0.14 200);
+  --cyan: oklch(0.48 0.09 200);
+  --cyan-glow: oklch(0.58 0.1 200);
 
-  --state-focused: oklch(0.48 0.15 220);
-  --state-confused: oklch(0.55 0.17 85);
-  --state-overloaded: oklch(0.5 0.18 35);
-  --state-stressed: oklch(0.5 0.14 320);
+  --state-focused: oklch(0.55 0.11 220);
+  --state-confused: oklch(0.62 0.12 85);
+  --state-overloaded: oklch(0.58 0.14 35);
+  --state-stressed: oklch(0.55 0.1 320);
 
   --gradient-hero:
-    radial-gradient(ellipse 80% 60% at 12% -10%, color-mix(in oklab, var(--cyan) 10%, transparent) 0%, transparent 60%),
-    radial-gradient(ellipse 70% 50% at 88% 15%, color-mix(in oklab, oklch(0.7 0.14 25) 8%, transparent) 0%, transparent 55%),
-    radial-gradient(ellipse 60% 40% at 50% 110%, color-mix(in oklab, oklch(0.75 0.12 145) 8%, transparent) 0%, transparent 60%),
-    linear-gradient(180deg, oklch(0.99 0.004 220) 0%, oklch(0.965 0.006 220) 100%);
+    radial-gradient(ellipse 60% 45% at 15% -5%, color-mix(in oklab, oklch(0.75 0.08 60) 10%, transparent) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 90% 10%, color-mix(in oklab, oklch(0.7 0.06 200) 7%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, var(--background) 0%, var(--background-alt) 100%);
   --gradient-cyan: linear-gradient(135deg, var(--cyan) 0%, var(--cyan-glow) 100%);
   --gradient-aurora: linear-gradient(120deg,
-    color-mix(in oklab, var(--cyan) 32%, transparent),
-    color-mix(in oklab, var(--state-stressed) 24%, transparent),
-    color-mix(in oklab, var(--state-focused) 32%, transparent));
+    color-mix(in oklab, var(--cyan) 28%, transparent),
+    color-mix(in oklab, var(--state-stressed) 20%, transparent),
+    color-mix(in oklab, var(--state-focused) 28%, transparent));
 
   --shadow-glow:
-    0 8px 24px -12px color-mix(in oklab, var(--cyan) 35%, transparent),
-    0 2px 6px -2px color-mix(in oklab, var(--cyan) 20%, transparent);
+    inset 0 0 0 1px color-mix(in oklab, var(--primary) 22%, transparent),
+    0 1px 0 oklch(1 0 0 / 60%) inset,
+    0 6px 16px -10px color-mix(in oklab, var(--primary) 30%, transparent);
   --shadow-elegant:
-    0 1px 0 oklch(1 0 0) inset,
-    0 12px 32px -18px oklch(0.2 0.05 235 / 22%),
-    0 2px 6px -3px oklch(0.2 0.05 235 / 10%),
-    0 0 0 1px oklch(0.18 0.02 235 / 8%);
+    inset 0 0 0 1px oklch(1 0 0 / 55%),
+    0 1px 0 oklch(0.22 0.02 260 / 5%),
+    0 14px 30px -22px oklch(0.22 0.02 260 / 20%);
   --shadow-glass:
-    0 1px 0 oklch(1 0 0) inset,
-    0 -1px 0 oklch(0.18 0.02 235 / 5%) inset,
-    0 12px 32px -18px oklch(0.2 0.05 235 / 20%),
-    0 2px 6px -3px oklch(0.2 0.05 235 / 10%);
-  --shadow-hairline: 0 0 0 1px oklch(0.18 0.02 235 / 10%);
+    inset 0 0 0 1px oklch(1 0 0 / 55%),
+    0 1px 0 oklch(0.22 0.02 260 / 4%),
+    0 10px 24px -20px oklch(0.22 0.02 260 / 18%);
+  --shadow-hairline: 0 0 0 1px oklch(0.22 0.02 260 / 10%);
 
-  --glass-bg: oklch(0.995 0.003 220);
-  --glass-bg-strong: oklch(1 0 0);
-  --glass-border: oklch(0.18 0.02 235 / 10%);
-  --glass-highlight: oklch(1 0 0 / 90%);
-  --glass-tint: color-mix(in oklab, var(--cyan) 3%, transparent);
+  --glass-bg: var(--card);
+  --glass-bg-strong: var(--card-elevated);
+  --glass-border: oklch(0.22 0.02 260 / 10%);
+  --glass-highlight: oklch(1 0 0 / 55%);
+  --glass-tint: color-mix(in oklab, var(--primary) 2%, transparent);
 }
 
-/* Neutralize backdrop-blur on white in light mode (blur reads as gray dust) */
+.dark { --background-alt: oklch(0.19 0.01 235); --card-elevated: oklch(0.23 0.012 235); }
+
+/* Light-mode glass: no blur (blur on white = gray dust), no inner gradient highlight (reads as smudge) */
 .light .glass,
 .light .glass-strong {
   backdrop-filter: none;
 }
+.light .glass::before,
+.light .glass-strong::before {
+  display: none;
+}
+
+/* Light-mode grid + noise: subtle ink tint, not cyan */
+.light .bg-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px);
+}
+.light .noise { mix-blend-mode: multiply; opacity: 0.5; }
+
+/* Kill the Word-Art cyan fade on white — solid ink with a hint of primary */
+.light .text-gradient-cyan {
+  background: linear-gradient(135deg, var(--foreground) 70%, var(--primary));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Section band helper for alternating page rhythm */
+.bg-section-alt { background: var(--background-alt); }
+
 
 .dark { color-scheme: dark; }
 
