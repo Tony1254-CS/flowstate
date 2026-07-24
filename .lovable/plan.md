@@ -1,85 +1,111 @@
+## What's actually wrong (from your screenshots)
 
-## Goals
-1. Fix the floating theme toggle overlapping the nav on every page.
-2. Make light mode actually change the look (landing page currently hardcodes dark colors).
-3. Rewrite the entire home page with classy, premium, effective copy — Apple / luxury-brand tone.
-4. Elevate the landing UI to match the "Glass Noir" system already in `src/styles.css` (semantic tokens, no hardcoded hex).
+**Light mode is broken, not just ugly.**
+- Learner dashboard: "FlowState is tracking your focus…", "35% complete", "New review items appear…", "THIS WEEK", stat labels (FOCUS/MINUTES/SESSIONS), "1 DAY STREAK", "Search your teacher…" — all rendering as **near-white text on white**. Reason: components still use `text-white/70`, `text-white/60`, `text-white/40` hardcoded classes that don't flip with theme. Also the streak pill uses a translucent white background with white text.
+- Landing hero (dark): the whole viewport above the fold is empty black with a floating headline. No visual anchor, no product surface, no motion — reads as a placeholder, not a premium hero.
+- Bento cards (previous screenshot): title glued to the bottom, top 70% empty dark rectangle. Zero information density, zero visual identity.
 
-## 1. Theme toggle placement (root)
-- Remove the `fixed right-4 top-4` toggle from `src/routes/__root.tsx` — it overlaps every page's nav.
-- Mount the `ThemeToggle` **inside** each page's own top bar so it sits next to nav items instead of floating on top:
-  - Landing `NavBar` (right side, before the CTA button).
-  - Authenticated top bars in `src/routes/_authenticated.tsx` (teacher + student shells) — same right-aligned position.
-  - `src/routes/auth.tsx` header.
-- Result: no overlap, toggle always visible, respects layout.
+**Root cause is systemic**, not one page: dozens of `text-white*`, `bg-white/*`, `border-white/*`, and hardcoded hex classes across dashboards, lesson player, teacher pages, modals — none of them respond to `.light`. Light mode was declared but never actually wired through the app.
 
-## 2. Real light mode on the landing page
-Root cause: `src/routes/index.tsx` hardcodes `bg-[#05070b] text-white`, `text-white/70`, `border-white/10`, custom hex gradients — none respond to `.light`.
+## Fix plan
 
-Fix by rewriting the landing to use semantic tokens already defined in `styles.css`:
-- Container: `bg-background text-foreground`, hero backdrop via `.bg-hero` utility (already themed for both modes).
-- Cards/panels: `.glass` / `.glass-strong` utilities (already themed both modes).
-- Borders: `border-border`.
-- Muted copy: `text-muted-foreground`.
-- Accent: `text-primary`, `bg-primary text-primary-foreground`, `text-gradient-cyan`.
-- Replace hardcoded `#22d3ee`/`#6366f1`/`#a855f7` orb gradients with `color-mix(in oklab, var(--cyan) ...)` / `var(--state-*)` so orbs soften in light mode.
-- Particle mesh: read a CSS var (`--cyan`) via `getComputedStyle` so lines/dots recolor per theme; drop opacity in light mode.
-- Noise overlay: use `mix-blend-multiply` with lower opacity in light, `mix-blend-overlay` in dark.
+### 1. Kill every hardcoded color across the app (real light-mode wiring)
 
-## 3. Landing page content rewrite (premium, Apple-tone)
-Replace slam-poster copy with restrained, confident, benefit-first messaging. New structure:
+Sweep `src/routes/**` and `src/components/**` for:
+- `text-white`, `text-white/NN`, `text-black*`
+- `bg-white`, `bg-white/NN`, `bg-black/NN`
+- `border-white/NN`, `border-black/NN`
+- Hardcoded hex in `className` and inline `style` (`#0…`, `#f…`, `rgba(255,255,255…)`)
 
-**Nav** — `FlowState` wordmark · `Product` · `For Teachers` · `For Students` · `Research` · theme toggle · `Sign in` pill.
+Replace with semantic tokens:
+- Body copy → `text-foreground`
+- Secondary copy → `text-muted-foreground`
+- Tertiary/hint → `text-muted-foreground/70`
+- Surfaces → `.glass` / `.glass-strong` / `bg-card`
+- Borders → `border-border`
+- Dividers → `border-border/60`
 
-**Hero**
-- Eyebrow: `Cognitive Flow Engine`
-- Headline (Sora, tight): `Attention, understood.`
-- Sub-headline: `FlowState is a real-time learning surface that senses focus, confusion and cognitive load — then adapts the lesson, the tutor, and the teacher's view accordingly.`
-- Primary CTA: `Enter FlowState →` · Secondary: `Watch the 60-second tour`
-- Trust row (small caps, muted): `Built for classrooms · On-device sensing · Zero frames leave the browser`
+Files to sweep (all touched):
+- `src/routes/_authenticated/learn/index.tsx` (the broken learner dashboard in the screenshot)
+- `src/routes/_authenticated/learn/classrooms.$courseId.tsx`
+- `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
+- `src/routes/_authenticated/learn/review.tsx`
+- `src/routes/_authenticated/teacher/index.tsx`
+- `src/routes/_authenticated/teacher/courses.$courseId.tsx`
+- `src/routes/_authenticated/teacher/live.$courseId.tsx`
+- `src/routes/_authenticated/teacher/students.$courseId.$studentId.tsx`
+- `src/routes/_authenticated.tsx`, `src/routes/auth.tsx`, `src/routes/app.tsx`, `src/routes/stats.tsx`
+- `src/routes/index.tsx`
+- All feature components: `AIChatPanel`, `AIExplainPanel`, `AdaptiveLearningPanel`, `AnalyticsSidebar`, `BreathingOverlay`, `FlowStreak`, `LearningCustomizer`, `LessonUploadModal`, `NeuralBackground`, `OfflineBanner`, `PerformanceHealthPanel`, `PrivacyControls`, `SessionSummaryModal`, `SuggestionBanner`, `TopicTuner`, `VideoModal`, `WebcamModule`.
 
-**Signal band** (replaces stat quad) — four monospaced metrics on a hairline glass strip:
-`4 Hz sensing` · `4 cognitive states` · `0 frames uploaded` · `n ≥ 3 aggregation floor`
+Streak pill specifically (`FlowStreak`) — rebuild with `bg-[color-mix(in_oklab,var(--state-overloaded)_18%,transparent)] text-foreground border border-border` so the flame chip is legible in both themes.
 
-**"Live" preview** — keep the mock browser demo, restyle in glass, rewrite captions:
-- Focused → `Deepening the material.`
-- Confused → `Rephrasing in plain language.`
-- Overloaded → `Reducing density. Offering a pause.`
-- Stressed → `Slowing the pace. Suggesting a breath.`
+### 2. Rebuild the light theme so it feels designed (not bleached)
 
-**Bento — "The system"**
-- `On-device sensing` — Webcam expression, gaze and head-pose sampled four times a second, entirely in the browser.
-- `Adaptive tutor` — A RAG-grounded assistant that expands or simplifies with your state.
-- `Confusion heatmaps` — The exact paragraph, or the exact fifteen seconds of video, where a class loses focus.
-- `Spaced review, automatic` — Every moment of friction becomes tomorrow's review card.
-- `Verified enrollment` — Transaction-matched classroom access. One ID, one seat.
-- `Private by construction` — Only the derived state is stored. Aggregates require at least three students.
+Rework `.light` tokens in `src/styles.css`:
+- **Background bands**: base `oklch(0.985 0.004 220)`, sections alternate with `oklch(0.965 0.006 220)` for rhythm.
+- **Primary**: deepen to `oklch(0.5 0.13 200)` (deep teal, Apple-cyan) so CTAs read premium on white instead of washed mid-cyan.
+- **Foreground**: `oklch(0.16 0.015 235)` (near-black, warm), **muted-foreground** at `oklch(0.42 0.02 235)` — passes AA on white.
+- **Border**: bump to `oklch(0.18 0.02 235 / 14%)` so card edges exist.
+- **Glass in light** = crisp white recipe, no blur trick:
+  `background: oklch(0.995 0.003 220); border: 1px solid oklch(0.18 0.02 235 / 10%); box-shadow: 0 1px 0 oklch(1 0 0) inset, 0 12px 32px -18px oklch(0.2 0.05 235 / 22%), 0 2px 6px -3px oklch(0.2 0.05 235 / 10%);` — the Apple/Vision Pro light card.
+- **glass-strong light**: same recipe, deeper shadow, drop backdrop blur (blur on white = gray dust).
+- **Hero orbs**: swap saturated cyan/purple radials for soft warm pastel washes (cyan 8%, blush 6%, sage 6%) — morning light on paper, not neon smudges.
+- **bg-grid**: 12% opacity in light, tinted with `--foreground` at 5%.
+- **Noise**: `mix-blend-multiply` at 3% opacity in light.
+- **Shadow-glow**: reduce spread/opacity ~40% in light (dark's aura becomes a stain on white).
+- **State colors**: −10% chroma / −15% lightness for light so dots stay legible.
+- **Cyan text gradient**: in light, blend toward the deeper primary — no more fade-out headings.
 
-**How it works** — four steps in a horizontal glass rail: `Sense · Interpret · Adapt · Review`. One sentence each.
+### 3. Make the landing hero not empty
 
-**Split — Teachers / Students**
-- *For teachers*: `See the room think.` Live cognitive board, per-student progress, skip and re-watch analytics, revenue-verified rosters.
-- *For students*: `A tutor that notices.` Adaptive pacing, plain-language rephrasing on demand, a review pack built from your actual struggles.
+- Add a live **cognitive-state ring** floating right of the headline: concentric rings pulsing at the current state color, small glyph in the center, monospaced label ("FOCUSED · 4 Hz") — proves the product in one glance.
+- Behind the headline: an animated **hairline waveform** running edge-to-edge, subtle, that reacts to the ring's state color.
+- Above the headline: monospaced live-feed strip (`SENSING · GAZE ↓12° · LOAD 0.42 · STATE FOCUSED`) that ticks numbers every 400ms — like a Bloomberg terminal or Apple sensor readout.
+- CTA row unchanged in position but restyled: primary is now a glass-clad pill with an inset cyan gradient bar, secondary is hairline glass with a play glyph.
+- Bottom-of-hero: 5-logo trust strip with muted wordmarks ("Built for classrooms · Peer-reviewed methodology · SOC-friendly · Zero frames uploaded · n ≥ 3 aggregation").
 
-**Closing**
-- Line: `Learning that senses you back.`
-- CTA row: `Enter FlowState` · `Read the research paper`
-- Footer: wordmark, small print, copyright, links to Documentation, Privacy, Contact.
+### 4. Rebuild every card with a real signature visual
 
-## 4. Visual polish
-- Typography: Sora display for H1/H2 (already loaded), Manrope body. Tight tracking on headings (`-0.02em`), generous body leading.
-- All surfaces use `.glass` / `.glass-strong` with the specular hover shimmer.
-- Buttons: primary uses `bg-primary text-primary-foreground` with `ring-glow`; secondary is `.glass` with `border-border`.
-- Replace all remaining `text-white*`, `bg-white/*`, `border-white/*` in `index.tsx` with semantic-token equivalents.
-- Add subtle `animate-fade-up` on section reveals (already defined).
-- Ensure light mode passes contrast on hero, bento, and demo strip via Playwright screenshots after build.
+Every bento tile and "how it works" step gets four layers: **signature viz (top ~60%) → monospaced eyebrow → title → one-sentence caption**. No more empty tops.
+
+Custom SVG/CSS compositions per tile using semantic tokens (no icon libraries):
+- *On-device sensing* — face-silhouette wireframe with a 4Hz pulse ring.
+- *Adaptive tutor* — two stacked chat bubbles morphing from dense text bars to sparse.
+- *Confusion heatmaps* — mini live heatmap strip (reuse HEATMAP_CELLS logic).
+- *Spaced review* — three stacked review cards, one glowing, subtle rotation.
+- *Verified enrollment* — receipt/ID chip with a check seal.
+- *Private by construction* — layered shield + "n ≥ 3" chip.
+- Steps 01–04 — numbered glyph + per-step micro-viz (waveform, decision tree, adapt slider, spaced-review timeline).
+
+Grid: equalize tile heights (drop the `row-span-2` sensing exception). Hover: existing specular sweep + tinted border fade-in. Lift 2px max.
+
+### 5. Rebuild the learner dashboard cards (the one in your screenshot)
+
+`src/routes/_authenticated/learn/index.tsx`:
+- **Continue learning** card: real course-artwork block on top (gradient-tinted per course), progress ring instead of a flat bar, "Resume" as a glass pill CTA — not a hover text link.
+- **This week** panel: three stat blocks with monospaced numerals, hairline dividers, and a real 7-column bar sparkline underneath (colored by daily focus score). Kill the current bare underscores.
+- **Review queue** card: when empty, show a checkmark medallion + primary CTA "Browse review history"; when populated, show a stack preview of the next 3 cards.
+- **Join classroom** card: search-first affordance — full-width search input at the top, "Join classroom →" is the primary CTA in the same card, no separate empty state.
+- **Your classrooms** grid: real course cards with cover, teacher name, next-lesson chip, progress ring.
+- Header: "Welcome back, {name}" gets a subtle live streak indicator inline (small flame + count) and the flame pill is redesigned to be legible in both themes.
+
+### 6. Micro-polish
+
+- Sora display 600 weight on hero; tracking `-0.03em` at ≥lg.
+- Standardize section rhythm to `py-24 sm:py-32`.
+- All CTAs share one shape: 44px rounded-full, primary = cyan-glow, secondary = hairline glass.
+- Fix nav pill inner highlight in both themes.
 
 ## Technical section
-Files touched:
-- `src/routes/__root.tsx` — remove floating `<ThemeToggle />` block.
-- `src/routes/index.tsx` — full rewrite of copy + swap to semantic tokens; keep component structure (NavBar, Hero, LiveDemoStrip, FeatureBento, HowItWorks, HeatmapPreview, RolesSplit, FooterCTA); add `ThemeToggle` into `NavBar`.
-- `src/routes/auth.tsx` — mount `ThemeToggle` in its header.
-- `src/routes/_authenticated.tsx` — mount `ThemeToggle` in the top bar next to nav.
-- No database, no server function, no business-logic changes.
 
-Verification: build, then Playwright screenshot `/` in both `.dark` and `.light` at 1440×900 and 390×844 to confirm no overlap, working light mode, and premium feel.
+Files touched:
+- `src/styles.css` — rework the entire `.light` block, adjust `.glass`/`.glass-strong` recipes with real `.light` overrides, tune `.bg-grid`/`.noise` per theme, add `.bg-section-alt`.
+- `src/routes/index.tsx` — new hero (live cognitive ring + waveform + sensor readout), rebuilt `SignalBand`, `LivePreview`, `FeatureBento`, `HowItWorks`, `HeatmapPreview`, `RolesSplit`, `FooterCTA` with signature visuals per tile.
+- `src/routes/_authenticated/learn/index.tsx` — rebuilt learner dashboard per section 5.
+- `src/components/FlowStreak.tsx` — legible pill in both themes.
+- Global sweep across all files listed in section 1 to replace hardcoded whites/blacks/hex with semantic tokens.
+
+No database, no server function, no auth or routing changes. Pure UI/theming.
+
+Verification: build, then Playwright screenshots of `/`, `/auth`, `/learn`, `/teacher`, `/learn/lessons/:id`, `/learn/review` at 1440×900 and 390×844 in both `.dark` and `.light`. Confirm zero invisible text, cards carry real visuals in the top half, and light mode reads as a designed light system.
