@@ -2,7 +2,9 @@ import { Outlet, Link, createRootRoute, HeadContent, Scripts } from "@tanstack/r
 
 import appCss from "../styles.css?url";
 import { SessionProvider } from "@/lib/session-context";
+import { ThemeProvider } from "@/lib/theme";
 import { OfflineBanner } from "@/components/OfflineBanner";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { ServiceWorkerRegistrar } from "@/lib/register-sw";
 
 function NotFoundComponent() {
@@ -50,6 +52,9 @@ export const Route = createRootRoute({
       { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/ddb9762d-af4d-44de-9f21-2495dd78a485/id-preview-9d3501a6--c97810e4-09d6-417b-a5d4-ded6d9322632.lovable.app-1783071791868.png" },
     ],
     links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap" },
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
@@ -81,10 +86,15 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
   return (
-    <SessionProvider>
-      <ServiceWorkerRegistrar />
-      <OfflineBanner />
-      <Outlet />
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <ServiceWorkerRegistrar />
+        <OfflineBanner />
+        <div className="fixed right-4 top-4 z-40">
+          <ThemeToggle />
+        </div>
+        <Outlet />
+      </SessionProvider>
+    </ThemeProvider>
   );
 }
