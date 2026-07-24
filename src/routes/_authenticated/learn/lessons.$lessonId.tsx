@@ -733,11 +733,19 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
     <div>
       {videoId && (
         <div className="relative aspect-video mb-3 rounded-lg overflow-hidden border border-white/10 bg-black">
-          {useApi ? (
-            <div id={playerHostId} className="absolute inset-0 h-full w-full" />
-          ) : (
+          {/* Stable YT host — mounted once, React never conditionally removes it.
+              YT.Player will replace this node's contents; we assign the id via ref
+              so React never re-owns the swapped iframe. */}
+          <div
+            ref={(el) => { if (el) el.id = playerHostId; }}
+            className="absolute inset-0 h-full w-full"
+          />
+          {/* Fallback iframe overlays the host until the API player is ready.
+              Once useApi=true, we stop rendering the fallback and YT's iframe
+              (living inside the host div) is what the user sees. */}
+          {!useApi && (
             <iframe
-              key={`${videoId}-${fallbackAutoplay ? "play" : "ready"}`}
+              key={`fallback-${videoId}-${fallbackAutoplay ? "play" : "idle"}`}
               src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&autoplay=${fallbackAutoplay ? 1 : 0}`}
               title="Lesson video"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -745,8 +753,6 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
               className="absolute inset-0 h-full w-full"
             />
           )}
-          {/* Keep host div mounted even in fallback so API can attach later */}
-          {!useApi && <div id={playerHostId} className="hidden" />}
           {showStartOverlay && (
             <button
               type="button"
@@ -758,6 +764,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
                 ▶ {status === "paused" ? "Resume video" : "Start video"}
               </span>
             </button>
+          )}
           )}
         </div>
       )}
