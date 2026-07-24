@@ -59,8 +59,17 @@ function loadYouTubeApi() {
 }
 
 export const Route = createFileRoute("/_authenticated/learn/lessons/$lessonId")({
-  component: LessonPage,
+  component: LessonPageRoute,
 });
+
+function LessonPageRoute() {
+  const { role, loading } = useAuth();
+  const { lessonId } = useParams({ from: "/_authenticated/learn/lessons/$lessonId" });
+  if (loading) return <div className="max-w-4xl mx-auto p-8 text-white/60">Loading…</div>;
+  if (role === "teacher") return <TeacherPreviewPage lessonId={lessonId} />;
+  return <LessonPage />;
+}
+
 
 
 interface ChatMsg { role: "user" | "assistant"; content: string; }
