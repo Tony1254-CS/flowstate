@@ -812,10 +812,20 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
     onPlayback({ playing: false, currentTime, status: "paused" });
   }, [useApi, currentTime, onPlayback]);
 
+  const seek = useCallback((sec: number) => {
+    const player = playerRef.current;
+    const target = Math.max(0, Math.floor(sec));
+    if (useApi && player?.seekTo) {
+      try { player.seekTo(target, true); } catch { /* noop */ }
+      setCurrentTime(target);
+      onPlayback({ playing: status === "playing", currentTime: target, status });
+    }
+  }, [useApi, status, onPlayback]);
+
   useEffect(() => {
-    onControls?.({ play, pause });
+    onControls?.({ play, pause, seek });
     return () => onControls?.(null);
-  }, [play, pause, onControls]);
+  }, [play, pause, seek, onControls]);
 
   const activeSegment = segments.find((s) => s.id === active);
   const isPlaying = status === "playing";
