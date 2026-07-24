@@ -501,6 +501,23 @@ function LessonPage() {
               <button type="button" onClick={() => setNoFacePauseNotice(false)} className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20">Dismiss</button>
             </div>
           )}
+          {isVideoLesson && skipNotice && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-orange-300/30 bg-orange-300/10 px-3 py-2 text-xs text-orange-100">
+              <span>
+                You skipped {Math.max(1, Math.floor(skipNotice.to - skipNotice.from))}s ahead. Skipped segments don't count toward completion.
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { videoControlRef.current?.seek(Math.max(0, skipNotice.from)); setSkipNotice(null); }}
+                  className="rounded bg-orange-300 px-2 py-0.5 font-semibold text-black hover:brightness-110"
+                >
+                  Jump back
+                </button>
+                <button type="button" onClick={() => setSkipNotice(null)} className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20">Dismiss</button>
+              </div>
+            </div>
+          )}
           {kind === "video_youtube" && data.lesson.source_url && (
             <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} onControls={(c) => { videoControlRef.current = c; }} />
           )}
