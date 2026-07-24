@@ -37,7 +37,7 @@ export function OfflineBanner() {
             </span>
             <button
               onClick={() => setDismissed(true)}
-              className="rounded-full p-1 text-amber-100/70 transition hover:bg-white/10 hover:text-amber-50"
+              className="rounded-full p-1 text-amber-100/70 transition hover:bg-foreground/10 hover:text-amber-50"
               aria-label="Dismiss"
             >
               <X className="h-3 w-3" />

@@ -74,7 +74,7 @@ function LearnHome() {
   }, [search.join, search.course]);
 
   if (err) return <div className="max-w-5xl mx-auto p-8 text-red-400">{err}</div>;
-  if (!data) return <div className="max-w-5xl mx-auto p-8 text-white/60">Loading your dashboard…</div>;
+  if (!data) return <div className="max-w-5xl mx-auto p-8 text-muted-foreground">Loading your dashboard…</div>;
 
   const { classrooms, continueCard, week, sparkline, streak, reviewCount, achievements, accessRequests } = normalizeDashboard(data);
   const maxMin = Math.max(1, ...sparkline.map((d: any) => d.minutes));
@@ -85,9 +85,9 @@ function LearnHome() {
       {/* Header */}
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
-          <div className="text-xs uppercase tracking-widest text-white/40">Learner dashboard</div>
+          <div className="text-xs uppercase tracking-widest text-muted-foreground/60">Learner dashboard</div>
           <h1 className="text-3xl font-semibold">Welcome back{displayName ? `, ${displayName.split(" ")[0]}` : ""}</h1>
-          <p className="text-white/60 text-sm mt-1">
+          <p className="text-muted-foreground text-sm mt-1">
             FlowState is tracking your focus, mapping what you understand, and building your review pack in real time.
           </p>
         </div>
@@ -100,25 +100,25 @@ function LearnHome() {
           <Link to="/learn/lessons/$lessonId" params={{ lessonId: continueCard.lesson.id }}
             className="rounded-2xl border border-cyan-300/25 bg-gradient-to-br from-cyan-500/[0.08] via-transparent to-transparent p-5 hover:border-cyan-300/50 transition-all group">
             <div className="text-[10px] uppercase tracking-widest text-cyan-300/70">Continue learning</div>
-            <div className="mt-1 text-xs text-white/50">{continueCard.courseTitle}</div>
+            <div className="mt-1 text-xs text-muted-foreground/70">{continueCard.courseTitle}</div>
             <div className="mt-1 text-xl font-semibold">{continueCard.lesson.title}</div>
-            <div className="mt-4 h-2 rounded-full bg-white/10 overflow-hidden">
+            <div className="mt-4 h-2 rounded-full bg-foreground/10 overflow-hidden">
               <div className="h-full bg-gradient-to-r from-cyan-400 to-cyan-200" style={{ width: `${continueCard.percent}%` }} />
             </div>
             <div className="mt-2 flex items-center justify-between text-sm">
-              <span className="text-white/60">{continueCard.percent}% complete</span>
+              <span className="text-muted-foreground">{continueCard.percent}% complete</span>
               <span className="text-cyan-300 group-hover:translate-x-0.5 transition-transform">Resume →</span>
             </div>
           </Link>
         ) : (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-            <div className="text-[10px] uppercase tracking-widest text-white/40">Continue learning</div>
-            <div className="mt-3 text-white/60 text-sm">Join a classroom below to start studying.</div>
+          <div className="rounded-2xl border border-border bg-white/[0.02] p-5">
+            <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">Continue learning</div>
+            <div className="mt-3 text-muted-foreground text-sm">Join a classroom below to start studying.</div>
           </div>
         )}
 
-        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-          <div className="text-[10px] uppercase tracking-widest text-white/40">This week</div>
+        <div className="rounded-2xl border border-border bg-white/[0.02] p-5">
+          <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">This week</div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             <Stat label="Focus" value={`${Math.round(week.focusRate * 100)}%`} />
             <Stat label="Minutes" value={`${week.minutes}`} />
@@ -130,7 +130,7 @@ function LearnHome() {
                 <div className="w-full rounded-t bg-cyan-400/70"
                   style={{ height: `${(d.minutes / maxMin) * 100}%`, minHeight: 2 }}
                   title={`${d.day}: ${d.minutes} min`} />
-                <div className="text-[9px] text-white/40">{d.day.slice(-2)}</div>
+                <div className="text-[9px] text-muted-foreground/60">{d.day.slice(-2)}</div>
               </div>
             ))}
           </div>
@@ -144,7 +144,7 @@ function LearnHome() {
           <div>
             <div className="text-[10px] uppercase tracking-widest text-cyan-300/80">Join a classroom</div>
             <div className="mt-2 text-lg font-semibold">Enroll with a payment transaction ID</div>
-            <p className="text-xs text-white/55 mt-1">
+            <p className="text-xs text-foreground/55 mt-1">
               Search your teacher, then submit your payment transaction ID for verified enrollment.
             </p>
           </div>
@@ -161,24 +161,24 @@ function LearnHome() {
       <section>
         <h2 className="text-lg font-semibold mb-3">Your classrooms</h2>
         {classrooms.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/10 p-8 text-center text-white/50">
+          <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground/70">
             No classrooms yet. Search for your teacher or classroom and submit your transaction ID.
           </div>
         ) : (
           <div className="grid md:grid-cols-2 gap-3">
             {classrooms.map((c: any) => (
               <Link key={c.course.id} to="/learn/classrooms/$courseId" params={{ courseId: c.course.id }}
-                className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 hover:border-cyan-300/40 transition-colors block">
-                <div className="text-[10px] uppercase tracking-widest text-white/40">
+                className="rounded-2xl border border-border bg-white/[0.03] p-4 hover:border-cyan-300/40 transition-colors block">
+                <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">
                   {c.course.subject || ""}{c.course.level && ` · ${c.course.level}`}
                 </div>
                 <div className="font-semibold mt-0.5">{c.course.title}</div>
-                <div className="text-xs text-white/50">by {c.course.teacher_name ?? "Instructor"}</div>
-                <div className="mt-3 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div className="text-xs text-muted-foreground/70">by {c.course.teacher_name ?? "Instructor"}</div>
+                <div className="mt-3 h-1.5 rounded-full bg-foreground/10 overflow-hidden">
                   <div className="h-full bg-cyan-400"
                     style={{ width: `${c.totalLessons > 0 ? (c.completedLessons / c.totalLessons) * 100 : 0}%` }} />
                 </div>
-                <div className="mt-2 flex items-center justify-between text-xs text-white/60">
+                <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                   <span>{c.completedLessons} / {c.totalLessons} lessons</span>
                   {c.avgFocus != null && <span className="text-cyan-300">Focus {Math.round(c.avgFocus * 100)}%</span>}
                 </div>
@@ -193,11 +193,11 @@ function LearnHome() {
           <h2 className="text-lg font-semibold mb-3">Access requests</h2>
           <div className="grid gap-2">
             {accessRequests.map((r: any) => (
-              <div key={r.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-4 flex items-center justify-between gap-3">
+              <div key={r.id} className="rounded-xl border border-border bg-white/[0.03] p-4 flex items-center justify-between gap-3">
                 <div>
                   <div className="font-medium">{r.course?.title ?? "Classroom"}</div>
-                  <div className="text-xs text-white/45">by {r.course?.teacher_name ?? "Instructor"} · requested {new Date(r.createdAt).toLocaleDateString()}</div>
-                  <div className="mt-1 font-mono text-[11px] text-white/35 break-all">{r.transactionId}</div>
+                  <div className="text-xs text-foreground/45">by {r.course?.teacher_name ?? "Instructor"} · requested {new Date(r.createdAt).toLocaleDateString()}</div>
+                  <div className="mt-1 font-mono text-[11px] text-foreground/35 break-all">{r.transactionId}</div>
                 </div>
                 <RequestStatus status={r.status} />
               </div>
@@ -210,7 +210,7 @@ function LearnHome() {
       <section>
         <h2 className="text-lg font-semibold mb-3">Achievements</h2>
         {achievements.length === 0 ? (
-          <div className="text-sm text-white/40">Study your first lesson to start unlocking badges.</div>
+          <div className="text-sm text-muted-foreground/60">Study your first lesson to start unlocking badges.</div>
         ) : (
           <div className="flex flex-wrap gap-2">
             {achievements.map((a: any) => <BadgeChip key={a.code} code={a.code} meta={a.meta} />)}
@@ -298,13 +298,13 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
                 : `Paste your transaction ID`}
             </h3>
           </div>
-          <button onClick={onClose} className="text-white/40 hover:text-white text-xl leading-none">×</button>
+          <button onClick={onClose} className="text-muted-foreground/60 hover:text-foreground text-xl leading-none">×</button>
         </div>
 
         {selected && step !== "search" && (
           <div className="mt-3 rounded-lg border border-cyan-400/15 bg-cyan-400/[0.04] p-2 text-xs">
-            <span className="text-white/50">Classroom:</span> <span className="font-medium">{selected.title}</span>
-            <span className="text-white/40"> · by {selected.teacher_name ?? "Instructor"}</span>
+            <span className="text-muted-foreground/70">Classroom:</span> <span className="font-medium">{selected.title}</span>
+            <span className="text-muted-foreground/60"> · by {selected.teacher_name ?? "Instructor"}</span>
           </div>
         )}
 
@@ -313,7 +313,7 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
             <form onSubmit={doSearch} className="flex gap-2">
               <input value={query} onChange={(e) => setQuery(e.target.value)} autoFocus
                 placeholder="Search teacher name or classroom" maxLength={80}
-                className="flex-1 h-11 px-3 rounded-lg bg-black/40 border border-white/10 text-sm" />
+                className="flex-1 h-11 px-3 rounded-lg bg-black/40 border border-border text-sm" />
               <button disabled={busy || query.trim().length < 2}
                 className="h-11 px-5 rounded-lg bg-cyan-400 text-black font-semibold hover:bg-cyan-300 disabled:opacity-50">
                 {busy ? "…" : "Search"}
@@ -323,9 +323,9 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
               <div className="mt-3 grid gap-2 max-h-72 overflow-auto pr-1">
                 {results.map((r) => (
                   <button key={r.id} type="button" onClick={() => pick(r)}
-                    className="text-left rounded-lg border border-white/10 bg-black/20 hover:border-cyan-300/40 p-3">
+                    className="text-left rounded-lg border border-border bg-black/20 hover:border-cyan-300/40 p-3">
                     <div className="font-medium">{r.title}</div>
-                    <div className="text-xs text-white/50">by {r.teacher_name ?? "Instructor"}{r.subject && ` · ${r.subject}`}</div>
+                    <div className="text-xs text-muted-foreground/70">by {r.teacher_name ?? "Instructor"}{r.subject && ` · ${r.subject}`}</div>
                   </button>
                 ))}
               </div>
@@ -339,13 +339,13 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
               className="rounded-xl border border-cyan-300/40 bg-cyan-400/[0.06] hover:bg-cyan-400/[0.12] p-5 text-left">
               <div className="text-2xl">✅</div>
               <div className="mt-2 font-semibold">I have a transaction ID</div>
-              <div className="text-xs text-white/50 mt-1">Paste it to request access.</div>
+              <div className="text-xs text-muted-foreground/70 mt-1">Paste it to request access.</div>
             </button>
             <button onClick={loadPay} disabled={busy}
-              className="rounded-xl border border-white/15 bg-white/[0.03] hover:bg-white/[0.07] p-5 text-left disabled:opacity-50">
+              className="rounded-xl border border-border bg-white/[0.03] hover:bg-white/[0.07] p-5 text-left disabled:opacity-50">
               <div className="text-2xl">💸</div>
               <div className="mt-2 font-semibold">View payment details</div>
-              <div className="text-xs text-white/50 mt-1">Available after you submit a request.</div>
+              <div className="text-xs text-muted-foreground/70 mt-1">Available after you submit a request.</div>
             </button>
           </div>
         )}
@@ -367,22 +367,22 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-[10px] uppercase tracking-widest text-cyan-300/90">{m.provider}</div>
-                        <div className="font-mono text-base text-white truncate">{m.account_number}</div>
-                        {m.account_name && <div className="text-xs text-white/60">{m.account_name}</div>}
+                        <div className="font-mono text-base text-foreground truncate">{m.account_number}</div>
+                        {m.account_name && <div className="text-xs text-muted-foreground">{m.account_name}</div>}
                       </div>
                       <button onClick={() => navigator.clipboard?.writeText(m.account_number)}
-                        className="h-8 px-3 rounded-md bg-white/10 hover:bg-white/15 text-xs shrink-0">Copy</button>
+                        className="h-8 px-3 rounded-md bg-foreground/10 hover:bg-foreground/10 text-xs shrink-0">Copy</button>
                     </div>
                     {m.expected_amount && (
                       <div className="mt-2 text-sm text-amber-300">Send {m.currency ?? "BDT"} {m.expected_amount}</div>
                     )}
-                    {m.instructions && <div className="mt-1 text-xs text-white/55">{m.instructions}</div>}
+                    {m.instructions && <div className="mt-1 text-xs text-foreground/55">{m.instructions}</div>}
                   </div>
                 ))}
               </div>
             )}
             <div className="flex justify-between">
-              <button onClick={() => setStep("hasTx")} className="text-xs text-white/50 hover:text-white">← Back</button>
+              <button onClick={() => setStep("hasTx")} className="text-xs text-muted-foreground/70 hover:text-foreground">← Back</button>
               <button onClick={() => setStep("enterTx")}
                 className="h-10 px-5 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300">
                 Enter transaction ID
@@ -395,15 +395,15 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
           <form onSubmit={submit} className="mt-4 space-y-3">
             <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)} autoFocus
               placeholder="Payment transaction ID" maxLength={160}
-              className="w-full h-11 px-3 rounded-lg bg-black/40 border border-white/10 text-sm font-mono" />
+              className="w-full h-11 px-3 rounded-lg bg-black/40 border border-border text-sm font-mono" />
             <div className="flex justify-between items-center">
-              <button type="button" onClick={() => setStep("hasTx")} className="text-xs text-white/50 hover:text-white">← Back</button>
+              <button type="button" onClick={() => setStep("hasTx")} className="text-xs text-muted-foreground/70 hover:text-foreground">← Back</button>
               <button disabled={busy || transactionId.trim().length < 3}
                 className="h-10 px-5 rounded-lg bg-cyan-400 text-black text-sm font-semibold hover:bg-cyan-300 disabled:opacity-50">
                 {busy ? "Submitting…" : "Submit request"}
               </button>
             </div>
-            <p className="text-[11px] text-white/45">
+            <p className="text-[11px] text-foreground/45">
               If your ID matches the teacher's list you'll be enrolled instantly. Otherwise it stays pending and auto-approves the moment the teacher confirms it.
             </p>
           </form>
@@ -421,7 +421,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div className="text-lg font-semibold">{value}</div>
-      <div className="text-[10px] uppercase tracking-widest text-white/40">{label}</div>
+      <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">{label}</div>
     </div>
   );
 }
@@ -429,7 +429,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 function StreakBadge({ streak }: { streak: number }) {
   const on = streak > 0;
   return (
-    <div className={`rounded-full px-4 py-2 border ${on ? "border-orange-400/40 bg-orange-400/10 text-orange-200" : "border-white/10 bg-white/[0.03] text-white/50"} flex items-center gap-2`}>
+    <div className={`rounded-full px-4 py-2 border ${on ? "border-orange-400/40 bg-orange-400/10 text-orange-200" : "border-border bg-white/[0.03] text-muted-foreground/70"} flex items-center gap-2`}>
       <span className="text-lg">🔥</span>
       <div>
         <div className="text-lg font-semibold leading-none">{streak}</div>
@@ -444,12 +444,12 @@ function ReviewCard({ count }: { count: number }) {
     <Link to="/learn/review"
       className={`rounded-2xl border p-5 block transition-colors ${count > 0
         ? "border-fuchsia-400/30 bg-fuchsia-500/[0.06] hover:border-fuchsia-400/60"
-        : "border-white/10 bg-white/[0.02]"}`}>
+        : "border-border bg-white/[0.02]"}`}>
       <div className="text-[10px] uppercase tracking-widest text-fuchsia-300/80">Review queue</div>
       <div className="mt-1 text-xl font-semibold">
         {count > 0 ? `${count} segments to review` : "You're all caught up"}
       </div>
-      <div className="mt-1 text-xs text-white/60">
+      <div className="mt-1 text-xs text-muted-foreground">
         {count > 0
           ? "Spaced repetition on the moments where you got stuck. 5 minutes locks it in."
           : "New review items appear after each study session."}
@@ -481,8 +481,8 @@ function BadgeChip({ code, meta }: { code: string; meta: any }) {
     <div className="px-3 py-1.5 rounded-full border border-cyan-300/25 bg-cyan-300/[0.05] text-sm flex items-center gap-2">
       <span>{b.emoji}</span>
       <span>{b.label}</span>
-      {meta?.streak && <span className="text-xs text-white/50">×{meta.streak}</span>}
-      {meta?.minutes && <span className="text-xs text-white/50">{meta.minutes}m</span>}
+      {meta?.streak && <span className="text-xs text-muted-foreground/70">×{meta.streak}</span>}
+      {meta?.minutes && <span className="text-xs text-muted-foreground/70">{meta.minutes}m</span>}
     </div>
   );
 }

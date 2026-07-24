@@ -51,7 +51,7 @@ export function SuggestionBanner({ state, confidence, onAction, onFeedback }: Pr
               </p>
               <span className="h-1 w-1 rounded-full bg-muted-foreground/50" />
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">FlowState suggests</p>
-              <span className="ml-1 rounded-full border border-white/10 bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
+              <span className="ml-1 rounded-full border border-border bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
                 conf {(confidence * 100).toFixed(0)}%
               </span>
             </div>
@@ -64,7 +64,7 @@ export function SuggestionBanner({ state, confidence, onAction, onFeedback }: Pr
           {s.secondary && (
             <button
               onClick={() => onAction(s.secondary!.action, state)}
-              className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-foreground/80 transition hover:bg-white/[0.07]"
+              className="rounded-full border border-border bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-foreground/80 transition hover:bg-white/[0.07]"
             >
               {s.secondary.label}
             </button>
@@ -81,7 +81,7 @@ export function SuggestionBanner({ state, confidence, onAction, onFeedback }: Pr
             {s.primary.label}
           </button>
           {onFeedback && (
-            <div className="ml-1 flex items-center gap-1 border-l border-white/5 pl-2">
+            <div className="ml-1 flex items-center gap-1 border-l border-border/60 pl-2">
               <button
                 aria-label="Helpful"
                 onClick={() => { setVoted("up"); onFeedback(true, state); }}

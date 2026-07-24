@@ -139,7 +139,7 @@ export function VideoModal({
           >
             <button
               onClick={onClose}
-              className="absolute right-4 top-4 z-10 rounded-full border border-white/10 bg-background/60 p-2 text-foreground/80 backdrop-blur transition hover:bg-background/80"
+              className="absolute right-4 top-4 z-10 rounded-full border border-border bg-background/60 p-2 text-foreground/80 backdrop-blur transition hover:bg-background/80"
               aria-label="Close"
             >
               <X className="h-4 w-4" />
@@ -164,7 +164,7 @@ export function VideoModal({
                   {/* Autopause veil */}
                   {paused && autopause && (state === "stressed" || state === "overloaded") && (
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-md">
-                      <div className="rounded-2xl border border-white/10 bg-background/80 px-4 py-3 text-center">
+                      <div className="rounded-2xl border border-border bg-background/80 px-4 py-3 text-center">
                         <p className="text-[10px] uppercase tracking-[0.22em] text-amber-300">
                           Autopaused
                         </p>
@@ -187,7 +187,7 @@ export function VideoModal({
                     href={video.url}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
                     title="Open on YouTube if it doesn't play here"
                   >
                     YouTube <ExternalLink className="h-3 w-3" />
@@ -198,7 +198,7 @@ export function VideoModal({
                 <div className="flex flex-wrap items-center gap-2 px-1">
                   <button
                     onClick={togglePause}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-foreground/85 transition hover:bg-white/[0.07]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/[0.03] px-3 py-1.5 text-xs text-foreground/85 transition hover:bg-white/[0.07]"
                   >
                     {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                     {paused ? "Resume" : "Pause"}
@@ -234,7 +234,7 @@ export function VideoModal({
               </div>
 
               {/* Queue */}
-              <div className="flex flex-col rounded-2xl border border-white/5 bg-white/[0.02] p-3">
+              <div className="flex flex-col rounded-2xl border border-border/60 bg-white/[0.02] p-3">
                 <div className="flex items-center gap-2 px-1 pb-2">
                   <ListMusic className="h-3.5 w-3.5 text-cyan" />
                   <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">

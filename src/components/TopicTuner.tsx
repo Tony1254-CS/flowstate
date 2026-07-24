@@ -41,7 +41,7 @@ export function TopicTuner({ selected, onChange }: Props) {
               {selected.length} topic{selected.length === 1 ? "" : "s"}
             </span>
           ) : (
-            <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            <span className="rounded-full border border-border bg-white/[0.03] px-2 py-0.5 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
               All topics
             </span>
           )}
@@ -67,7 +67,7 @@ export function TopicTuner({ selected, onChange }: Props) {
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium transition ${
                     on
                       ? "border-cyan/60 bg-cyan/15 text-cyan"
-                      : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                      : "border-border bg-white/[0.03] text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <span aria-hidden>{meta.emoji}</span>
@@ -80,7 +80,7 @@ export function TopicTuner({ selected, onChange }: Props) {
             <button
               type="button"
               onClick={clear}
-              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
             >
               <X className="h-3 w-3" />
               Clear

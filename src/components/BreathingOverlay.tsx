@@ -22,7 +22,7 @@ export function BreathingOverlay({ open, onClose }: { open: boolean; onClose: ()
                 transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
               />
               <motion.div
-                className="absolute h-44 w-44 rounded-full border border-white/10"
+                className="absolute h-44 w-44 rounded-full border border-border"
                 animate={{ scale: [1, 1.35, 1] }}
                 transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
               />
@@ -45,7 +45,7 @@ export function BreathingOverlay({ open, onClose }: { open: boolean; onClose: ()
             </p>
             <button
               onClick={onClose}
-              className="rounded-full border border-white/10 bg-white/5 px-6 py-2 text-sm font-medium text-foreground/90 backdrop-blur transition hover:bg-white/10"
+              className="rounded-full border border-border bg-foreground/5 px-6 py-2 text-sm font-medium text-foreground/90 backdrop-blur transition hover:bg-foreground/10"
             >
               Resume session
             </button>

@@ -183,7 +183,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
             const f = e.dataTransfer.files?.[0];
             if (f) onFile(f);
           }}
-          className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-4 transition hover:border-cyan/40 hover:bg-cyan/[0.04]"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-border bg-white/[0.02] p-4 transition hover:border-cyan/40 hover:bg-cyan/[0.04]"
         >
           {fileName ? (
             <div className="flex min-w-0 items-center gap-3">
@@ -197,7 +197,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
                   setFileName(null);
                   setContent("");
                 }}
-                className="ml-2 rounded-full p-1 text-muted-foreground hover:bg-white/10 hover:text-foreground"
+                className="ml-2 rounded-full p-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                 aria-label="Remove file"
               >
                 <X className="h-3.5 w-3.5" />
@@ -216,7 +216,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
           )}
           <button
             onClick={() => inputRef.current?.click()}
-            className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-foreground/90 transition hover:bg-white/[0.06]"
+            className="rounded-full border border-border bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-foreground/90 transition hover:bg-white/[0.06]"
           >
             Browse
           </button>
@@ -298,7 +298,7 @@ export function AIExplainPanel({ state, mode, prefs }: Props) {
               {!loading && output && (
                 <button
                   onClick={explain}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition hover:text-foreground"
                 >
                   <RefreshCw className="h-3 w-3" /> Regenerate
                 </button>

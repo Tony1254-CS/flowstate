@@ -24,16 +24,16 @@ export function LessonUploadModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0b1016] p-6 max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-2xl rounded-2xl border border-border bg-[#0b1016] p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold">Add a lesson</h3>
-          <button onClick={onClose} className="text-white/50 hover:text-white text-xl leading-none">×</button>
+          <button onClick={onClose} className="text-muted-foreground/70 hover:text-foreground text-xl leading-none">×</button>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           {(["text","pdf","images","video","youtube"] as Kind[]).map((k) => (
             <button key={k} onClick={() => setKind(k)}
-              className={`px-3 py-1.5 rounded-md ${kind === k ? "bg-cyan-400 text-black" : "bg-white/10 text-white/70 hover:bg-white/15"}`}>
+              className={`px-3 py-1.5 rounded-md ${kind === k ? "bg-cyan-400 text-black" : "bg-foreground/10 text-muted-foreground hover:bg-foreground/10"}`}>
               {kindLabel(k)}
             </button>
           ))}
@@ -41,7 +41,7 @@ export function LessonUploadModal({
 
         <input value={title} onChange={(e) => setTitle(e.target.value)}
           placeholder="Lesson title" required
-          className="mt-4 w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+          className="mt-4 w-full h-10 px-3 rounded-lg bg-black/40 border border-border" />
 
         <div className="mt-4">
           {kind === "text" && (
@@ -92,7 +92,7 @@ function TextForm(props: Common) {
       <textarea value={body} onChange={(e) => setBody(e.target.value)} required minLength={20}
         placeholder="Paste your lesson content. It will be split into segments and indexed for the AI tutor."
         rows={10}
-        className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 font-mono text-sm" />
+        className="w-full px-3 py-2 rounded-lg bg-black/40 border border-border font-mono text-sm" />
       <SubmitBtn />
     </form>
   );
@@ -117,10 +117,10 @@ function YoutubeForm(props: Common) {
     <form onSubmit={submit}>
       <input required value={url} onChange={(e) => setUrl(e.target.value)}
         placeholder="https://youtube.com/watch?v=…"
-        className="w-full h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
-      <label className="mt-3 block text-xs text-white/60">Video length (seconds)</label>
+        className="w-full h-10 px-3 rounded-lg bg-black/40 border border-border" />
+      <label className="mt-3 block text-xs text-muted-foreground">Video length (seconds)</label>
       <input type="number" min={30} max={21600} value={duration} onChange={(e) => setDuration(+e.target.value)}
-        className="mt-1 w-40 h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
+        className="mt-1 w-40 h-10 px-3 rounded-lg bg-black/40 border border-border" />
       <SubmitBtn />
     </form>
   );
@@ -164,13 +164,13 @@ function VideoUploadForm(props: Common & { userId: string }) {
     <form onSubmit={submit}>
       <input type="file" accept="video/*" required
         onChange={(e) => e.target.files?.[0] && onPick(e.target.files[0])}
-        className="w-full text-sm text-white/70 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-white/10 file:text-white hover:file:bg-white/15" />
+        className="w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-foreground/10 file:text-foreground hover:file:bg-foreground/10" />
       {file && (
-        <div className="mt-3 text-xs text-white/60">
+        <div className="mt-3 text-xs text-muted-foreground">
           {file.name} · {(file.size / (1024*1024)).toFixed(1)} MB · {duration ? `${duration}s` : "reading duration…"}
         </div>
       )}
-      <p className="mt-2 text-xs text-white/40">Split into 15-second attention windows so you can pinpoint where students lose focus.</p>
+      <p className="mt-2 text-xs text-muted-foreground/60">Split into 15-second attention windows so you can pinpoint where students lose focus.</p>
       <SubmitBtn />
     </form>
   );
@@ -220,19 +220,19 @@ function PdfUploadForm(props: Common & { userId: string }) {
     <form onSubmit={submit}>
       <input type="file" accept="application/pdf" required
         onChange={(e) => e.target.files?.[0] && onPick(e.target.files[0])}
-        className="w-full text-sm text-white/70 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-white/10 file:text-white hover:file:bg-white/15" />
+        className="w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-foreground/10 file:text-foreground hover:file:bg-foreground/10" />
       {file && (
         <>
-          <div className="mt-3 text-xs text-white/60">
+          <div className="mt-3 text-xs text-muted-foreground">
             {file.name} · {(file.size / (1024*1024)).toFixed(2)} MB
           </div>
-          <label className="mt-3 block text-xs text-white/60">Page count</label>
+          <label className="mt-3 block text-xs text-muted-foreground">Page count</label>
           <input type="number" min={1} max={500} value={pageCount} onChange={(e) => setPageCount(+e.target.value)}
-            className="mt-1 w-32 h-10 px-3 rounded-lg bg-black/40 border border-white/10" />
-          <label className="mt-3 block text-xs text-white/60">Optional per-page notes (one paragraph per page, separated by blank lines)</label>
+            className="mt-1 w-32 h-10 px-3 rounded-lg bg-black/40 border border-border" />
+          <label className="mt-3 block text-xs text-muted-foreground">Optional per-page notes (one paragraph per page, separated by blank lines)</label>
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={5}
             placeholder="Notes for page 1&#10;&#10;Notes for page 2&#10;&#10;…"
-            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-sm" />
+            className="mt-1 w-full px-3 py-2 rounded-lg bg-black/40 border border-border text-sm" />
         </>
       )}
       <SubmitBtn />
@@ -279,18 +279,18 @@ function ImageUploadForm(props: Common & { userId: string }) {
     <form onSubmit={submit}>
       <input type="file" accept="image/*" multiple required
         onChange={(e) => e.target.files && onPick(e.target.files)}
-        className="w-full text-sm text-white/70 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-white/10 file:text-white hover:file:bg-white/15" />
+        className="w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-foreground/10 file:text-foreground hover:file:bg-foreground/10" />
       {files.length > 0 && (
         <div className="mt-3 space-y-2 max-h-72 overflow-y-auto">
           {files.map((f, i) => (
             <div key={i} className="flex gap-3 items-start">
-              <div className="text-xs text-white/50 shrink-0 w-8">{i + 1}.</div>
+              <div className="text-xs text-muted-foreground/70 shrink-0 w-8">{i + 1}.</div>
               <div className="flex-1 min-w-0">
-                <div className="text-xs text-white/70 truncate">{f.name}</div>
+                <div className="text-xs text-muted-foreground truncate">{f.name}</div>
                 <input value={captions[i]} onChange={(e) => {
                   const next = [...captions]; next[i] = e.target.value; setCaptions(next);
                 }} placeholder="Caption (helps the AI tutor)"
-                  className="mt-1 w-full h-8 px-2 rounded bg-black/40 border border-white/10 text-xs" />
+                  className="mt-1 w-full h-8 px-2 rounded bg-black/40 border border-border text-xs" />
               </div>
             </div>
           ))}

@@ -55,7 +55,7 @@ function StatsPage() {
         <div className="flex items-center gap-2">
           <Link
             to="/app"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-foreground/90 transition hover:bg-white/[0.06]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-foreground/90 transition hover:bg-white/[0.06]"
           >
             <ArrowLeft className="h-3 w-3" />
             Back to session
@@ -117,7 +117,7 @@ function StatsPage() {
             </span>
             <Link
               to="/app"
-              className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium transition hover:bg-white/[0.06]"
+              className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-white/[0.03] px-3 py-1.5 text-xs font-medium transition hover:bg-white/[0.06]"
             >
               Start a new session →
             </Link>

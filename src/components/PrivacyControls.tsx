@@ -48,7 +48,7 @@ export function PrivacyControls({
           className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition ${
             sensingPaused
               ? "border-amber-300/40 bg-amber-500/10 text-amber-200"
-              : "border-white/10 bg-white/[0.03] text-foreground/85 hover:bg-white/[0.06]"
+              : "border-border bg-white/[0.03] text-foreground/85 hover:bg-white/[0.06]"
           }`}
         >
           <span className="flex items-center gap-2">
@@ -62,7 +62,7 @@ export function PrivacyControls({
           </span>
         </button>
 
-        <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
+        <div className="rounded-xl border border-border bg-white/[0.03] px-3 py-2.5">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-xs text-foreground/85">
               <Gauge className="h-3.5 w-3.5 text-cyan" />
@@ -91,7 +91,7 @@ export function PrivacyControls({
 
         <button
           onClick={onWipeData}
-          className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-left text-xs text-foreground/85 transition hover:border-amber-300/40 hover:bg-amber-500/5 hover:text-amber-200"
+          className="flex items-center justify-between rounded-xl border border-border bg-white/[0.03] px-3 py-2.5 text-left text-xs text-foreground/85 transition hover:border-amber-300/40 hover:bg-amber-500/5 hover:text-amber-200"
         >
           <span className="flex items-center gap-2">
             <Trash2 className="h-3.5 w-3.5" />

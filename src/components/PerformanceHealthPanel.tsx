@@ -116,7 +116,7 @@ export function PerformanceHealthPanel({ session, fps, latency, faceFound, sensi
       </div>
 
       {/* Suggestion feedback summary */}
-      <div className="mt-4 flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2">
+      <div className="mt-4 flex items-center justify-between rounded-xl border border-border/60 bg-white/[0.02] px-3 py-2">
         <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Suggestion feedback</p>
         <div className="flex items-center gap-3 font-mono text-[11px]">
           <span className="text-cyan">▲ {feedback.up}</span>
@@ -129,7 +129,7 @@ export function PerformanceHealthPanel({ session, fps, latency, faceFound, sensi
 
 function Metric({ icon, label, value, good }: { icon: React.ReactNode; label: string; value: string; good: boolean }) {
   return (
-    <div className="rounded-xl border border-white/5 bg-white/[0.02] p-2.5">
+    <div className="rounded-xl border border-border/60 bg-white/[0.02] p-2.5">
       <div className={`flex items-center gap-1 text-[9px] uppercase tracking-[0.18em] ${good ? "text-cyan/80" : "text-amber-300/80"}`}>
         {icon}
         <span>{label}</span>

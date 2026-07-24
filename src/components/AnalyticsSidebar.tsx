@@ -97,7 +97,7 @@ export function AnalyticsSidebar({ session, onExport }: { session: CognitiveSess
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3">
+    <div className="rounded-xl border border-border/60 bg-white/[0.02] p-3">
       <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{label}</p>
       <p className="mt-1 font-mono text-base text-foreground/95">{value}</p>
     </div>

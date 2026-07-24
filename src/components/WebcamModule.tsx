@@ -388,7 +388,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
             >
               <p className="text-[10px] uppercase tracking-[0.28em] text-cyan">Calibrating baseline</p>
               <p className="text-xs text-muted-foreground">Hold a neutral expression…</p>
-              <div className="h-1.5 w-40 overflow-hidden rounded-full bg-white/10">
+              <div className="h-1.5 w-40 overflow-hidden rounded-full bg-foreground/10">
                 <motion.div
                   className="h-full rounded-full bg-cyan"
                   style={{ boxShadow: "0 0 12px var(--cyan)" }}
@@ -453,16 +453,16 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
       </div>
 
       {status === "ready" && (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2">
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-white/[0.02] px-3 py-2">
           <div className="flex items-center gap-3 text-[10px] font-mono text-muted-foreground">
             <span title="Frames per second">
               <span className="text-cyan/80">FPS</span> {fps.toString().padStart(2, "0")}
             </span>
-            <span className="h-3 w-px bg-white/10" />
+            <span className="h-3 w-px bg-foreground/10" />
             <span title="Inference latency">
               <span className="text-cyan/80">INF</span> {latency}ms
             </span>
-            <span className="h-3 w-px bg-white/10" />
+            <span className="h-3 w-px bg-foreground/10" />
             <span title="Detection">
               <span className={faceFound ? "text-cyan/80" : "text-amber-300/80"}>FACE</span>{" "}
               {faceFound ? "ok" : "—"}
@@ -473,7 +473,7 @@ export function WebcamModule({ enabled, demoMode, paused = false, fpsCap = 4, on
               {calibrated ? (
                 <button
                   onClick={resetCalibration}
-                  className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
+                  className="rounded-full border border-border bg-white/[0.03] px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
                 >
                   Reset
                 </button>
