@@ -82,85 +82,216 @@ function NavBar({ session, primaryHref }: { session: boolean; primaryHref: strin
 
 /* ---------------- Hero ---------------- */
 
+const HERO_STATES = [
+  { label: "Focused", tone: "focused", gaze: "↓4°", load: "0.32" },
+  { label: "Confused", tone: "confused", gaze: "↘12°", load: "0.58" },
+  { label: "Overloaded", tone: "overloaded", gaze: "↓18°", load: "0.81" },
+  { label: "Stressed", tone: "stressed", gaze: "→22°", load: "0.72" },
+] as const;
+
+function useTickingState() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((v) => (v + 1) % HERO_STATES.length), 2400);
+    return () => clearInterval(t);
+  }, []);
+  return HERO_STATES[i];
+}
+
 function Hero({ primaryHref }: { primaryHref: string }) {
+  const s = useTickingState();
+  const tone = `var(--state-${s.tone})`;
+
   return (
-    <section className="relative z-10 mx-auto max-w-7xl px-6 pb-28 pt-24 sm:pt-32">
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6 }}
-        className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] uppercase tracking-[0.22em] text-muted-foreground"
-      >
-        <span className="h-1.5 w-1.5 rounded-full bg-primary" style={{ boxShadow: "0 0 12px var(--cyan-glow)" }} />
-        Cognitive Flow Engine
-      </motion.div>
+    <section className="relative z-10 mx-auto max-w-7xl px-6 pb-24 pt-16 sm:pt-24">
+      <div className="grid items-center gap-10 lg:grid-cols-[1.35fr_1fr]">
+        <div className="min-w-0">
+          {/* Live sensor readout */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            className="glass inline-flex items-center gap-3 rounded-full px-4 py-2 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: tone }} />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full" style={{ background: tone }} />
+              </span>
+              sensing
+            </span>
+            <span className="text-border">·</span>
+            <span>gaze <span className="text-foreground/80">{s.gaze}</span></span>
+            <span className="text-border">·</span>
+            <span>load <span className="text-foreground/80 tabular-nums">{s.load}</span></span>
+            <span className="text-border">·</span>
+            <span style={{ color: tone }}>state {s.label.toUpperCase()}</span>
+          </motion.div>
 
-      <motion.h1
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.75, delay: 0.05 }}
-        className="mt-8 max-w-[18ch] font-display text-[56px] font-semibold leading-[0.98] tracking-tight sm:text-[84px] lg:text-[104px]"
-      >
-        Attention,
-        <br />
-        <span className="text-gradient-cyan">understood.</span>
-      </motion.h1>
+          <motion.h1
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.75, delay: 0.05 }}
+            className="mt-7 max-w-[16ch] font-display text-[52px] font-semibold leading-[0.98] tracking-[-0.03em] text-foreground sm:text-[76px] lg:text-[96px]"
+          >
+            Attention,
+            <br />
+            <span className="text-gradient-cyan">understood.</span>
+          </motion.h1>
 
-      <motion.p
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, delay: 0.15 }}
-        className="mt-8 max-w-2xl text-lg leading-relaxed text-muted-foreground sm:text-xl"
-      >
-        FlowState is a real-time learning surface. It senses focus, confusion and cognitive load —
-        then adapts the lesson, the tutor and the teacher's view accordingly.
-      </motion.p>
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.15 }}
+            className="mt-7 max-w-xl text-lg leading-relaxed text-muted-foreground"
+          >
+            FlowState is a real-time learning surface. It senses focus, confusion and cognitive load —
+            then adapts the lesson, the tutor and the teacher's view accordingly.
+          </motion.p>
 
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.3 }}
-        className="mt-10 flex flex-wrap items-center gap-3"
-      >
-        <Link
-          to={primaryHref as any}
-          className="specular group inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-transform hover:-translate-y-px"
-          style={{ boxShadow: "var(--shadow-glow)" }}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.3 }}
+            className="mt-9 flex flex-wrap items-center gap-3"
+          >
+            <Link
+              to={primaryHref as any}
+              className="specular group inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-transform hover:-translate-y-px"
+              style={{ boxShadow: "var(--shadow-glow)" }}
+            >
+              Enter FlowState
+              <span className="transition-transform group-hover:translate-x-0.5">→</span>
+            </Link>
+            <Link
+              to="/app"
+              className="glass inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14px] font-medium text-foreground transition-colors"
+            >
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-foreground/10 text-[9px]">▶</span>
+              60-second tour
+            </Link>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.55 }}
+            className="mt-12 flex flex-wrap items-center gap-x-8 gap-y-2 font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
+          >
+            <span className="inline-flex items-center gap-2"><Dot /> Built for classrooms</span>
+            <span className="inline-flex items-center gap-2"><Dot /> On-device sensing</span>
+            <span className="inline-flex items-center gap-2"><Dot /> Zero frames uploaded</span>
+            <span className="inline-flex items-center gap-2"><Dot /> n ≥ 3 aggregation</span>
+          </motion.div>
+        </div>
+
+        {/* Cognitive ring visual */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.8, delay: 0.2 }}
+          className="relative mx-auto hidden aspect-square w-full max-w-md lg:block"
         >
-          Enter FlowState
-          <span className="transition-transform group-hover:translate-x-0.5">→</span>
-        </Link>
-        <Link
-          to="/app"
-          className="glass inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14px] font-medium text-foreground/85 transition-colors hover:text-foreground"
-        >
-          Watch the 60-second tour
-        </Link>
-      </motion.div>
-
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.55 }}
-        className="mt-14 flex flex-wrap items-center gap-x-8 gap-y-2 text-[11px] uppercase tracking-[0.22em] text-muted-foreground"
-      >
-        <span className="inline-flex items-center gap-2">
-          <Dot /> Built for classrooms
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <Dot /> On-device sensing
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <Dot /> Zero frames leave the browser
-        </span>
-      </motion.div>
+          <CognitiveRing tone={tone} label={s.label} />
+        </motion.div>
+      </div>
     </section>
   );
 }
 
-function Dot() {
-  return <span className="h-1 w-1 rounded-full bg-primary/80" />;
+function CognitiveRing({ tone, label }: { tone: string; label: string }) {
+  return (
+    <div className="relative h-full w-full">
+      {/* soft aura */}
+      <div
+        aria-hidden
+        className="absolute inset-0 rounded-full blur-3xl transition-colors"
+        style={{ background: `radial-gradient(circle, color-mix(in oklab, ${tone} 32%, transparent), transparent 65%)` }}
+      />
+      <svg viewBox="0 0 400 400" className="relative h-full w-full">
+        <defs>
+          <radialGradient id="core" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={tone} stopOpacity="0.35" />
+            <stop offset="100%" stopColor={tone} stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        {/* concentric rings */}
+        {[180, 145, 110, 78].map((r, idx) => (
+          <circle
+            key={r}
+            cx="200"
+            cy="200"
+            r={r}
+            fill="none"
+            stroke="color-mix(in oklab, var(--foreground) 14%, transparent)"
+            strokeWidth={idx === 0 ? 1 : 0.6}
+            strokeDasharray={idx % 2 === 0 ? "2 6" : undefined}
+          />
+        ))}
+        {/* animated arcs */}
+        <motion.circle
+          cx="200" cy="200" r="180"
+          fill="none" stroke={tone} strokeWidth="1.5" strokeLinecap="round"
+          strokeDasharray="180 950"
+          animate={{ rotate: 360 }}
+          transition={{ duration: 14, repeat: Infinity, ease: "linear" }}
+          style={{ transformOrigin: "200px 200px" }}
+        />
+        <motion.circle
+          cx="200" cy="200" r="145"
+          fill="none" stroke={tone} strokeWidth="1" strokeLinecap="round"
+          strokeDasharray="90 820"
+          animate={{ rotate: -360 }}
+          transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
+          style={{ transformOrigin: "200px 200px" }}
+        />
+        {/* tick marks */}
+        {Array.from({ length: 48 }).map((_, i) => {
+          const angle = (i * 360) / 48;
+          const long = i % 6 === 0;
+          return (
+            <line
+              key={i}
+              x1="200" y1="18"
+              x2="200" y2={long ? 30 : 24}
+              stroke="color-mix(in oklab, var(--foreground) 18%, transparent)"
+              strokeWidth={long ? 1 : 0.6}
+              transform={`rotate(${angle} 200 200)`}
+            />
+          );
+        })}
+        <circle cx="200" cy="200" r="78" fill="url(#core)" />
+        <circle
+          cx="200" cy="200" r="6"
+          fill={tone}
+          style={{ filter: `drop-shadow(0 0 12px ${tone})` }}
+        />
+        {/* live pulse */}
+        <motion.circle
+          cx="200" cy="200" r="6"
+          fill="none" stroke={tone} strokeWidth="1.5"
+          initial={{ r: 6, opacity: 0.9 }}
+          animate={{ r: 56, opacity: 0 }}
+          transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+        />
+      </svg>
+      {/* HUD chips */}
+      <div className="glass absolute left-2 top-6 rounded-full px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+        4 Hz · on-device
+      </div>
+      <div
+        className="glass absolute right-2 top-16 rounded-full px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em]"
+        style={{ color: tone }}
+      >
+        {label}
+      </div>
+      <div className="glass absolute bottom-8 left-1/2 -translate-x-1/2 rounded-full px-4 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+        cognitive load · <span className="text-foreground tabular-nums">balanced</span>
+      </div>
+    </div>
+  );
 }
+
 
 /* ---------------- Signal band ---------------- */
 
