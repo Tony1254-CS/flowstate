@@ -488,11 +488,57 @@ function JoinClassroomModal({ onClose, onJoined }: { onClose: () => void; onJoin
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-lg font-semibold">{value}</div>
-      <div className="text-[10px] uppercase tracking-widest text-muted-foreground/60">{label}</div>
+      <div className="font-display text-2xl font-semibold tabular-nums text-foreground">{value}</div>
+      <div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">{label}</div>
     </div>
   );
 }
+
+function ProgressRing({ percent }: { percent: number }) {
+  const size = 56;
+  const stroke = 5;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(100, percent));
+  return (
+    <svg width={size} height={size} className="shrink-0" role="img" aria-label={`${p}% complete`}>
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="color-mix(in oklab, var(--foreground) 12%, transparent)"
+        strokeWidth={stroke}
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="var(--cyan)"
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - p / 100)}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        style={{ filter: "drop-shadow(0 0 6px color-mix(in oklab, var(--cyan) 55%, transparent))" }}
+      />
+      <text
+        x="50%"
+        y="52%"
+        textAnchor="middle"
+        dominantBaseline="middle"
+        fontSize="12"
+        fontFamily="Sora, Inter, sans-serif"
+        fontWeight={600}
+        fill="var(--foreground)"
+      >
+        {p}%
+      </text>
+    </svg>
+  );
+}
+
 
 function StreakBadge({ streak }: { streak: number }) {
   const on = streak > 0;
