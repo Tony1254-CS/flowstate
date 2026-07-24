@@ -1,8 +1,26 @@
 import { createRouter, useRouter } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { routeTree } from "./routeTree.gen";
+
+const CHUNK_RELOAD_KEY = "flowstate:chunk-reload-url";
+
+function isChunkLoadError(error: Error) {
+  const message = `${error.name ?? ""} ${error.message ?? ""}`;
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError|Loading chunk .* failed/i.test(message);
+}
 
 function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   const router = useRouter();
+  const chunkLoadError = isChunkLoadError(error);
+
+  useEffect(() => {
+    if (!chunkLoadError || typeof window === "undefined") return;
+    const currentUrl = window.location.href;
+    const previousReloadUrl = window.sessionStorage.getItem(CHUNK_RELOAD_KEY);
+    if (previousReloadUrl === currentUrl) return;
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, currentUrl);
+    window.location.reload();
+  }, [chunkLoadError]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -35,8 +53,10 @@ function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => vo
         <div className="mt-6 flex items-center justify-center gap-3">
           <button
             onClick={() => {
+              if (typeof window !== "undefined") window.sessionStorage.removeItem(CHUNK_RELOAD_KEY);
               router.invalidate();
               reset();
+              if (chunkLoadError && typeof window !== "undefined") window.location.reload();
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
