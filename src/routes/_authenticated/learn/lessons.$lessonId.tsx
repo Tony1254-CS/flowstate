@@ -3,10 +3,12 @@ import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react"
 import {
   endStudySessionFromClient,
   flushAttentionSamplesFromClient,
+  flushSkipEventsFromClient,
   getLessonForStudentFromClient,
   getMediaSignedUrlFromClient,
   startStudySessionFromClient,
   syncLessonProgressFromClient,
+  type VideoSkipEventInput,
 } from "@/lib/client-classroom";
 import { logIntervention } from "@/lib/samples.functions";
 import { tutorReply } from "@/lib/tutor.functions";
