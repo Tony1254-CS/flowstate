@@ -16,6 +16,7 @@ import { useSession } from "@/lib/session-context";
 import { useStableState } from "@/lib/use-stable-state";
 import type { CognitiveState } from "@/lib/cognitive";
 import { STATE_META } from "@/lib/cognitive";
+import { useAuth } from "@/lib/use-auth";
 
 declare global {
   interface Window {
