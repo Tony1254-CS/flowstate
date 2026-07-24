@@ -34,13 +34,15 @@ export async function getReviewPackFromClient(limit = 8): Promise<{ items: Revie
   const segIds = rows.map((r) => r.segment_id);
   const lessonIds = Array.from(new Set(rows.map((r) => r.lesson_id)));
 
-  const [{ data: segs }, { data: lessons }] = await Promise.all([
+  const [{ data: segs, error: segErr }, { data: lessons, error: lessonErr }] = await Promise.all([
     supabase
       .from("segments")
       .select("id, text, page_number, start_sec, order_index")
       .in("id", segIds),
     supabase.from("lessons").select("id, title, course_id").in("id", lessonIds),
   ]);
+  if (segErr) throw new Error(segErr.message);
+  if (lessonErr) throw new Error(lessonErr.message);
 
   const segById = Object.fromEntries((segs ?? []).map((s) => [s.id, s]));
   const lessById = Object.fromEntries((lessons ?? []).map((l) => [l.id, l]));
