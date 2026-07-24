@@ -90,6 +90,9 @@ function LessonPage() {
     video_time_sec?: number | null;
   }>>([]);
   const secondRef = useRef(0);
+  const videoControlRef = useRef<VideoControls | null>(null);
+  const noFaceSinceRef = useRef<number | null>(null);
+  const [noFacePauseNotice, setNoFacePauseNotice] = useState(false);
 
   const flushPendingSamples = useCallback(async (sid = sessionId) => {
     if (!sid || bufferRef.current.length === 0) return 0;
