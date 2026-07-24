@@ -1158,6 +1158,55 @@ the `<video>` element. **Auto-pause** on `stableState ∈ {stressed,
 overloaded}` sustained ≥ 5 s (spec §6). Tracking is paused whenever the
 video is paused (§12.7).
 
+### 16.4 Skip detection & anti-gaming
+
+The lesson player watches the video clock and wall clock every 400 ms
+inside the same tick that samples attention. For each tick it computes
+`delta = currentTime − lastVideoTime` and `wall = now − lastWallClock`
+and classifies:
+
+| Condition                                | Kind           | Action                                             |
+| ---------------------------------------- | -------------- | -------------------------------------------------- |
+| `delta ≈ wall` (±0.5 s)                  | normal         | ignored                                            |
+| `delta > wall + 1.5 s`                   | `forward`      | insert `video_skip_events` row, `skipped_sec = delta − wall` |
+| `delta < −1.5 s`                         | `rewind`       | insert row (not penalized, kept as signal)         |
+| `playbackRate > 1.5×` sustained          | `fast_forward` | insert row with `skipped_sec = extra_time_saved`   |
+| YouTube `onStateChange == 3` (buffering) | —              | suppressed so buffering is not misread as a jump   |
+
+Events flush every 1.5 s via `flushSkipEventsFromClient`
+(`src/lib/client-classroom.ts`) alongside attention samples.
+
+**Progress rules.** `syncLessonProgressFromClient` derives
+`segments_seen` from segments that have ≥ N attention samples (not from
+max scrubber position), so a forward jump cannot inflate coverage.
+`segments_skipped` and `skipped_seconds` are accumulated from
+`video_skip_events`.
+
+**Completion gate.** `completed_at` is set only when both hold:
+- `segments_seen / segments_total ≥ 0.9`, and
+- total forward-skipped seconds `< 25%` of lesson duration.
+
+Otherwise the lesson stays "in progress" even if the scrubber reached
+the end. Sessions whose forward-skip ratio > 40% are also excluded from
+streak "active-study minutes" and from `laser_focus` / `deep_work_*`
+achievement unlocks in `endStudySession` (`src/lib/samples.functions.ts`).
+
+**Live nudge.** On any forward skip ≥ 20 s the student sees an orange
+"Skipped Ns — jump back?" toast with a Rewind button wired to
+`VideoControls.seek(from_sec)` (YouTube `seekTo` + `<video>.currentTime`).
+Non-blocking and dismissible; skipping is never hard-blocked because
+uploaded video uses native controls and blocking would degrade UX.
+
+**Teacher visibility.**
+- The live board (`/teacher/live/:courseId`) shows a `⏭ N skips · Ns`
+  chip on each student card summarizing forward skips in the last 20 s
+  (from `getLiveClassroomFromClient`).
+- The insights heatmap on `/teacher/courses/:courseId` gets a gray
+  "Skipped" stripe under the focus/confusion strip: per-segment skipped
+  seconds, class-aggregated.
+- A "Skipped %" column joins "Focus %" in the class roster and on the
+  per-student drill-down (`/teacher/students/:courseId/:studentId`).
+
 ---
 
 ## 17. Component Catalog
