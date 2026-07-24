@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { getReviewPackFromClient, markReviewedFromClient } from "@/lib/client-review";
+import { useEffect, useState } from "react";
+import { getReviewPackFromClient, markReviewedFromClient, type ReviewItem } from "@/lib/client-review";
 import { tutorReply } from "@/lib/tutor.functions";
 
 export const Route = createFileRoute("/_authenticated/learn/review")({
@@ -8,33 +8,38 @@ export const Route = createFileRoute("/_authenticated/learn/review")({
 });
 
 function ReviewPage() {
-  const [items, setItems] = useState<any[] | null>(null);
+  const [items, setItems] = useState<ReviewItem[] | null>(null);
   const [idx, setIdx] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [hintBusy, setHintBusy] = useState(false);
   const [done, setDone] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     setErr(null);
     setItems(null);
-    timeoutRef.current = setTimeout(() => {
-      if (!cancelled && !items) {
-        setErr("Taking too long to load. Check your connection and retry.");
-      }
-    }, 10000);
-    getReviewPackFromClient(8)
+    setIdx(0);
+    setDone(0);
+    setHint(null);
+
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error("Taking too long to load. Check your connection and retry."));
+      }, 10000);
+    });
+
+    Promise.race([getReviewPackFromClient(8), timeout])
       .then((r) => { if (!cancelled) setItems(r.items); })
       .catch((e) => { if (!cancelled) setErr(e?.message ?? String(e)); })
-      .finally(() => { if (timeoutRef.current) clearTimeout(timeoutRef.current); });
+      .finally(() => { if (timeoutId) clearTimeout(timeoutId); });
+
     return () => {
       cancelled = true;
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (timeoutId) clearTimeout(timeoutId);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadTick]);
 
   if (err) return (
@@ -71,7 +76,7 @@ function ReviewPage() {
   }
 
   async function requestHint() {
-    if (!cur) return;
+    if (!cur?.lesson?.course_id || !cur.segment?.id) return;
     setHintBusy(true); setHint(null);
     try {
       const r = await tutorReply({ data: {
@@ -86,6 +91,7 @@ function ReviewPage() {
   }
 
   async function mark(gotIt: boolean) {
+    if (!cur) return;
     try { await markReviewedFromClient(cur.id, gotIt); } catch { /* noop */ }
     setDone((d) => d + 1); setHint(null); setIdx((i) => i + 1);
   }
