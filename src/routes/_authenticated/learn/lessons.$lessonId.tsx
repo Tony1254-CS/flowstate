@@ -90,6 +90,9 @@ function LessonPage() {
     video_time_sec?: number | null;
   }>>([]);
   const secondRef = useRef(0);
+  const videoControlRef = useRef<VideoControls | null>(null);
+  const noFaceSinceRef = useRef<number | null>(null);
+  const [noFacePauseNotice, setNoFacePauseNotice] = useState(false);
 
   const flushPendingSamples = useCallback(async (sid = sessionId) => {
     if (!sid || bufferRef.current.length === 0) return 0;
@@ -148,6 +151,40 @@ function LessonPage() {
     if (wasTrackingRef.current && !shouldTrack && sessionId) void flushPendingSamples(sessionId);
     wasTrackingRef.current = shouldTrack;
   }, [shouldTrack, sessionId, flushPendingSamples]);
+
+  // Two-way lock: sensor off / paused → pause video. No auto-resume — the user must click Play.
+  useEffect(() => {
+    if (!isVideoLesson) return;
+    const sensorOff = !demoMode && !cameraOn;
+    if ((sensingPaused || sensorOff) && playback.playing) {
+      videoControlRef.current?.pause();
+    }
+  }, [isVideoLesson, sensingPaused, cameraOn, demoMode, playback.playing]);
+
+  // Face-lost lock: if camera is on and no face for ≥3s while playing, pause video with notice.
+  useEffect(() => {
+    if (!isVideoLesson || demoMode || !cameraOn || sensingPaused) {
+      noFaceSinceRef.current = null;
+      return;
+    }
+    if (perf.faceFound) {
+      noFaceSinceRef.current = null;
+      setNoFacePauseNotice(false);
+      return;
+    }
+    if (!playback.playing) return;
+    if (noFaceSinceRef.current === null) noFaceSinceRef.current = Date.now();
+    const t = window.setInterval(() => {
+      const since = noFaceSinceRef.current;
+      if (since && Date.now() - since >= 3000 && playback.playing) {
+        videoControlRef.current?.pause();
+        setNoFacePauseNotice(true);
+        noFaceSinceRef.current = null;
+      }
+    }, 500);
+    return () => clearInterval(t);
+  }, [isVideoLesson, demoMode, cameraOn, sensingPaused, perf.faceFound, playback.playing]);
+
 
   useEffect(() => {
     setErr(null);
@@ -384,11 +421,17 @@ function LessonPage() {
       <div className="mt-5 grid lg:grid-cols-[1.4fr_1fr] gap-6">
         <article className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-6 leading-relaxed"
           style={{ borderColor: currentSegmentId ? meta.color + "55" : undefined, transition: "border-color 600ms" }}>
+          {isVideoLesson && noFacePauseNotice && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">
+              <span>Paused — we couldn't see you for a moment. Press Play when you're back.</span>
+              <button type="button" onClick={() => setNoFacePauseNotice(false)} className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20">Dismiss</button>
+            </div>
+          )}
           {kind === "video_youtube" && data.lesson.source_url && (
-            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
+            <YouTubeView url={data.lesson.source_url} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} onControls={(c) => { videoControlRef.current = c; }} />
           )}
           {kind === "video_upload" && data.lesson.source_storage_path && (
-            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} />
+            <VideoUploadView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} onPlayback={setPlayback} onControls={(c) => { videoControlRef.current = c; }} />
           )}
           {kind === "pdf" && data.lesson.source_storage_path && (
             <PdfView storagePath={data.lesson.source_storage_path} segments={data.segments} onSegment={setCurrentSegmentId} />
@@ -518,18 +561,20 @@ function AttentionPill({ label, value, good }: { label: string; value: string; g
   );
 }
 
-function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void }) {
+interface VideoControls { play: () => void; pause: () => void; }
+
+function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void; onControls?: (c: VideoControls | null) => void }) {
   const generatedId = useId();
   const playerHostId = useMemo(() => `yt-player-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`, [generatedId]);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const videoId = useMemo(() => parseYouTubeVideoId(url), [url]);
   const [active, setActive] = useState<string | null>(segments[0]?.id ?? null);
   const [playerError, setPlayerError] = useState<string | null>(null);
-  const [fallbackMode, setFallbackMode] = useState(true);
-  const [fallbackPlayRequested, setFallbackPlayRequested] = useState(false);
+  const [useApi, setUseApi] = useState(false); // true once YT API mounted; false = plain iframe fallback
   const [status, setStatus] = useState<VideoStatus>("loading");
   const activeRef = useRef<string | null>(segments[0]?.id ?? null);
   const [currentTime, setCurrentTime] = useState(0);
+  const [fallbackAutoplay, setFallbackAutoplay] = useState(false);
 
   const updateSegmentForTime = useCallback((seconds: number) => {
     if (!segments.length) return;
@@ -558,22 +603,22 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
       return;
     }
     setPlayerError(null);
-    setFallbackMode(true);
-    setFallbackPlayRequested(false);
+    setUseApi(false);
+    setFallbackAutoplay(false);
     setStatus("loading");
     onPlayback({ playing: false, currentTime: 0, status: "loading" });
     let cancelled = false;
     let poll: number | null = null;
-    const fallbackTimer = window.setTimeout(() => {
+    const apiTimeout = window.setTimeout(() => {
+      // API didn't come online — leave fallback iframe visible, mark ready
       if (!cancelled && !playerRef.current) {
-        setFallbackMode(true);
         setStatus("ready");
         onPlayback({ playing: false, currentTime: 0, status: "ready" });
       }
-    }, 2200);
+    }, 3000);
     loadYouTubeApi().then(() => {
       if (cancelled || !window.YT?.Player) return;
-      window.clearTimeout(fallbackTimer);
+      window.clearTimeout(apiTimeout);
       const mountPlayer = () => {
         const host = document.getElementById(playerHostId);
         if (cancelled || !host || !window.YT?.Player) return;
@@ -589,7 +634,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
           },
           events: {
             onReady: () => {
-              setFallbackMode(false);
+              setUseApi(true);
               setStatus("ready");
               onPlayback({ playing: false, currentTime: 0, status: "ready" });
               updateSegmentForTime(0);
@@ -605,7 +650,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
                 setStatus(nextStatus);
                 onPlayback({ playing: nextStatus === "playing", currentTime: seconds, ended: nextStatus === "ended", status: nextStatus });
                 updateSegmentForTime(seconds);
-              }, 750);
+              }, 400);
             },
             onStateChange: () => {
               const player = playerRef.current;
@@ -628,7 +673,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
           },
           });
         } catch {
-          setFallbackMode(true);
+          setUseApi(false);
           setStatus("ready");
           onPlayback({ playing: false, currentTime: 0, status: "ready" });
         }
@@ -638,7 +683,7 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
     });
     return () => {
       cancelled = true;
-      window.clearTimeout(fallbackTimer);
+      window.clearTimeout(apiTimeout);
       if (poll) window.clearInterval(poll);
       onPlayback({ playing: false, currentTime: 0, status: "paused" });
       playerRef.current?.destroy?.();
@@ -646,61 +691,106 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
     };
   }, [videoId, playerHostId, updateSegmentForTime, onPlayback]);
 
-  const activeSegment = segments.find((s) => s.id === active);
-  const startPlayback = useCallback(() => {
+  const play = useCallback(() => {
     setPlayerError(null);
     const player = playerRef.current;
-    if (player?.playVideo) {
+    if (useApi && player?.playVideo) {
       player.playVideo();
       const seconds = Math.max(0, Math.floor(player.getCurrentTime?.() ?? currentTime));
-      setCurrentTime(seconds);
       setStatus("playing");
       onPlayback({ playing: true, currentTime: seconds, status: "playing" });
-      updateSegmentForTime(seconds);
       return;
     }
-    setFallbackMode(true);
-    setFallbackPlayRequested(true);
+    setFallbackAutoplay(true);
     setStatus("playing");
     onPlayback({ playing: true, currentTime, status: "playing" });
-  }, [currentTime, onPlayback, updateSegmentForTime]);
+  }, [useApi, currentTime, onPlayback]);
+
+  const pause = useCallback(() => {
+    const player = playerRef.current;
+    if (useApi && player?.pauseVideo) {
+      player.pauseVideo();
+      setStatus("paused");
+      onPlayback({ playing: false, currentTime, status: "paused" });
+      return;
+    }
+    // Fallback: no programmatic control, force reload without autoplay
+    setFallbackAutoplay(false);
+    setStatus("paused");
+    onPlayback({ playing: false, currentTime, status: "paused" });
+  }, [useApi, currentTime, onPlayback]);
+
+  useEffect(() => {
+    onControls?.({ play, pause });
+    return () => onControls?.(null);
+  }, [play, pause, onControls]);
+
+  const activeSegment = segments.find((s) => s.id === active);
+  const isPlaying = status === "playing";
+  const showStartOverlay = !isPlaying && status !== "loading" && status !== "error";
 
   return (
     <div>
       {videoId && (
-        <div className="relative aspect-video mb-4 rounded-lg overflow-hidden border border-white/10 bg-black">
-          <div id={playerHostId} className={fallbackMode ? "absolute inset-0 h-full w-full opacity-0 pointer-events-none" : "h-full w-full"} />
-          {fallbackMode && (
+        <div className="relative aspect-video mb-3 rounded-lg overflow-hidden border border-white/10 bg-black">
+          {useApi ? (
+            <div id={playerHostId} className="absolute inset-0 h-full w-full" />
+          ) : (
             <iframe
-              key={`${videoId}-${fallbackPlayRequested ? "play" : "ready"}`}
-              src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&autoplay=${fallbackPlayRequested ? 1 : 0}`}
+              key={`${videoId}-${fallbackAutoplay ? "play" : "ready"}`}
+              src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&autoplay=${fallbackAutoplay ? 1 : 0}`}
               title="Lesson video"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
               className="absolute inset-0 h-full w-full"
-              onLoad={() => {
-                const nextStatus: VideoStatus = fallbackPlayRequested ? "playing" : "ready";
-                setStatus(nextStatus);
-                onPlayback({ playing: nextStatus === "playing", currentTime: 0, status: nextStatus });
-                updateSegmentForTime(0);
-              }}
             />
           )}
-          {(status === "ready" || status === "paused") && (
+          {/* Keep host div mounted even in fallback so API can attach later */}
+          {!useApi && <div id={playerHostId} className="hidden" />}
+          {showStartOverlay && (
             <button
               type="button"
-              onClick={startPlayback}
-              className="absolute inset-0 grid place-items-center bg-black/25 text-white transition hover:bg-black/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+              onClick={play}
+              className="absolute inset-0 grid place-items-center bg-black/40 text-white transition hover:bg-black/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
               aria-label={status === "paused" ? "Resume lesson video" : "Start lesson video"}
             >
-              <span className="rounded-full border border-cyan-200/60 bg-cyan-300 px-5 py-2 text-sm font-semibold uppercase tracking-widest text-black shadow-lg shadow-cyan-500/20">
-                {status === "paused" ? "Resume video" : "Start video"}
+              <span className="rounded-full border border-cyan-200/60 bg-cyan-300 px-6 py-2.5 text-sm font-semibold uppercase tracking-widest text-black shadow-lg shadow-cyan-500/20">
+                ▶ {status === "paused" ? "Resume video" : "Start video"}
               </span>
             </button>
           )}
         </div>
       )}
-      <VideoStatusStrip status={status} detail={fallbackMode ? "fallback player" : "time synced"} onPrimaryAction={status === "ready" || status === "paused" ? startPlayback : undefined} />
+      {/* Persistent control bar */}
+      <div className="mb-3 flex items-center gap-2 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs">
+        {isPlaying ? (
+          <button
+            type="button"
+            onClick={pause}
+            className="rounded bg-amber-300 px-3 py-1 font-semibold uppercase tracking-widest text-black hover:brightness-110"
+            aria-label="Pause lesson video"
+          >
+            ❚❚ Pause
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={play}
+            disabled={status === "loading" || status === "error"}
+            className="rounded bg-cyan-300 px-3 py-1 font-semibold uppercase tracking-widest text-black hover:brightness-110 disabled:opacity-40"
+            aria-label={status === "paused" ? "Resume lesson video" : "Play lesson video"}
+          >
+            ▶ {status === "paused" ? "Resume" : "Play"}
+          </button>
+        )}
+        <span className="font-mono text-white/60">{fmt(currentTime)}</span>
+        <span className={`ml-auto rounded px-2 py-0.5 font-semibold uppercase tracking-widest ${
+          status === "playing" ? "bg-emerald-400/20 text-emerald-200"
+          : status === "paused" ? "bg-amber-400/20 text-amber-200"
+          : status === "error" ? "bg-red-400/20 text-red-200"
+          : "bg-white/10 text-white/60"
+        }`}>{status}</span>
+      </div>
       {playerError && (
         <div className="mb-4 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">
           {playerError}
@@ -724,7 +814,15 @@ function YouTubeView({ url, segments, onSegment, onPlayback }: { url: string; se
   );
 }
 
-function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { storagePath: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void }) {
+function VideoUploadView({ storagePath, segments, onSegment, onPlayback, onControls }: { storagePath: string; segments: any[]; onSegment: (id: string) => void; onPlayback: (p: PlaybackTelemetry) => void; onControls?: (c: VideoControls | null) => void }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    onControls?.({
+      play: () => { void videoRef.current?.play().catch(() => {}); },
+      pause: () => { videoRef.current?.pause(); },
+    });
+    return () => onControls?.(null);
+  }, [onControls]);
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -774,7 +872,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback }: { sto
   if (!url) return <div className="text-white/50 text-sm">Loading video…</div>;
   return (
     <div>
-      <video src={url} controls onLoadedMetadata={onLoaded}
+      <video ref={videoRef} src={url} controls onLoadedMetadata={onLoaded}
         onTimeUpdate={(e) => reportVideoState(e.currentTarget)}
         onPlaying={(e) => reportVideoState(e.currentTarget, "playing")}
         onPlay={(e) => reportVideoState(e.currentTarget, "ready")}
