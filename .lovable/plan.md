@@ -1,111 +1,86 @@
-## What's actually wrong (from your screenshots)
+## Why the current light mode feels cheap
 
-**Light mode is broken, not just ugly.**
-- Learner dashboard: "FlowState is tracking your focus…", "35% complete", "New review items appear…", "THIS WEEK", stat labels (FOCUS/MINUTES/SESSIONS), "1 DAY STREAK", "Search your teacher…" — all rendering as **near-white text on white**. Reason: components still use `text-white/70`, `text-white/60`, `text-white/40` hardcoded classes that don't flip with theme. Also the streak pill uses a translucent white background with white text.
-- Landing hero (dark): the whole viewport above the fold is empty black with a floating headline. No visual anchor, no product surface, no motion — reads as a placeholder, not a premium hero.
-- Bento cards (previous screenshot): title glued to the bottom, top 70% empty dark rectangle. Zero information density, zero visual identity.
+Looking at your screenshot and the current `.light` block in `src/styles.css`:
 
-**Root cause is systemic**, not one page: dozens of `text-white*`, `bg-white/*`, `border-white/*`, and hardcoded hex classes across dashboards, lesson player, teacher pages, modals — none of them respond to `.light`. Light mode was declared but never actually wired through the app.
+- The background is near-pure white (`oklch(0.985 0.004 220)`) with cards at pure `oklch(1 0 0)`. Card and background are almost the same value, so cards don't sit on the page — they float without hierarchy.
+- Glass tiles disable blur in light mode (correct) but still carry dark-mode shadow language, so they read as flat rectangles with a faint drop shadow — "PowerPoint card", not "Apple surface".
+- The deep-teal primary is the only saturated color on a bleached canvas, so every CTA and accent screams. That "one loud color on white" pattern is exactly what reads as amateur.
+- Body copy is near-black on near-white with no warmth — the page has no material, no paper feel.
+- Hairlines are at 14% which disappears against `oklch(1)` cards, so panels lose their edges.
 
-## Fix plan
+The dark mode is doing the heavy lifting; light mode was retrofitted. We rebuild it as its own designed system, not a color-inverted dark mode.
 
-### 1. Kill every hardcoded color across the app (real light-mode wiring)
+## The direction: "Warm Paper"
 
-Sweep `src/routes/**` and `src/components/**` for:
-- `text-white`, `text-white/NN`, `text-black*`
-- `bg-white`, `bg-white/NN`, `bg-black/NN`
-- `border-white/NN`, `border-black/NN`
-- Hardcoded hex in `className` and inline `style` (`#0…`, `#f…`, `rgba(255,255,255…)`)
+Editorial, Linear/Vercel/Rauno-adjacent. Off-white warm canvas, layered card tones so hierarchy comes from *value*, not from shadows. Muted accent chroma. Real hairlines. Subtle grain. One accent color, used sparingly.
 
-Replace with semantic tokens:
-- Body copy → `text-foreground`
-- Secondary copy → `text-muted-foreground`
-- Tertiary/hint → `text-muted-foreground/70`
-- Surfaces → `.glass` / `.glass-strong` / `bg-card`
-- Borders → `border-border`
-- Dividers → `border-border/60`
+### 1. New `.light` tokens (`src/styles.css`)
 
-Files to sweep (all touched):
-- `src/routes/_authenticated/learn/index.tsx` (the broken learner dashboard in the screenshot)
-- `src/routes/_authenticated/learn/classrooms.$courseId.tsx`
-- `src/routes/_authenticated/learn/lessons.$lessonId.tsx`
-- `src/routes/_authenticated/learn/review.tsx`
-- `src/routes/_authenticated/teacher/index.tsx`
-- `src/routes/_authenticated/teacher/courses.$courseId.tsx`
-- `src/routes/_authenticated/teacher/live.$courseId.tsx`
-- `src/routes/_authenticated/teacher/students.$courseId.$studentId.tsx`
-- `src/routes/_authenticated.tsx`, `src/routes/auth.tsx`, `src/routes/app.tsx`, `src/routes/stats.tsx`
-- `src/routes/index.tsx`
-- All feature components: `AIChatPanel`, `AIExplainPanel`, `AdaptiveLearningPanel`, `AnalyticsSidebar`, `BreathingOverlay`, `FlowStreak`, `LearningCustomizer`, `LessonUploadModal`, `NeuralBackground`, `OfflineBanner`, `PerformanceHealthPanel`, `PrivacyControls`, `SessionSummaryModal`, `SuggestionBanner`, `TopicTuner`, `VideoModal`, `WebcamModule`.
+- **Canvas**: `--background: oklch(0.975 0.006 85)` — warm off-white (paper, not printer paper).
+- **Section alt band**: introduce `--background-alt: oklch(0.955 0.008 85)` for alternating sections so the page has rhythm.
+- **Card**: `--card: oklch(0.992 0.004 85)` — barely lighter than canvas so cards *lift* by value, not shadow.
+- **Card elevated** (new `--card-elevated: oklch(1 0 0)`) for the top-of-stack surface only (modals, primary hero card).
+- **Foreground**: `oklch(0.22 0.02 260)` — deep ink with a cool bias against warm paper (real contrast, not black).
+- **Muted foreground**: `oklch(0.48 0.015 260)` — legible secondary, no more invisible labels.
+- **Border**: `oklch(0.22 0.02 260 / 10%)` at base, `/16%` for emphasis — real hairlines that survive on white cards.
+- **Primary**: pull chroma down — `oklch(0.48 0.09 200)` (muted deep teal, not neon). Use it as *ink*, not as glow.
+- **Accent tokens** re-tuned: state colors at ~0.55 lightness and reduced chroma so tinted chips don't shout.
 
-Streak pill specifically (`FlowStreak`) — rebuild with `bg-[color-mix(in_oklab,var(--state-overloaded)_18%,transparent)] text-foreground border border-border` so the flame chip is legible in both themes.
+### 2. Rebuild `.glass` / `.glass-strong` for light mode
 
-### 2. Rebuild the light theme so it feels designed (not bleached)
+Light-mode override block:
+- `.light .glass`: background `var(--card)`, hairline border `oklch(0.22 0.02 260 / 10%)`, shadow = **stacked hairlines + a single soft ambient**, not a drop shadow:
+  ```
+  box-shadow:
+    inset 0 0 0 1px oklch(1 0 0 / 60%),
+    0 1px 0 oklch(0.22 0.02 260 / 4%),
+    0 12px 24px -20px oklch(0.22 0.02 260 / 18%);
+  ```
+- `.light .glass-strong`: background `var(--card-elevated)`, slightly deeper ambient. No blur.
+- Kill the `::before` gradient highlight in light mode — it reads as smudged.
+- Remove `--shadow-glow` from anything decorative in light — replace with a hairline ring in primary at 20% for CTAs.
 
-Rework `.light` tokens in `src/styles.css`:
-- **Background bands**: base `oklch(0.985 0.004 220)`, sections alternate with `oklch(0.965 0.006 220)` for rhythm.
-- **Primary**: deepen to `oklch(0.5 0.13 200)` (deep teal, Apple-cyan) so CTAs read premium on white instead of washed mid-cyan.
-- **Foreground**: `oklch(0.16 0.015 235)` (near-black, warm), **muted-foreground** at `oklch(0.42 0.02 235)` — passes AA on white.
-- **Border**: bump to `oklch(0.18 0.02 235 / 14%)` so card edges exist.
-- **Glass in light** = crisp white recipe, no blur trick:
-  `background: oklch(0.995 0.003 220); border: 1px solid oklch(0.18 0.02 235 / 10%); box-shadow: 0 1px 0 oklch(1 0 0) inset, 0 12px 32px -18px oklch(0.2 0.05 235 / 22%), 0 2px 6px -3px oklch(0.2 0.05 235 / 10%);` — the Apple/Vision Pro light card.
-- **glass-strong light**: same recipe, deeper shadow, drop backdrop blur (blur on white = gray dust).
-- **Hero orbs**: swap saturated cyan/purple radials for soft warm pastel washes (cyan 8%, blush 6%, sage 6%) — morning light on paper, not neon smudges.
-- **bg-grid**: 12% opacity in light, tinted with `--foreground` at 5%.
-- **Noise**: `mix-blend-multiply` at 3% opacity in light.
-- **Shadow-glow**: reduce spread/opacity ~40% in light (dark's aura becomes a stain on white).
-- **State colors**: −10% chroma / −15% lightness for light so dots stay legible.
-- **Cyan text gradient**: in light, blend toward the deeper primary — no more fade-out headings.
+### 3. Hero / landing (`src/routes/index.tsx`)
 
-### 3. Make the landing hero not empty
+- Swap the aggressive radial gradients in `--gradient-hero` for a **very** subtle warm wash: `radial-gradient(ellipse at 20% 0%, oklch(0.7 0.08 60 / 8%), transparent 60%)` + a `background: var(--background)` base. No cyan splash.
+- The big cognitive ring on the right currently sits on empty white — wrap it in a `.glass` card with a hairline so it looks placed, not floating.
+- Reduce the `text-gradient-cyan` on "understood." to a **solid** ink color in light mode (or a very tight gradient from foreground → primary at 92/8). The current teal fade reads as a Word Art moment on white.
+- `bg-grid` in light: drop opacity to 4% and tint with foreground, not cyan.
 
-- Add a live **cognitive-state ring** floating right of the headline: concentric rings pulsing at the current state color, small glyph in the center, monospaced label ("FOCUSED · 4 Hz") — proves the product in one glance.
-- Behind the headline: an animated **hairline waveform** running edge-to-edge, subtle, that reacts to the ring's state color.
-- Above the headline: monospaced live-feed strip (`SENSING · GAZE ↓12° · LOAD 0.42 · STATE FOCUSED`) that ticks numbers every 400ms — like a Bloomberg terminal or Apple sensor readout.
-- CTA row unchanged in position but restyled: primary is now a glass-clad pill with an inset cyan gradient bar, secondary is hairline glass with a play glyph.
-- Bottom-of-hero: 5-logo trust strip with muted wordmarks ("Built for classrooms · Peer-reviewed methodology · SOC-friendly · Zero frames uploaded · n ≥ 3 aggregation").
+### 4. Nav + CTAs
 
-### 4. Rebuild every card with a real signature visual
+- Nav pill: background `var(--card)` with a `1px` hairline, not pure white — sits on the paper.
+- Primary CTA "Open workspace": keep filled primary but drop the glow shadow in light; use a `1px` inset highlight + soft ambient.
+- Theme toggle pill: same treatment — hairline, no shadow.
 
-Every bento tile and "how it works" step gets four layers: **signature viz (top ~60%) → monospaced eyebrow → title → one-sentence caption**. No more empty tops.
+### 5. Authenticated shell (`src/routes/_authenticated.tsx`, learn/teacher dashboards)
 
-Custom SVG/CSS compositions per tile using semantic tokens (no icon libraries):
-- *On-device sensing* — face-silhouette wireframe with a 4Hz pulse ring.
-- *Adaptive tutor* — two stacked chat bubbles morphing from dense text bars to sparse.
-- *Confusion heatmaps* — mini live heatmap strip (reuse HEATMAP_CELLS logic).
-- *Spaced review* — three stacked review cards, one glowing, subtle rotation.
-- *Verified enrollment* — receipt/ID chip with a check seal.
-- *Private by construction* — layered shield + "n ≥ 3" chip.
-- Steps 01–04 — numbered glyph + per-step micro-viz (waveform, decision tree, adapt slider, spaced-review timeline).
+- Header bar: `bg-background/80` with a `border-b border-border` hairline. No blur backdrop in light.
+- Dashboard cards inherit the new `.glass` recipe automatically.
+- Stat number blocks: numerals in `text-foreground`, labels in `text-muted-foreground` at `text-[10px] uppercase tracking-[0.22em]` (already the pattern; will read correctly once tokens change).
+- Streak / review / status chips: keep the tint-on-token pattern but chroma is already reduced by new state tokens, so they'll stop shouting.
 
-Grid: equalize tile heights (drop the `row-span-2` sensing exception). Hover: existing specular sweep + tinted border fade-in. Lift 2px max.
+### 6. Alternating section rhythm on landing
 
-### 5. Rebuild the learner dashboard cards (the one in your screenshot)
+- Wrap every other section in `bg-[color:var(--background-alt)]` so the page has bands instead of one endless white plane. This alone kills 60% of the "cheap" feeling.
 
-`src/routes/_authenticated/learn/index.tsx`:
-- **Continue learning** card: real course-artwork block on top (gradient-tinted per course), progress ring instead of a flat bar, "Resume" as a glass pill CTA — not a hover text link.
-- **This week** panel: three stat blocks with monospaced numerals, hairline dividers, and a real 7-column bar sparkline underneath (colored by daily focus score). Kill the current bare underscores.
-- **Review queue** card: when empty, show a checkmark medallion + primary CTA "Browse review history"; when populated, show a stack preview of the next 3 cards.
-- **Join classroom** card: search-first affordance — full-width search input at the top, "Join classroom →" is the primary CTA in the same card, no separate empty state.
-- **Your classrooms** grid: real course cards with cover, teacher name, next-lesson chip, progress ring.
-- Header: "Welcome back, {name}" gets a subtle live streak indicator inline (small flame + count) and the flame pill is redesigned to be legible in both themes.
+### 7. Grain
 
-### 6. Micro-polish
+- Bump `.noise` opacity to 4% in light (currently 6% white noise which is invisible on white) and switch the SVG turbulence values to a warm tint via `mix-blend-multiply`. Gives paper texture.
 
-- Sora display 600 weight on hero; tracking `-0.03em` at ≥lg.
-- Standardize section rhythm to `py-24 sm:py-32`.
-- All CTAs share one shape: 44px rounded-full, primary = cyan-glow, secondary = hairline glass.
-- Fix nav pill inner highlight in both themes.
+## Files touched
 
-## Technical section
+- `src/styles.css` — full `.light` block rewrite, new `.light .glass` / `.light .glass-strong` recipes, new `--background-alt` and `--card-elevated` tokens, `.light .bg-grid` / `.light .noise` overrides, `.light .text-gradient-cyan` override.
+- `src/routes/index.tsx` — wrap cognitive ring in a glass card, add alternating `bg-[color:var(--background-alt)]` bands per section, remove hero cyan splash in light via token change (no per-component change needed beyond section banding).
+- `src/routes/_authenticated.tsx` — header hairline instead of blur in light (single className tweak).
+- No changes to `src/routes/_authenticated/learn/index.tsx`, teacher routes, or lesson player — they already use semantic tokens and will inherit the new palette.
 
-Files touched:
-- `src/styles.css` — rework the entire `.light` block, adjust `.glass`/`.glass-strong` recipes with real `.light` overrides, tune `.bg-grid`/`.noise` per theme, add `.bg-section-alt`.
-- `src/routes/index.tsx` — new hero (live cognitive ring + waveform + sensor readout), rebuilt `SignalBand`, `LivePreview`, `FeatureBento`, `HowItWorks`, `HeatmapPreview`, `RolesSplit`, `FooterCTA` with signature visuals per tile.
-- `src/routes/_authenticated/learn/index.tsx` — rebuilt learner dashboard per section 5.
-- `src/components/FlowStreak.tsx` — legible pill in both themes.
-- Global sweep across all files listed in section 1 to replace hardcoded whites/blacks/hex with semantic tokens.
+Pure CSS + a handful of className additions. No logic, no data, no routing.
 
-No database, no server function, no auth or routing changes. Pure UI/theming.
+## Verification
 
-Verification: build, then Playwright screenshots of `/`, `/auth`, `/learn`, `/teacher`, `/learn/lessons/:id`, `/learn/review` at 1440×900 and 390×844 in both `.dark` and `.light`. Confirm zero invisible text, cards carry real visuals in the top half, and light mode reads as a designed light system.
+Build, then Playwright screenshots of `/`, `/auth`, `/learn`, `/teacher` at 1440×900 in `.light`. Confirm:
+- Cards have visible edges against the canvas.
+- No white-on-white text.
+- No cyan splash or fake glow in light — accent used only on CTAs and one link color.
+- Sections alternate warm-paper / slightly-deeper-paper bands.
