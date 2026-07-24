@@ -928,6 +928,7 @@ function VideoUploadView({ storagePath, segments, onSegment, onPlayback, onContr
     onControls?.({
       play: () => { void videoRef.current?.play().catch(() => {}); },
       pause: () => { videoRef.current?.pause(); },
+      seek: (sec: number) => { const v = videoRef.current; if (v) v.currentTime = Math.max(0, sec); },
     });
     return () => onControls?.(null);
   }, [onControls]);
