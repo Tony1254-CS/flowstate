@@ -152,6 +152,40 @@ function LessonPage() {
     wasTrackingRef.current = shouldTrack;
   }, [shouldTrack, sessionId, flushPendingSamples]);
 
+  // Two-way lock: sensor off / paused → pause video. No auto-resume — the user must click Play.
+  useEffect(() => {
+    if (!isVideoLesson) return;
+    const sensorOff = !demoMode && !cameraOn;
+    if ((sensingPaused || sensorOff) && playback.playing) {
+      videoControlRef.current?.pause();
+    }
+  }, [isVideoLesson, sensingPaused, cameraOn, demoMode, playback.playing]);
+
+  // Face-lost lock: if camera is on and no face for ≥3s while playing, pause video with notice.
+  useEffect(() => {
+    if (!isVideoLesson || demoMode || !cameraOn || sensingPaused) {
+      noFaceSinceRef.current = null;
+      return;
+    }
+    if (perf.faceFound) {
+      noFaceSinceRef.current = null;
+      setNoFacePauseNotice(false);
+      return;
+    }
+    if (!playback.playing) return;
+    if (noFaceSinceRef.current === null) noFaceSinceRef.current = Date.now();
+    const t = window.setInterval(() => {
+      const since = noFaceSinceRef.current;
+      if (since && Date.now() - since >= 3000 && playback.playing) {
+        videoControlRef.current?.pause();
+        setNoFacePauseNotice(true);
+        noFaceSinceRef.current = null;
+      }
+    }, 500);
+    return () => clearInterval(t);
+  }, [isVideoLesson, demoMode, cameraOn, sensingPaused, perf.faceFound, playback.playing]);
+
+
   useEffect(() => {
     setErr(null);
     setData(null);
