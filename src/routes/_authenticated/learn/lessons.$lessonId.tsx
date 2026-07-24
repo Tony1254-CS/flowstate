@@ -765,7 +765,6 @@ function YouTubeView({ url, segments, onSegment, onPlayback, onControls }: { url
               </span>
             </button>
           )}
-          )}
         </div>
       )}
       {/* Persistent control bar */}
