@@ -4,6 +4,7 @@ import appCss from "../styles.css?url";
 import { SessionProvider } from "@/lib/session-context";
 import { ThemeProvider } from "@/lib/theme";
 import { OfflineBanner } from "@/components/OfflineBanner";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { ServiceWorkerRegistrar } from "@/lib/register-sw";
 
 function NotFoundComponent() {
@@ -89,6 +90,9 @@ function RootComponent() {
       <SessionProvider>
         <ServiceWorkerRegistrar />
         <OfflineBanner />
+        <div className="fixed right-4 top-4 z-40">
+          <ThemeToggle />
+        </div>
         <Outlet />
       </SessionProvider>
     </ThemeProvider>
