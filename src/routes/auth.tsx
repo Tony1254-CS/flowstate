@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
 import { useAuth } from "@/lib/use-auth";
 import type { AppRole } from "@/lib/auth.functions";
 import { ensureMyRole } from "@/lib/client-auth-role";
@@ -161,7 +160,10 @@ function AuthPage() {
       } else {
         sessionStorage.removeItem("flowstate.pendingRole");
       }
-      await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+      await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin },
+      });
     } catch (e: any) {
       setErr(friendlyError(e?.message ?? String(e)));
     }

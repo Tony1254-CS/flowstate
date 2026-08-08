@@ -8,7 +8,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: process.env.SMOKE_BASE_URL ?? "https://flowstate12.lovable.app",
+    baseURL: process.env.SMOKE_BASE_URL ?? "https://flowstate12.vercel.app",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

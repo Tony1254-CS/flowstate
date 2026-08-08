@@ -137,18 +137,14 @@ Student enrolls  ──► │  Reader UI + <WebcamModule>                │
        │                              │                                │
        │                              │                                │
        │            ┌─────────────────▼─────────────────┐               │
-       │            │  Lovable AI Gateway               │               │
-       └───────────►│  gemini-3-flash-preview (chat)    │◄──────────────┘
+       │            │  Gemini API Gateway               │               │
+       └───────────►│  gemini-2.5-flash (chat)          │◄──────────────┘
                     │  gemini-embedding-001 (RAG)       │
                     └───────────────────────────────────┘
 ```
 
-**Deployment reality.** The primary Lovable preview (`.lovable.app`) has
-server secrets injected automatically. The Vercel deployment
-(`flowstate12.vercel.app`) does **not** have `SUPABASE_SERVICE_ROLE_KEY`
-because Lovable Cloud does not expose it. As a consequence, several flows
-that were originally spec'd as `createServerFn` calls now execute directly
-against Supabase from the browser under RLS. See §11.
+**Deployment reality.** The primary deployment (`flowstate12.vercel.app`) runs on Vercel.
+Client flows execute directly against Supabase from the browser under RLS. See §11.
 
 ---
 
@@ -163,16 +159,16 @@ against Supabase from the browser under RLS. See §11.
 | Router           | **TanStack Router** (file-based `src/routes/`)               | Type-safe route tree |
 | Client state     | **Zustand** + React Context (`SessionProvider`)              | Cognitive store lives outside React tree; ingestFrame runs at 2 Hz |
 | Data fetching    | **TanStack Query** + `createServerFn`                        | Loader-preloaded, `useSuspenseQuery` in components |
-| Backend          | **Lovable Cloud (Supabase)** — Postgres 15, Auth, Storage    | Managed RLS, JWT auth, pgvector |
+| Backend          | **Supabase** — Postgres 15, Auth, Storage                    | Managed RLS, JWT auth, pgvector |
 | Vector store     | **pgvector** — `vector(768)` for Gemini embeddings           | Same DB as the domain data |
-| Auth             | Supabase email/password + **Google OAuth via Lovable broker**| Broker handles iframe-safe web_message flow |
-| AI (chat)        | Lovable AI Gateway → `google/gemini-3-flash-preview`         | Fast, cheap, good for adaptive rewrites |
-| AI (embeddings)  | Lovable AI Gateway → `google/gemini-embedding-001` (768-dim) | Matches pgvector column dim |
+| Auth             | Supabase email/password + **Google OAuth**                   | Standard Supabase OAuth flow |
+| AI (chat)        | Gemini API → `google/gemini-2.5-flash`                      | Fast, cheap, good for adaptive rewrites |
+| AI (embeddings)  | Gemini API → `google/gemini-embedding-001` (768-dim)        | Matches pgvector column dim |
 | Vision           | **face-api.js** in-browser (TinyFaceDetector + FaceExpressionNet + FaceLandmark68Net) | Zero server compute, privacy-preserving |
 | PDF ingest       | `document--parse_document` skill server-side                 | OCR + structure preserved |
 | PDF export       | **jspdf**                                                    | Client-side, no server dependency |
 | PWA              | Custom `public/sw.js` + `manifest.webmanifest`               | NetworkFirst HTML, SWR assets |
-| Tests            | **Playwright** (headless Chromium)                           | E2E against Vercel + Lovable |
+| Tests            | **Playwright** (headless Chromium)                           | E2E testing against Vercel |
 
 ---
 
@@ -241,7 +237,6 @@ flowstate/
 │   │   └── utils.ts
 │   ├── components/                  ← see §17
 │   └── integrations/
-│       ├── lovable/index.ts         ← lovable.auth.signInWithOAuth wrapper
 │       └── supabase/
 │           ├── client.ts            ← browser client (auto-generated)
 │           ├── client.server.ts     ← admin client (auto-generated)
@@ -278,8 +273,7 @@ flowstate/
 | `routes/stats.tsx`   | `/stats`  | Analytics for the solo demo session (reads Zustand only) |
 
 Each content route defines its own `head()` with unique `title`,
-`description`, `og:title`, `og:description`, `og:type`, `twitter:card`. Never
-"Lovable App"/"Lovable Generated Project".
+`description`, `og:title`, `og:description`, `og:type`, `twitter:card`.
 
 ### 5.2 Authenticated subtree
 
@@ -367,19 +361,19 @@ layered cascade (`src/lib/client-auth-role.ts` + `client-dashboards.ts`):
 - `teacher` → `/teacher`
 - `student` → `/learn`
 
-### 6.4 Google OAuth (Lovable broker)
+### 6.4 Google OAuth
 
-Not `supabase.auth.signInWithOAuth`. All Google auth goes through:
+Standard Supabase Google OAuth integration:
 
 ```tsx
-import { lovable } from "@/integrations/lovable";
-await lovable.auth.signInWithOAuth("google", {
-  redirect_uri: window.location.origin,
+import { supabase } from "@/integrations/supabase/client";
+await supabase.auth.signInWithOAuth({
+  provider: "google",
+  options: { redirectTo: window.location.origin },
 });
 ```
 
-The broker uses the iframe-safe `web_message` flow so signup works in the
-Lovable editor preview. `redirect_uri` MUST be same-origin and MUST NOT point
+`redirectTo` MUST be same-origin and MUST NOT point
 into `/_authenticated/*` (would race the client-side gate).
 
 ---
@@ -845,7 +839,7 @@ export const addTextLesson = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     // context.supabase acts as the signed-in user; RLS applies.
-    // secrets read inside handler: process.env.LOVABLE_API_KEY, etc.
+    // secrets read inside handler: process.env.GEMINI_API_KEY, etc.
     ...
   });
 ```
@@ -858,13 +852,10 @@ export const addTextLesson = createServerFn({ method: "POST" })
   handler bodies, never at module top-level — a top-level import would leak
   the whole module into the client chunk graph.
 
-### 11.2 The Vercel constraint (why so many `client-*.ts` files)
+### 11.2 Client Helpers (`client-*.ts`)
 
-Lovable Cloud does not expose `SUPABASE_SERVICE_ROLE_KEY` to Vercel builds.
-Server functions that indirectly need admin privileges (or that fail auth
-because bearer-attach middleware differs) fail on Vercel while working on
-`*.lovable.app`. To make the Vercel deployment functional, several flows
-were rewritten to run **entirely in the browser** against Supabase, relying
+To support client-side operations on Vercel deployments, several flows
+execute **entirely in the browser** against Supabase, relying
 on RLS for authorization:
 
 | Concern                              | Server-fn file                | Vercel-safe browser helper       |
@@ -1051,7 +1042,7 @@ I was focused"), which writes a row for offline ROC analysis of the sensor.
 
 1. Inputs: last user message, `courseId`, current `stableState`, chat history.
 2. `embedText(message)` → 768-dim vector via Gemini embeddings
-   (`google/gemini-embedding-001`) through the Lovable AI Gateway.
+   (`google/gemini-embedding-001`).
 3. `supabase.rpc('match_segments', { _course_id, _query_embedding, _match_count: 6 })`.
 4. Build system prompt:
 
@@ -1073,9 +1064,9 @@ I was focused"), which writes a row for offline ROC analysis of the sensor.
    - `confused` → "Introduce one concept at a time. Use an analogy."
    - `overloaded` → "Compress. ≤4 sentences. Bullet the rest."
    - `stressed` → "Warm tone. Reassure. Small next step."
-5. `POST https://ai.gateway.lovable.dev/v1/chat/completions` with header
-   `Lovable-API-Key: ${LOVABLE_API_KEY}`, model
-   `google/gemini-3-flash-preview`.
+5. `POST` to Gemini API endpoint with header
+   `Authorization: Bearer ${GEMINI_API_KEY}`, model
+   `gemini-2.5-flash`.
 6. Errors surface directly in UI:
    - `429` → "Tutor is rate-limited; try again in a minute."
    - `402` → "Tutor credits exhausted; see your teacher/admin."
@@ -1283,22 +1274,19 @@ the app reloads offline so the user does not lose their in-progress session.
 - `public/sw.js`:
   - NetworkFirst for HTML.
   - Stale-while-revalidate for static assets.
-  - **Skip** all API paths, `/_serverFn/*`, and Lovable editor preview
-    iframes (identified by request URL) — never cache authenticated data.
-- `src/lib/register-sw.tsx`: production-only registration, guarded so it does
-  not register inside the Lovable editor's preview iframe (would cache stale
-  builds).
+  - **Skip** all API paths and `/_serverFn/*` — never cache authenticated data.
+- `src/lib/register-sw.tsx`: production-only registration.
 - `__root.tsx` head sets viewport, apple-touch-icon, theme-color, manifest
   link.
 
 ---
 
-## 20. AI Gateway Integration
+## 20. Gemini AI Integration
 
-- Base URL: `https://ai.gateway.lovable.dev`
-- Auth header: `Authorization: Bearer ${LOVABLE_API_KEY}` (server-only).
+- Base URL: `https://generativelanguage.googleapis.com/v1beta/openai`
+- Auth header: `Authorization: Bearer ${GEMINI_API_KEY}` (server-only).
 - **Chat**: `POST /v1/chat/completions`, OpenAI-compatible schema, model
-  `google/gemini-3-flash-preview`.
+  `gemini-2.5-flash`.
 - **Embeddings**: `POST /v1/embeddings`, model
   `google/gemini-embedding-001`. Returns 768-dim vector matching
   `segment_embeddings.embedding`.
@@ -1311,8 +1299,7 @@ the app reloads offline so the user does not lose their in-progress session.
 
 **Server-only** (never exposed to the browser):
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-- `LOVABLE_API_KEY` (auto-provisioned by Lovable Cloud)
-- `GEMINI_API_KEY` (legacy edge function only)
+- `GEMINI_API_KEY`
 
 **Client** (via `import.meta.env`, prefixed `VITE_`):
 - `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
@@ -1328,8 +1315,7 @@ export const startInstance = createStart(() => ({
 ```
 
 **Vercel note.** `SUPABASE_SERVICE_ROLE_KEY` is not available on the Vercel
-deployment (Lovable Cloud does not provision it there). This is why the
-`client-*.ts` helpers exist — see §11.2.
+deployment. This is why the `client-*.ts` helpers exist — see §11.2.
 
 ---
 
@@ -1392,10 +1378,7 @@ Vercel published URL and localhost.
 
 ## 24. Build, Deploy & CI Notes
 
-- **Lovable preview** (`*.lovable.app`) has all secrets injected — server
-  fns work end-to-end.
-- **Vercel** has only the `VITE_*` public config; server-fn admin paths
-  fail, so the client-side helpers described in §11.2 take over.
+- **Vercel** deployment (`flowstate12.vercel.app`) with standard environment variables.
 - Cloudflare Worker runtime (`nodejs_compat` enabled): safe modules include
   `fs`, `path`, `crypto`, `Buffer`, `stream`, `url`, `http`, `https`, `zlib`.
   Never `child_process`, `sharp`, `canvas`, `puppeteer`, `fs.watch`, or
@@ -1478,7 +1461,7 @@ User types message in AITutorPanel  (state ∈ stableState)
 POST createServerFn tutorReply({ courseId, message, stableState, history })
         │
         ▼
-embedText(message)  →  ai.gateway.lovable.dev/v1/embeddings
+embedText(message)  →  Generative AI API /v1/embeddings
         │                     (google/gemini-embedding-001)
         │
         ▼
@@ -1488,9 +1471,9 @@ supabase.rpc('match_segments', { _course_id, _query_embedding, _match_count: 6 }
 Build system prompt = tutorPreamble + stateHint[stableState] + segment texts
         │
         ▼
-POST ai.gateway.lovable.dev/v1/chat/completions
-      Authorization: Bearer LOVABLE_API_KEY
-      model: google/gemini-3-flash-preview
+POST Generative AI API /v1/chat/completions
+      Authorization: Bearer GEMINI_API_KEY
+      model: gemini-2.5-flash
         │
         ▼
 Stream tokens back to AITutorPanel

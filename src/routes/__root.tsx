@@ -48,8 +48,8 @@ export const Route = createRootRoute({
       { name: "twitter:card", content: "summary" },
       { name: "twitter:title", content: "FlowState — Cognitive Flow Engine for Adaptive Learning" },
       { name: "twitter:description", content: "FlowState is a real-time Cognitive Flow Engine. It senses your focus, confusion and stress through your webcam and adapts the learning interface to keep you in flow." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/ddb9762d-af4d-44de-9f21-2495dd78a485/id-preview-9d3501a6--c97810e4-09d6-417b-a5d4-ded6d9322632.lovable.app-1783071791868.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/ddb9762d-af4d-44de-9f21-2495dd78a485/id-preview-9d3501a6--c97810e4-09d6-417b-a5d4-ded6d9322632.lovable.app-1783071791868.png" },
+      { property: "og:image", content: "https://flowstate12.vercel.app/icon.png" },
+      { name: "twitter:image", content: "https://flowstate12.vercel.app/icon.png" },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },

@@ -37,9 +37,9 @@ Dark, cinematic, glass-morphic. Charcoal + cyan. Apple HIG / Linear.app polish. 
 | Routing | TanStack Router (file-based, `src/routes/`) |
 | State (client) | Zustand (`cognitive-store`), React Context (`SessionProvider`) |
 | Data fetching | TanStack Query + `createServerFn` |
-| Backend | Lovable Cloud (Supabase: Postgres + Auth + Storage + pgvector) |
-| Auth | Supabase email/password + Google OAuth (via Lovable broker) |
-| AI | Lovable AI Gateway — `google/gemini-3-flash-preview` (chat), `google/gemini-embedding-001` (RAG) |
+| Backend | Supabase (Postgres + Auth + Storage + pgvector) |
+| Auth | Supabase email/password + Google OAuth |
+| AI | Gemini API — `google/gemini-2.5-flash` (chat), `google/gemini-embedding-001` (RAG) |
 | Vision | `face-api.js` in-browser (TinyFaceDetector + FaceExpressionNet) |
 | PDF ingest | `document--parse_document` skill on server |
 | Export | `jspdf` for PDF reports |
@@ -126,7 +126,7 @@ Private bucket `lesson-media`. Path convention: `{teacher_id}/{course_id}/{lesso
 ```
 __root.tsx                 Head metadata, favicon, providers, <Outlet/>
 index.tsx                  Public landing — dual CTA "I'm a teacher" / "I'm a student"
-auth.tsx                   Public — email/password + Google (via lovable.auth.signInWithOAuth)
+auth.tsx                   Public — email/password + Google OAuth
 app.tsx                    Public solo demo (no login) — original single-user experience
 stats.tsx                  Public — analytics for the solo demo session
 
@@ -156,7 +156,7 @@ All use `createServerFn().middleware([requireSupabaseAuth]).inputValidator(zod).
 | `samples.functions.ts` | `startStudySession`, `endStudySession`, `flushSamples` (batched every 10s, max 120/req), `logIntervention`, `logStateCorrection` |
 | `tutor.functions.ts` | `tutorReply` (RAG: embed → match_segments top-6 → Gemini chat), `embedLesson` (backfill embeddings) |
 | `insights.functions.ts` | `courseInsights` (teacher only, reads `segment_attention_stats`) |
-| `embeddings.server.ts` | `embedText(text)` → calls Lovable AI Gateway `/v1/embeddings` with `google/gemini-embedding-001` |
+| `embeddings.server.ts` | `embedText(text)` → calls Gemini API `/v1/embeddings` with `google/gemini-embedding-001` |
 
 Never import `client.server.ts` at module top-level of a `*.functions.ts` file — always `await import(...)` inside the handler.
 
@@ -255,7 +255,7 @@ Export: `/teacher/courses/$courseId/export` → JSON of k-anonymized per-second 
    ---
    [15s] ...text...
    ```
-5. POST to `https://ai.gateway.lovable.dev/v1/chat/completions` with `Lovable-API-Key` header, `google/gemini-3-flash-preview`.
+5. POST to Gemini API endpoint with `GEMINI_API_KEY`, model `gemini-2.5-flash`.
 6. Handle 429 (rate limit) and 402 (credits) with clear UI errors.
 
 Fallback: if embeddings fail, return the first 6 segments of the course in order.
@@ -264,7 +264,7 @@ Fallback: if embeddings fail, return the first 6 segments of the course in order
 
 ## 10. Environment & Secrets
 
-Server-only: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LOVABLE_API_KEY` (auto-provisioned).
+Server-only: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`.
 
 Client (`import.meta.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`.
 
@@ -277,7 +277,7 @@ Client (`import.meta.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
 - `public/manifest.webmanifest` — name, icons (192/512), theme `#0a0a0f`, background `#0a0a0f`, display `standalone`.
 - `public/icon.svg` + generated PNGs.
 - `public/sw.js` — NetworkFirst for HTML, SWR for assets, skip API + `/_serverFn/*` + preview iframes.
-- `src/lib/register-sw.tsx` — production-only registration, skipped inside Lovable editor preview iframe.
+- `src/lib/register-sw.tsx` — production-only registration.
 - `__root.tsx` head: viewport, apple-touch-icon, theme-color, manifest link.
 
 ---
@@ -285,7 +285,7 @@ Client (`import.meta.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
 ## 12. Build Order
 
 1. Scaffold TanStack Start; strip default template. Set head metadata.
-2. Enable Lovable Cloud. Migration: enums, profiles, user_roles, `has_role`, `handle_new_user`, `set_updated_at`, GRANTs.
+2. Configure Supabase. Migration: enums, profiles, user_roles, `has_role`, `handle_new_user`, `set_updated_at`, GRANTs.
 3. `/auth` + `/onboarding` + role-gated redirects. Configure Google provider.
 4. Content migration: courses, lessons, segments, embeddings, enrollments. Storage bucket + policies.
 5. Teacher CRUD: create course, add text lesson (auto-chunk 800 chars), add YouTube lesson (auto-15s windows).
@@ -307,7 +307,7 @@ Client (`import.meta.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
 - Weakest-segment ranking reproducible from exported JSON.
 - Interventions never fire more than once per 3 min per segment.
 - No aggregate bucket with `<3` students ever exposed to teacher.
-- Lighthouse PWA pass on published `.lovable.app` URL.
+- Lighthouse PWA pass on published `flowstate12.vercel.app` URL.
 
 ---
 
